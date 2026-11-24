@@ -119,13 +119,13 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
       <SuspiciousWalletNotifier enabled={!!me?.isAdmin} />
       {/* Top bar */}
       <header className="intel-topbar sticky top-0 z-40 border-b backdrop-blur-md">
-        <div className="flex h-16 items-center gap-4 pr-3 md:pr-5">
+        <div className="flex h-16 items-center gap-2 pr-2 sm:gap-4 sm:pr-3 md:pr-5">
           <div className="flex h-full min-w-0 items-center px-3 lg:w-64 lg:shrink-0 lg:border-r lg:border-border/60 lg:bg-sidebar/80">
             <Brand className="hidden sm:flex" />
             <Brand compact className="sm:hidden" />
           </div>
           <GlobalSearch />
-          <div className="ml-auto flex items-center gap-2.5 md:gap-3.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5 md:gap-3.5">
             <span className="intel-live hidden sm:inline-flex" data-status={dbLive ?? "connecting"}
               role="status" aria-label={liveLabel} title="Conexão do banco; não é garantia de coleta contínua da Polymarket">
               <span className="intel-live-dot" aria-hidden="true" />

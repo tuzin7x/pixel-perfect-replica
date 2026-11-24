@@ -89,7 +89,7 @@ export function moneyRead(i: MoneyReadInput): MoneyRead {
     else if (moved >= 0.1) checks.push({ ok: false, text: `O preço de ${name(side)} já subiu ${pp(moved)} pp: boa parte da vantagem já está no preço` });
     else if (moved <= -0.05) checks.push({ ok: true, text: `O preço de ${name(side)} não acompanhou o dinheiro (${pp(moved)} pp)` });
   }
-  checks.push({ ok: i.score >= 40, text: `Índice de suspeita ${i.score}/100` });
+  checks.push({ ok: i.score >= 40, text: i.score >= 40 ? "Padrões do dinheiro fora do comum (leitura em 3 fases)" : "Padrões do dinheiro dentro do comum" });
 
   const good = checks.filter((c) => c.ok === true).length, bad = checks.filter((c) => c.ok === false).length;
   let strength: MoneyRead["strength"];

@@ -74,12 +74,29 @@ export async function ingestLiveLogs(db: Db, logs: RawLog[], now = Date.now()) {
   return { received: logs.length, decoded, stored: rows.length, matches: [...new Set(rows.map((r) => r.match_id as string))] };
 }
 
+/**
+ * Collector heartbeat (owner 2026-11-24): the collector asks for its token list every minute even when no one is
+ * betting, so that request is its sign of life. One row of `shared_cache` (a cache, not a ledger) holds the last call.
+ */
+export const COLLECTOR_HEARTBEAT_KEY = "collector-heartbeat-v1";
+export const COLLECTOR_STALE_MS = 5 * 60_000;
+export async function noteCollectorHeartbeat(db: Db, tokens: number, now = Date.now()) {
+  await db.from("shared_cache").upsert({ key: COLLECTOR_HEARTBEAT_KEY, payload: { tokens }, computed_at: new Date(now).toISOString() }, { onConflict: "key" });
+}
+export async function readCollectorHeartbeat(db: Db): Promise<number | null> {
+  const { data } = await db.from("shared_cache").select("computed_at").eq("key", COLLECTOR_HEARTBEAT_KEY).maybeSingle();
+  return data?.computed_at ? Date.parse(data.computed_at) : null;
+}
+
 /** Collector health for the admin screen: last fill received and the delay from block to storage. */
 export async function readLiveHealth(db: Db) {
   const { data } = await db.from("live_fills").select("block_time,received_at").order("received_at", { ascending: false }).limit(200);
   const rows = (data ?? []).filter((r: any) => r.block_time);
   const delays = rows.map((r: any) => (Date.parse(r.received_at) - Date.parse(r.block_time)) / 1000).sort((a: number, b: number) => a - b);
+  const beat = await readCollectorHeartbeat(db).catch(() => null);
   return {
+    lastHeartbeatAt: beat !== null ? new Date(beat).toISOString() : null,
+    collectorUp: beat !== null && Date.now() - beat < COLLECTOR_STALE_MS,
     lastReceivedAt: data?.[0]?.received_at ?? null,
     medianDelayS: delays.length ? Math.round(delays[Math.floor(delays.length / 2)]!) : null,
     samples: delays.length,

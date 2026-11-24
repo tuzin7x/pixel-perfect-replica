@@ -8,7 +8,7 @@ import { getIntegrityBoard } from "@/lib/integrity-monitor.functions";
 import { getMyOperationsSettings, getMyPolymarket } from "@/lib/operations.functions";
 import { LiveTradesFeed } from "@/features/terminal/components/live-trades-feed";
 import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
-import { VERDICT_LABEL, type Verdict } from "@/lib/engine/match-integrity";
+import { FIX_LEVEL_LABEL, type FixLevel } from "@/lib/engine/fix-score";
 import { BOT_PICKS_PAUSED } from "@/lib/bot-pause";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { terminalDate } from "@/features/terminal/components/terminal-shared";
@@ -17,9 +17,7 @@ const LAST_VISIT_KEY = "7x-home-last-visit";
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const iso = (ms: number) => new Date(ms).toISOString();
 const card = "min-w-0 rounded-2xl border border-border/70 bg-card/80 p-4 sm:p-5";
-const TONE: Record<Verdict, string> = {
-  baixa: "text-emerald-300", moderada: "text-amber-300", alta: "text-orange-300", extremamente_alta: "text-red-300",
-};
+const FIX_TONE: Record<FixLevel, string> = { normal: "text-emerald-300", atencao: "text-amber-300", suspeita: "text-orange-300", alta: "text-red-300" };
 
 function readLocal(key: string): string | null {
   try { return window.localStorage.getItem(key); } catch { return null; }
@@ -78,10 +76,12 @@ export function HomeView() {
   const live = all.filter((m) => m.status === "live" && !pmEnded[m.id]);
   const next = all.filter((m) => m.status === "upcoming" && Date.parse(m.scheduled_at ?? "") >= Date.now() - 15 * 60_000).slice(0, 6);
   const rows = board.data?.rows ?? [];
-  const attention = [...rows].filter((r) => r.score >= 20).sort((a, b) => b.score - a.score).slice(0, 4);
+  // Same index as the Fixers screens (fix index, owner 2026-11-24): one number everywhere.
+  const fixOf = (r: (typeof rows)[number]) => r.fix?.score ?? 0;
+  const attention = [...rows].filter((r) => fixOf(r) >= 20).sort((a, b) => fixOf(b) - fixOf(a)).slice(0, 4);
   const money = [...rows].sort((a, b) => b.totalUsd - a.totalUsd).slice(0, 4);
   const newSince = lastVisit ? rows.filter((r) => r.entry && r.entry.enteredAt > lastVisit).length : null;
-  const highSince = lastVisit ? rows.filter((r) => r.score >= 45 && r.kickoffMs > lastVisit - 6 * 3_600_000).length : null;
+  const highSince = lastVisit ? rows.filter((r) => fixOf(r) >= 60 && r.kickoffMs > lastVisit - 6 * 3_600_000).length : null;
 
   return (
     <div className="space-y-6">
@@ -120,19 +120,19 @@ export function HomeView() {
       {isAdmin && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <section className={card + " lg:col-span-2"} aria-label="Exigem atenção">
-            <SectionTitle icon={Siren} title="Exigem atenção" to="/pro-terminal/integridade" cta="Monitor de integridade" />
+            <SectionTitle icon={Siren} title="Exigem atenção" to="/pro-terminal/jogos" cta="Fixers ao vivo" />
             {board.isLoading && <p className="text-sm text-muted-foreground">Lendo o fluxo de dinheiro das partidas…</p>}
             {board.isError && <p role="alert" className="text-sm text-red-300">Monitor indisponível agora.</p>}
-            {board.data && !attention.length && <p className="text-sm text-muted-foreground">Nenhuma partida com sinais acima de “baixa suspeita” no momento.</p>}
+            {board.data && !attention.length && <p className="text-sm text-muted-foreground">Nenhuma partida com índice de fix em Atenção ou acima agora.</p>}
             <ul className="space-y-2">
               {attention.map((r) => (
                 <li key={r.matchId}>
                   <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: r.matchId }} className="block rounded-xl border border-border/60 p-3 hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="font-semibold">{r.teamA} x {r.teamB}</p>
-                      <p className={"text-sm font-bold " + TONE[r.verdict]}>{r.score}/100 · {VERDICT_LABEL[r.verdict]}</p>
+                      <p className={"text-sm font-bold " + FIX_TONE[r.fix?.level ?? "normal"]}>Fix {fixOf(r)}/100 · {FIX_LEVEL_LABEL[r.fix?.level ?? "normal"]}</p>
                     </div>
-                    <p className="text-sm text-muted-foreground">{r.focus ? `Dinheiro apontando para ${r.focus === "A" ? r.teamA : r.teamB}. ` : ""}{r.topSignals.join(" · ")}</p>
+                    <p className="line-clamp-2 text-sm text-muted-foreground">{(r.fix?.reasons ?? []).slice(0, 2).map((x) => x.text).join(" · ")}</p>
                   </Link>
                 </li>
               ))}

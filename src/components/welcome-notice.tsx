@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Monogram } from "@/components/brand";
 
-const NEVER_KEY = "7x-welcome-never-v3"; // v3 (2026-11-23): 7x NEXT (Fixers monitor, bot paused) changed the text, show it once more
-const SESSION_KEY = "7x-welcome-seen-v3";
+const NEVER_KEY = "7x-welcome-never-v4"; // v4 (2026-11-24): real orders from your own wallet; show it once more
+const SESSION_KEY = "7x-welcome-seen-v4";
 const read = (s: Storage | undefined, k: string) => { try { return s?.getItem(k) ?? null; } catch { return null; } };
 const write = (s: Storage | undefined, k: string, v: string) => { try { s?.setItem(k, v); } catch { /* storage blocked: just close */ } };
 
@@ -70,7 +70,7 @@ export function WelcomeNotice() {
               <>O <B c="text-zinc-300">7x</B> vigia o dinheiro nos mercados de CS2 da Polymarket <B c="text-emerald-300">antes e durante as partidas</B> e explica cada movimento passo a passo.</>,
               <>O índice de suspeita vai de <B c="text-amber-300">0 a 100</B> e separa fatos de interpretação. <B c="text-foreground">Não é prova de manipulação.</B></>,
               <>O bot de palpites antigo está <B c="text-amber-300">pausado</B>; o histórico continua no 7x Predict.</>,
-              <><B c="text-rose-300">Nenhuma ordem real é enviada:</B> entradas e copytrade são <B c="text-yellow-300">simulados</B>.</>,
+              <>Ordens reais só saem <B c="text-rose-300">da sua própria carteira</B> (Operações › Minha carteira), com limites e só quando você liga. As entradas do monitor são <B c="text-yellow-300">simuladas</B>.</>,
             ].map((t, i) => (
               <li key={i} className="welcome-item flex gap-3" style={{ animationDelay: `${0.35 + i * 0.1}s` }}>
                 <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-gradient-to-br from-zinc-400 to-zinc-200 shadow-[0_0_8px_#d4d4d8]" />

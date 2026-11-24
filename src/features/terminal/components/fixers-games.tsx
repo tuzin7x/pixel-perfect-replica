@@ -165,7 +165,7 @@ export function FixersGamesView() {
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-muted-foreground">
                           {r.status === "live" ? <span className="inline-flex items-center gap-1 font-bold text-red-300"><span className="size-1.5 animate-pulse rounded-full bg-red-400" />AO VIVO</span>
-                            : r.status === "finished" ? <span>encerrado</span>
+                            : r.status === "finished" ? <span title={(r as any).endedBy === "travado" ? "A fonte oficial ainda não fechou este jogo; 12 h depois do início ele sai da lista ao vivo." : (r as any).endedBy === "polymarket" ? "A Polymarket já encerrou a série; a fonte oficial ainda não fechou." : undefined}>{(r as any).endedBy === "travado" ? "sem atualização" : "encerrado"}</span>
                             : <span className="font-semibold text-foreground">{relative(r.kickoffMs, now)}</span>}
                           <span className="min-w-0 truncate">{r.tournament ?? ""}</span>
                         </span>
@@ -269,7 +269,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
             {d.lastTrade && <LastTrade t={d.lastTrade} teamA={row.teamA} teamB={row.teamB} />}
           </section>
 
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,1fr)_17rem]">
             <div className="min-w-0 space-y-3">
               <FixPanel fix={row.fix} />
               <section className="rounded-xl border border-border/60 p-3" aria-label="Por quê">
@@ -284,7 +284,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
                 </ul>
                 {d.signals.length > 0 && (
                   <>
-                    <h4 className="mt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">O que o índice de suspeita viu</h4>
+                    <h4 className="mt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">Padrões que o 7x viu no dinheiro</h4>
                     <ul className="mt-1.5 space-y-1 text-sm">
                       {d.signals.map((s) => (
                         <li key={s.key} className="flex gap-2"><span className={"mt-0.5 font-mono text-xs font-bold " + (s.up ? "text-red-300" : "text-emerald-300")}>{s.up ? "▲" : "▼"}</span><span><b>{s.label}.</b> <span className="text-muted-foreground">{s.interpretation}</span></span></li>
