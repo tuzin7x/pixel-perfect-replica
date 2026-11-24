@@ -10,7 +10,7 @@
 // e com a Polymarket dizendo que este servidor pode operar (geoblock). Nada disso é contornado.
 import WebSocketPkg from "ws";
 
-const VERSION = "copytrade-1.0.0";
+const VERSION = "copytrade-1.1.0";
 const SITE = (process.env.SITE_URL || "https://screenshot-to-story-504.lovable.app").replace(/\/$/, "");
 const TOKEN = process.env.LIVE_INGEST_TOKEN || "";
 const RPC = process.env.POLYGON_RPC || "https://polygon-bor-rpc.publicnode.com";
@@ -56,9 +56,67 @@ async function client() {
   signer = account.address;
   return clob;
 }
+// ---------- other accounts on this robot (owner 2026-11-24) ----------
+// Each user pastes the key once on the site; the browser seals it with THIS robot's public key, so only this server
+// can open it. The private half of the robot key never leaves this machine (/var/lib/7x-copytrade, root only).
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, privateDecrypt, constants as cryptoConstants } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const ROBOT_DIR = process.env.ROBOT_KEY_DIR || "/var/lib/7x-copytrade";
+let robotPriv = null, robotPub = null;
+function robotKeys() {
+  if (robotPriv) return { id: robotPub.id, spki: robotPub.spki };
+  const file = `${ROBOT_DIR}/robot-key.pem`;
+  mkdirSync(ROBOT_DIR, { recursive: true, mode: 0o700 });
+  if (!existsSync(file)) {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 3072 });
+    writeFileSync(file, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+  }
+  robotPriv = createPrivateKey(readFileSync(file));
+  const pubDer = createPublicKey(robotPriv).export({ type: "spki", format: "der" });
+  robotPub = { spki: Buffer.from(pubDer).toString("base64"), id: createHash("sha256").update(pubDer).digest("hex").slice(0, 16) };
+  return { id: robotPub.id, spki: robotPub.spki };
+}
+
+const others = new Map(); // userId -> { stamp, pk, funder, sig, clob, signer, keyOk, balanceUsd }
+function openSealed(b64) {
+  const raw = privateDecrypt({ key: robotPriv, padding: cryptoConstants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" }, Buffer.from(b64, "base64"));
+  return JSON.parse(raw.toString("utf8"));
+}
+function syncAccounts(list) {
+  const seen = new Set();
+  for (const a of Array.isArray(list) ? list : []) {
+    if (!a?.userId) continue;
+    seen.add(a.userId);
+    const cur = others.get(a.userId);
+    if (cur && cur.stamp === a.updatedAt) continue;
+    let pk = "", funder = String(a.funder || ""), sig = Number(a.signatureType ?? 1), ok = false;
+    try {
+      if (a.keyId === robotKeys().id) { const o = openSealed(a.sealed); pk = String(o.k || "").trim(); funder = String(o.f || funder).trim(); sig = Number(o.s ?? sig); }
+      ok = /^(0x)?[0-9a-fA-F]{64}$/.test(pk) && /^0x[0-9a-fA-F]{40}$/.test(funder);
+    } catch { ok = false; }
+    others.set(a.userId, { stamp: a.updatedAt, pk, funder, sig, clob: null, signer: null, keyOk: ok, balanceUsd: null });
+    log(`conta ${a.userId.slice(0, 8)}…: ${ok ? "chave lida" : "chave NÃO lida (peça para colar de novo no site)"}`);
+  }
+  for (const id of [...others.keys()]) if (!seen.has(id)) { others.delete(id); log(`conta ${id.slice(0, 8)}… removida`); }
+}
+async function clientOf(acc) {
+  if (acc.clob) return acc.clob;
+  const { ClobClient } = await import("@polymarket/clob-client-v2");
+  const { createWalletClient, http } = await import("viem");
+  const { privateKeyToAccount } = await import("viem/accounts");
+  const { polygon } = await import("viem/chains");
+  const account = privateKeyToAccount(acc.pk.startsWith("0x") ? acc.pk : "0x" + acc.pk);
+  const wallet = createWalletClient({ account, chain: polygon, transport: http() });
+  const l1 = new ClobClient({ host: CLOB, chain: 137, signer: wallet, signatureType: acc.sig, funderAddress: acc.funder });
+  const creds = await l1.createOrDeriveApiKey();
+  acc.clob = new ClobClient({ host: CLOB, chain: 137, signer: wallet, creds, signatureType: acc.sig, funderAddress: acc.funder });
+  acc.signer = account.address;
+  return acc.clob;
+}
+
 const tickCache = new Map();
-async function sendFak(tokenId, side, amountUsd, limitPrice) {
-  const c = await client();
+async function sendFak(tokenId, side, amountUsd, limitPrice, acc = null) {
+  const c = acc ? await clientOf(acc) : await client();
   const { OrderType, Side } = await import("@polymarket/clob-client-v2");
   let meta = tickCache.get(tokenId);
   if (!meta) { meta = await Promise.all([c.getTickSize(tokenId), c.getNegRisk(tokenId)]); tickCache.set(tokenId, meta); }
@@ -101,10 +159,29 @@ async function refreshGeo() {
     }
   }
 }
+async function balanceOf(c, funder) {
+  let v = null;
+  try { await c.updateBalanceAllowance({ asset_type: "COLLATERAL" }).catch(() => undefined); const b = await c.getBalanceAllowance({ asset_type: "COLLATERAL" }); v = b?.balance != null ? Number(b.balance) / 1e6 : null; } catch { /* below */ }
+  if (!(v > 0)) {
+    try {
+      const { getContractConfig } = await import("@polymarket/clob-client-v2");
+      const raw = await rpc("eth_call", [{ to: getContractConfig(137).collateral, data: "0x70a08231" + funder.slice(2).toLowerCase().padStart(64, "0") }, "latest"]);
+      const x = Number(BigInt(raw)) / 1e6;
+      if (Number.isFinite(x)) v = x;
+    } catch { /* next round */ }
+  }
+  return v;
+}
+async function refreshOthers() {
+  for (const acc of others.values()) if (acc.keyOk) { try { acc.balanceUsd = await balanceOf(await clientOf(acc), acc.funder); } catch { /* next round */ } }
+}
 async function pullConfig() {
   const next = await site("config", { mode: LIVE ? "real" : "teste", keyOk, signer, funder: keyOk ? FUNDER : null, geo, balanceUsd, version: VERSION,
-    feeds: { rtds: feeds.rtds, chain: feeds.chain, copies: feeds.copies, lastLatencyMs: feeds.lastLatencyMs, btcTokens: btc.size } });
+    feeds: { rtds: feeds.rtds, chain: feeds.chain, copies: feeds.copies, lastLatencyMs: feeds.lastLatencyMs, btcTokens: btc.size },
+    robotKey: robotKeys(),
+    accounts: [...others.entries()].map(([userId, a]) => ({ userId, keyOk: a.keyOk, signer: a.signer, funder: a.keyOk ? a.funder : null, balanceUsd: a.balanceUsd })) });
   cfg = next; cfgAt = Date.now(); spentLocal = 0;
+  syncAccounts(cfg.accounts);
   follows = new Set(cfg.follows ?? []);
   for (const q of cfg.queued ?? []) void manual(q);
 }
@@ -182,11 +259,14 @@ async function manual(q) {
   if (claiming.has(q.id)) return;
   claiming.add(q.id);
   try {
-    if (!LIVE || !keyOk || geo.blocked !== false) return; // stays queued; the site shows why the server is not ready
+    // Whose order: the principal (this server's .env) or another account opened from its sealed key.
+    const principal = !q.userId || q.userId === cfg?.principalUserId;
+    const acc = principal ? null : others.get(q.userId);
+    if (!LIVE || geo.blocked !== false || (principal ? !keyOk : !acc?.keyOk)) return; // stays queued; the site shows why
     const c = await site("claim", { id: q.id });
     if (!c.claimed) return;
     let res;
-    try { res = await sendFak(q.tokenId, q.side, q.amountCents / 100, q.limitPrice); } catch (e) { res = { error: e.message }; }
+    try { res = await sendFak(q.tokenId, q.side, q.amountCents / 100, q.limitPrice, acc); } catch (e) { res = { error: e.message }; }
     const status = statusOf(res);
     log(`MANUAL ${status}: ${q.outcome ?? q.tokenId} US$ ${(q.amountCents / 100).toFixed(2)}`, res?.errorMsg || res?.error || "");
     await site("report", { kind: "result", id: q.id, status, clobOrderId: res?.orderID ?? null, ...fills(res, q.side), reason: res?.errorMsg || res?.error || null, response: res });
@@ -268,6 +348,7 @@ async function main() {
   rtds(); void chain();
   setInterval(() => void refreshBtc(), 20_000);
   setInterval(() => void refreshGeo(), 60_000);
+  setInterval(() => void refreshOthers(), 60_000);
   setInterval(() => { const cut = Date.now() - 3_600_000; for (const [k, at] of seen) if (at < cut) seen.delete(k); }, 600_000);
   for (;;) {
     try { await pullConfig(); } catch (e) { log("site:", e.message); }

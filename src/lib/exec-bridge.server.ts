@@ -42,13 +42,20 @@ export async function execConfig(db: Db, body: any, now = Date.now()) {
     version: typeof body?.version === "string" ? body.version.slice(0, 40) : null,
     feeds: body?.feeds && typeof body.feeds === "object" ? body.feeds : null,
   };
+  (hb as any).accounts = (Array.isArray(body?.accounts) ? body.accounts : []).slice(0, 20)
+    .filter((x: any) => typeof x?.userId === "string" && /^[0-9a-f-]{36}$/i.test(x.userId))
+    .map((x: any) => ({ userId: String(x.userId).toLowerCase(), name: typeof x.name === "string" ? x.name.slice(0, 40) : null, keyOk: x.keyOk === true,
+      signer: addr(x.signer), funder: addr(x.funder), balanceUsd: Number.isFinite(Number(x.balanceUsd)) ? Number(x.balanceUsd) : null }));
+  const rk = body?.robotKey;
+  (hb as any).robotKey = rk && typeof rk.id === "string" && /^[0-9a-f]{16}$/.test(rk.id) && typeof rk.spki === "string" && /^[A-Za-z0-9+/=]{200,1200}$/.test(rk.spki)
+    ? { id: rk.id, spki: rk.spki } : null;
   await db.from("shared_cache").upsert({ key: EXEC_HEARTBEAT_KEY, payload: hb, computed_at: new Date(now).toISOString() }, { onConflict: "key" });
   const { readFlags } = await import("./ops-control.server");
   const { readSettings, spentTodayCents } = await import("./trading.server");
   const [flags, settings, spent, follows, queued] = await Promise.all([
     readFlags(db), readSettings(db), spentTodayCents(db, now),
     db.from("wallet_addresses").select("address").eq("is_watched", true).limit(200),
-    db.from("real_orders").select("id,token_id,side,limit_price,amount_cents,outcome,condition_id,created_at")
+    db.from("real_orders").select("id,token_id,side,limit_price,amount_cents,outcome,condition_id,created_at,requested_by")
       .eq("executor", "vps").eq("status", "eligible").eq("source", "manual")
       .gte("created_at", new Date(now - 120_000).toISOString()).order("created_at", { ascending: true }).limit(10),
   ]);
@@ -59,7 +66,11 @@ export async function execConfig(db: Db, body: any, now = Date.now()) {
     settings, spentTodayCents: spent,
     follows: [...new Set((follows.data ?? []).map((w: any) => String(w.address).toLowerCase()).filter((a: string) => /^0x[0-9a-f]{40}$/.test(a)))],
     markets: settings.copyMarkets,
-    queued: (queued.data ?? []).map((o: any) => ({ id: o.id, tokenId: o.token_id, side: o.side, limitPrice: Number(o.limit_price), amountCents: Number(o.amount_cents), outcome: o.outcome, conditionId: o.condition_id })),
+    queued: (queued.data ?? []).map((o: any) => ({ id: o.id, userId: o.requested_by ?? null, tokenId: o.token_id, side: o.side, limitPrice: Number(o.limit_price), amountCents: Number(o.amount_cents), outcome: o.outcome, conditionId: o.condition_id })),
+    principalUserId: (await import("./real-account")).REAL_ACCOUNT_USER_ID,
+    // Sealed keys of the other accounts (only the robot's private key opens them; the site cannot).
+    accounts: ((await db.from("server_account_keys").select("user_id,sealed,robot_key_id,funder,signature_type,updated_at").limit(20)).data ?? [])
+      .map((r: any) => ({ userId: r.user_id, sealed: r.sealed, keyId: r.robot_key_id, funder: r.funder, signatureType: Number(r.signature_type), updatedAt: r.updated_at })),
   };
 }
 
