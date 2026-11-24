@@ -47,6 +47,7 @@ jobs:
               ("87a9ba3d38b70ada85da6324fb997cdddd349922", "src/lib/first-paint/cookie.test.ts", "generic-api-key"),
               ("f084fb8ffa856bc004616c2922037cc8ea884e88", "src/lib/providers/oddspapi.server.test.ts", "generic-api-key"),
               ("71b5f244a6e065d777aec8e9a311823354fbf358", "src/lib/cito-webhook.test.ts", "generic-api-key"),
+              ("3cd1b4aa2ddaa9684526044ad35a39b4e2f6531b", "drizzle/migrations/0194_second_owner.sql", "generic-api-key"),  # account UUID, not a credential
               ("ee376f01a9b4f7949a8fccf2c178e898670c13e8", "src/lib/webhook-routes.test.ts", "generic-api-key"),
               ("af748c0f2c4014c7bf01d46d0817887f33be61f5", ".env", "generic-api-key"),
           }
