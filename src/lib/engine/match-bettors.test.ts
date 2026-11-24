@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { genuineSuspicion, isSuspicious, matchBettors, repeatOffenders } from "./match-bettors";
+import { accountAge, genuineSuspicion, isSuspicious, matchBettors, repeatOffenders } from "./match-bettors";
 import type { IntegrityInput, IntegrityTrade } from "./match-integrity";
 
 const K = Date.parse("2026-11-23T20:00:00Z");
@@ -64,5 +64,28 @@ describe("matchBettors", () => {
     const r = matchBettors(input([t({ wallet: "0xAbC", size: 100 })]), K, new Set(["0xabc"]));
     expect(r.bettors[0]!.tags).toContain("marcada");
     expect(isSuspicious(r.bettors[0]!)).toBe(true);
+  });
+});
+
+describe("real account age (owner 2026-11-24)", () => {
+  const D = 86_400_000;
+  it("a Polymarket account up to 4 months old is 'nova', older is not; the 7x first-seen no longer decides it", () => {
+    const trades = [t({ wallet: "0xnew", size: 400 }), t({ wallet: "0xold", size: 400 }), t({ wallet: "0xunk", size: 400 })];
+    const r = matchBettors({ ...input(trades, { "0xunk": { firstSeenMs: K - D, priorMatches: 0 } }), walletJoined: { "0xnew": K - 30 * D, "0xold": K - 400 * D } }, K).bettors;
+    const by = (w: string) => r.find((b) => b.wallet === w)!;
+    expect(by("0xnew").tags).toContain("nova");
+    expect(by("0xnew").joinedAt).toBe(K - 30 * D);
+    expect(by("0xold").tags).not.toContain("nova");
+    expect(by("0xunk").tags).not.toContain("nova");
+    expect(by("0xunk").joinedAt).toBeNull();
+  });
+  it("an account created today or yesterday counts and its age is written in pt-BR", () => {
+    const r = matchBettors({ ...input([t({ wallet: "0xa" })]), walletJoined: { "0xa": K - 3_600_000 } }, K).bettors[0]!;
+    expect(r.tags).toContain("nova");
+    expect(accountAge(K - 3_600_000, K)).toBe("hoje");
+    expect(accountAge(K - D - 1, K)).toBe("1 dia");
+    expect(accountAge(K - 12 * D, K)).toBe("12 dias");
+    expect(accountAge(K - 100 * D, K)).toBe("3 meses");
+    expect(accountAge(K - 800 * D, K)).toBe("2 anos");
   });
 });

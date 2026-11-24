@@ -77,6 +77,6 @@ export function tierBaseline(rows: { matchId: string; tier: string | null; total
 }
 
 /** Wallets worth a reputation read: the biggest of the match with US$ 200+ (max 12). */
-export function intelCandidates(bettors: { wallet: string; usd: number }[], max = 12): string[] {
-  return bettors.filter((b) => b.usd >= 200).sort((a, b) => b.usd - a.usd).slice(0, max).map((b) => b.wallet);
+export function intelCandidates(bettors: { wallet: string; usd: number }[], max = 25): string[] {
+  return bettors.filter((b) => b.usd >= 100).sort((a, b) => b.usd - a.usd).slice(0, max).map((b) => b.wallet);
 }

@@ -7,12 +7,13 @@ import { getMatchBettors, getSuspiciousWallet, markSuspiciousWallet } from "@/li
 import { friendlyCard } from "./terminal-friendly";
 import { TerminalState } from "./terminal-shared";
 import { relativeTime } from "@/lib/relative-time";
+import { accountAge } from "@/lib/engine/match-bettors";
 
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const TAG: Record<string, { label: string; tone: string; hint: string }> = {
   marcada: { label: "marcada", tone: "border-red-500/60 text-red-300", hint: "Você marcou esta carteira como suspeita" },
   reincidente: { label: "reincidente", tone: "border-red-500 bg-red-500/20 text-red-200", hint: "Já foi suspeita em 2+ partidas, ou numa partida com Suspeita alta no índice de fix" },
-  nova: { label: "nova", tone: "border-amber-500/50 text-amber-300", hint: "Vista pelo 7x pela primeira vez há menos de 7 dias" },
+  nova: { label: "conta nova", tone: "border-amber-500/50 text-amber-300", hint: "Conta criada na Polymarket há até 4 meses" },
   grande: { label: "grande", tone: "border-sky-500/50 text-sky-300", hint: "US$ 1.000 ou mais neste jogo" },
   contra_o_fluxo: { label: "contra o fluxo", tone: "border-zinc-400/50 text-zinc-200", hint: "Aposta no lado oposto ao da maioria do dinheiro" },
   saiu_antes_do_jogo: { label: "saiu antes do jogo", tone: "border-orange-500/50 text-orange-300", hint: "Vendeu tudo antes do início" },
@@ -82,6 +83,9 @@ export function MatchBettorsPanel({ matchId }: { matchId: string }) {
                       <p className="flex flex-wrap items-center gap-1.5">
                         <WalletChip address={b.wallet} label={b.alias} />
                         {b.suspicious && <span className="rounded bg-red-500/20 px-1.5 text-[10px] font-black text-red-300">SUSPEITA</span>}
+                        {b.joinedAt != null && (b.tags.includes("nova")
+                          ? <span title="Conta criada na Polymarket há até 4 meses" className="rounded border border-amber-500/50 bg-amber-500/10 px-1.5 text-[10px] font-bold text-amber-300">conta nova · {accountAge(b.joinedAt, Date.now())}</span>
+                          : <span title="Idade da conta na Polymarket" className="rounded border border-border px-1.5 text-[10px] text-muted-foreground">conta de {accountAge(b.joinedAt, Date.now())}</span>)}
                         {tags.slice(0, 2).map((t) => <span key={t} title={TAG[t]?.hint} className={"rounded border px-1.5 text-[10px] " + (TAG[t]?.tone ?? "border-border")}>{TAG[t]?.label ?? t}</span>)}
                       </p>
                       <p className="text-xs text-muted-foreground">

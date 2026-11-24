@@ -9,9 +9,9 @@
  * Settlement trades (97¢+/3¢-) are ignored everywhere.
  */
 import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
-import { matchBettors } from "./match-bettors";
+import { accountAge, matchBettors, NEW_ACCOUNT_MS } from "./match-bettors";
 
-export const FIX_MODEL_VERSION = "fix-v5";
+export const FIX_MODEL_VERSION = "fix-v6";
 export type FixLevel = "normal" | "atencao" | "suspeita" | "alta";
 /** Kind of evidence (v5): money alone never makes a suspicion; "alta" needs two kinds besides money. */
 export type FixEvidence = "dinheiro" | "direcao" | "quem" | "historico" | "jogo";
@@ -89,15 +89,18 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
     reasons.push({ key: "aposta_grande", evidence: "dinheiro", points: top.usd >= 5_000 * k ? 20 : 10, text: `Uma carteira apostou ${usd(top.usd)} de uma vez só (${top.wallet.slice(0, 6)}…${top.wallet.slice(-4)}).` });
   }
 
-  // 3. New accounts betting big on the money side. Real account age (Polymarket join date, < 14 days) when known;
-  // the 7x "first seen" is not used (v4): the collector is recent, so almost every wallet looks new to it.
+  // 3. New accounts betting on the money side (v6, owner 2026-11-24): real Polymarket account age up to 4 months,
+  // US$ 200+; the 7x "first seen" is never used here (the collector is recent, every wallet looks new to it).
   const { bettors } = matchBettors(input, asOf);
-  const freshBig = ctx.intel?.size ? bettors.filter((b) => {
-    const j = ctx.intel!.get(b.wallet.toLowerCase())?.joinedAt;
-    return j !== null && j !== undefined && asOf - j <= 14 * 86_400_000 && b.usd >= 500 && (!lead || b.holding === lead);
-  }) : [];
+  const joinedOf = (w: string) => ctx.intel?.get(w.toLowerCase())?.joinedAt ?? input.walletJoined?.[w.toLowerCase()] ?? input.walletJoined?.[w] ?? null;
+  const freshBig = bettors.map((b) => ({ b, j: joinedOf(b.wallet) }))
+    .filter(({ b, j }) => j !== null && asOf - j <= NEW_ACCOUNT_MS && b.usd >= 200 && (!lead || b.holding === lead))
+    .sort((x, y) => y.b.usd - x.b.usd);
   if (freshBig.length) {
-    reasons.push({ key: "carteiras_novas", evidence: "quem", points: freshBig.length >= 3 ? 20 : 10, text: `${freshBig.length} conta(s) criada(s) na Polymarket há menos de 14 dias apostaram ${usd(freshBig.reduce((t, b) => t + b.usd, 0))}${lead ? ` em ${name(lead)}` : ""}.` });
+    const veryNew = freshBig.filter(({ j }) => asOf - j! <= 14 * 86_400_000).length;
+    const ages = freshBig.slice(0, 4).map(({ b, j }) => `${usd(b.usd)} de conta com ${accountAge(j!, asOf)}`).join(", ");
+    reasons.push({ key: "carteiras_novas", evidence: "quem", points: freshBig.length >= 3 || veryNew >= 2 ? 20 : 10,
+      text: `${freshBig.length} conta(s) nova(s) (criadas na Polymarket há até 4 meses) apostaram ${usd(freshBig.reduce((t, x) => t + x.b.usd, 0))}${lead ? ` em ${name(lead)}` : ""}: ${ages}${freshBig.length > 4 ? "…" : ""}.` });
   }
 
   // 4. Coordination (v4): before the match, 3+ wallets buying the same side (US$ 150+ each) within 5 minutes; during
@@ -226,7 +229,7 @@ function fixSteps(a: { reasons: FixReason[]; tier: string | null; k: number; tot
   const s2 = pick(2);
   steps.push({ n: 2, title: "O dinheiro é anormal para este nível?", verdict: verdictOf(s2), text: s2.length ? s2.map((r) => r.text).join(" ") : `${usd(a.total)} no jogo${a.base ? ` (${(a.total / a.base).toFixed(1).replace(".", ",")}x o normal)` : ""}: dentro do esperado para o nível.` });
   const s3 = pick(3);
-  steps.push({ n: 3, title: "Quem apostou?", verdict: verdictOf(s3), text: s3.length ? s3.map((r) => r.text).join(" ") : "Nenhuma conta nova, grupo coordenado ou troca de lado em massa entre quem apostou alto." });
+  steps.push({ n: 3, title: "Quem apostou?", verdict: verdictOf(s3), text: s3.length ? s3.map((r) => r.text).join(" ") : "Nenhuma conta nova (até 4 meses na Polymarket), grupo coordenado ou troca de lado em massa entre quem apostou." });
   const s4 = pick(4);
   steps.push({ n: 4, title: "Quando e como?", verdict: verdictOf(s4), text: s4.length ? s4.map((r) => r.text).join(" ") : `Dinheiro${a.lead ? ` mais em ${a.name(a.lead)}` : ""} sem aposta pesada no azarão, sem preço andando antes do jogo e sem compra contra o placar.` });
   const s5 = pick(5);

@@ -57,7 +57,11 @@ describe("fix score v2", () => {
     expect(keys).toEqual(expect.arrayContaining(["elite", "contas_juntas", "contra_placar", "volume_tier", "historico_time"]));
     expect(r.reasons.find((x) => x.key === "elite")!.text).toMatch(/sharp/);
     expect(r.reasons.find((x) => x.key === "elite")!.points).toBeLessThan(0); // v5: proven bettors lower the suspicion
-    expect(r.version).toBe("fix-v5");
+    expect(r.version).toBe("fix-v6");
+    // v6: accounts up to 4 months old on the money side are "contas novas", with their ages.
+    const nova = r.reasons.find((x) => x.key === "carteiras_novas");
+    expect(nova?.points).toBe(20);
+    expect(nova?.text).toMatch(/3 conta\(s\) nova\(s\).*conta com 5 dias/);
   });
   it("v4 ignores normal live trading: small live bursts, few side switches", () => {
     const live = ["l1", "l2", "l3", "l4", "l5"].map((w, i) => t({ wallet: w, size: 600, price: 0.5, txHash: "0xl" + i, ts: K + 60_000 + i * 10_000 }));

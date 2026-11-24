@@ -81,6 +81,8 @@ export interface IntegrityInput {
   trades: IntegrityTrade[];
   /** Optional: wallet history outside this match, to spot fresh wallets. */
   walletHistory?: Record<string, WalletHistory>;
+  /** Polymarket join date (ms) of the wallets whose public profile was read (owner 2026-11-24: real account age). */
+  walletJoined?: Record<string, number>;
   /** Optional: money the source reports for the linked markets, to state coverage honestly. */
   sourceVolumeUsd?: number | null;
 }

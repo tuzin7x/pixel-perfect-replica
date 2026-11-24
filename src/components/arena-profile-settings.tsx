@@ -365,7 +365,7 @@ export function ArenaProfileSettings() {
                     ? check.reason
                     : nickLocked && nickChanged
                       ? `Você poderá trocar o apelido a partir de ${fmtDate(new Date(cooldownUntil).toISOString())}.`
-                      : `De 3 a 20 caracteres: letras sem acento, números, _ . ou -. Troca a cada ${NICKNAME_COOLDOWN_DAYS} dias.`}
+                      : `De 3 a 20 caracteres: letras sem acento, números, _ . ou -.`}
                 </p>
               </div>
               <fieldset>

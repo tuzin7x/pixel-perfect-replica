@@ -122,7 +122,8 @@ export const OFFENSIVE_FRAGMENTS = [
   "nigger",
   "retard",
 ] as const;
-export const NICKNAME_COOLDOWN_DAYS = 7;
+/** Owner 2026-11-24: names change at any time (migration 0202 removed the database wait). */
+export const NICKNAME_COOLDOWN_DAYS = 0;
 
 export type NicknameCheck = { ok: true; value: string } | { ok: false; reason: string };
 
@@ -154,7 +155,7 @@ export function arenaErrorMessage(
   const m = e?.message ?? "";
   if (e?.code === "23505") return "Este apelido já está em uso.";
   if (m.includes("arena_nickname_cooldown"))
-    return "O apelido só pode ser trocado uma vez a cada " + NICKNAME_COOLDOWN_DAYS + " dias.";
+    return "O apelido não pôde ser trocado agora; tente de novo.";
   if (m.includes("arena_nickname_blocked")) return "Este apelido não é permitido.";
   if (m.includes("arena_nickname_format")) return "Formato de apelido inválido.";
   if (m.includes("arena_avatar_known")) return "Avatar desconhecido.";

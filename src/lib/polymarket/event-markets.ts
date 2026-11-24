@@ -74,12 +74,13 @@ export function parseEventMarkets(event: unknown): EventMarket[] {
 
 /** Ended / winner of one Gamma market (owner 2026-11-24: "mapa encerrado, vencedor tal"). Winner only from a settled
  * price (>= 99¢ on one side) of a market that no longer takes orders. */
-export interface MarketStatus { ended: boolean; winnerIndex: 0 | 1 | null }
+export interface MarketStatus { ended: boolean; winnerIndex: 0 | 1 | null; winnerName: string | null }
 export function marketStatusOf(m: unknown): MarketStatus {
   const x = m as any;
   const ended = x?.closed === true || x?.acceptingOrders === false || x?.active === false;
   const prices = list(x?.outcomePrices).map(Number);
   let winnerIndex: 0 | 1 | null = null;
   if (ended && prices.length === 2) winnerIndex = prices[0]! >= 0.99 ? 0 : prices[1]! >= 0.99 ? 1 : null;
-  return { ended, winnerIndex };
+  const names = list(x?.outcomes);
+  return { ended, winnerIndex, winnerName: winnerIndex === null ? null : names[winnerIndex] ?? null };
 }

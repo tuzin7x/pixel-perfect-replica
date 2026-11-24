@@ -1,6 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- browser Picture-in-Picture APIs and SDK payloads */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronDown, ChevronUp, GripHorizontal, PictureInPicture2, X } from "lucide-react";
 import { getBetRoute, getRealOrder, placeOrder } from "@/lib/trading.functions";
@@ -171,7 +172,7 @@ function PositionCard({ p, pinned }: { p: OpenPosition; pinned: boolean }) {
   );
 }
 
-function DockBody({ positions, pinned, onPin, onClose, dragHandle }: { positions: OpenPosition[]; pinned: boolean; onPin?: (() => void) | undefined; onClose?: (() => void) | undefined; dragHandle?: ((e: ReactPointerEvent) => void) | undefined }) {
+function DockBody({ positions, pinned, onPin, onClose, dragHandle, pinnedVideo = false }: { positions: OpenPosition[]; pinned: boolean; onPin?: (() => void) | undefined; onClose?: (() => void) | undefined; dragHandle?: ((e: ReactPointerEvent) => void) | undefined; pinnedVideo?: boolean }) {
   const [min, setMin] = useState(false);
   const total = positions.reduce((t, p) => t + p.valueUsd, 0);
   return (
@@ -181,7 +182,8 @@ function DockBody({ positions, pinned, onPin, onClose, dragHandle }: { positions
         <span className="size-2 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
         <b className="text-xs">Minhas posições ({positions.length})</b>
         <span className="ml-auto font-mono text-[11px] text-muted-foreground">{usd(total)}</span>
-        {onPin && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onPin} title="Fixar na tela (fica por cima de tudo)" aria-label="Fixar na tela" className="rounded p-1 hover:bg-muted"><PictureInPicture2 className="size-4" /></button>}
+        {onPin && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onPin} title={pinnedVideo ? "Tirar da tela" : "Fixar na tela (fica por cima de tudo, até fora do navegador)"} aria-label={pinnedVideo ? "Tirar da tela" : "Fixar na tela"} aria-pressed={pinnedVideo}
+          className={"inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-bold hover:bg-muted " + (pinnedVideo ? "text-emerald-300" : "text-muted-foreground")}><PictureInPicture2 className="size-4" />{pinnedVideo ? "Fixado" : "Fixar"}</button>}
         <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setMin((v) => !v)} aria-label={min ? "Abrir" : "Minimizar"} className="rounded p-1 hover:bg-muted">{min ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}</button>
         {onClose && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onClose} aria-label="Esconder" className="rounded p-1 hover:bg-muted"><X className="size-4" /></button>}
       </header>
@@ -220,6 +222,93 @@ function usePip(onClosed: () => void) {
 }
 
 /**
+ * Fallback pin for browsers without Document Picture-in-Picture (Firefox, Safari, Opera…): the positions are drawn
+ * on a canvas, streamed into a muted video and shown in the browser's video Picture-in-Picture, which stays on top
+ * of every window. Read-only (score, odd, value, result, refreshed every second); buying and selling stay on the site.
+ */
+function useVideoPip(draw: (ctx: CanvasRenderingContext2D, w: number) => number, onClosed: () => void) {
+  const supported = typeof document !== "undefined" && (document as any).pictureInPictureEnabled === true
+    && typeof HTMLCanvasElement !== "undefined" && typeof (HTMLCanvasElement.prototype as any).captureStream === "function";
+  const ref = useRef<{ canvas: HTMLCanvasElement; video: HTMLVideoElement; timer: number } | null>(null);
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+  const [on, setOn] = useState(false);
+  const stop = useCallback(() => {
+    const r = ref.current;
+    if (!r) return;
+    window.clearInterval(r.timer);
+    if ((document as any).pictureInPictureElement === r.video) void (document as any).exitPictureInPicture().catch(() => undefined);
+    r.video.remove();
+    ref.current = null;
+    setOn(false);
+  }, []);
+  const open = useCallback(async () => {
+    if (ref.current) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    const paint = () => {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const h = drawRef.current(ctx, canvas.width);
+      if (canvas.height !== h) { canvas.height = h; drawRef.current(ctx, canvas.width); }
+    };
+    canvas.height = 220;
+    paint();
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0;pointer-events:none";
+    video.srcObject = (canvas as any).captureStream(4);
+    document.body.appendChild(video);
+    const timer = window.setInterval(paint, 1000);
+    ref.current = { canvas, video, timer };
+    video.addEventListener("leavepictureinpicture", () => { stop(); onClosed(); });
+    try {
+      await video.play();
+      await (video as any).requestPictureInPicture();
+      setOn(true);
+    } catch { stop(); onClosed(); }
+  }, [stop, onClosed]);
+  useEffect(() => () => stop(), [stop]);
+  return { supported, on, open, close: stop };
+}
+
+/** Canvas picture of the positions for the video pin (same data as the cards, read from the query cache). */
+function paintPositions(ctx: CanvasRenderingContext2D, w: number, positions: OpenPosition[], client: QueryClient): number {
+  const list = positions.slice(0, 4);
+  const H = 56 + list.length * 170;
+  if (ctx.canvas.height !== H) return H;
+  ctx.fillStyle = "#0b0b0f"; ctx.fillRect(0, 0, w, H);
+  ctx.fillStyle = "#ff1f3d"; ctx.beginPath(); ctx.arc(26, 28, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 26px system-ui, sans-serif"; ctx.textBaseline = "middle";
+  ctx.fillText(`Minhas posições (${positions.length})`, 44, 28);
+  const total = positions.reduce((t, p) => t + p.valueUsd, 0);
+  ctx.textAlign = "right"; ctx.fillStyle = "#a1a1aa"; ctx.font = "24px ui-monospace, monospace"; ctx.fillText(usd(total), w - 20, 28); ctx.textAlign = "left";
+  list.forEach((p, i) => {
+    const y = 56 + i * 170;
+    ctx.fillStyle = "#16161d"; ctx.fillRect(12, y + 6, w - 24, 158);
+    const sc = client.getQueryData<Score | null>(["position-score", p.eventSlug]) ?? null;
+    ctx.textAlign = "center";
+    if (sc) {
+      ctx.fillStyle = "#fff"; ctx.font = "bold 40px ui-monospace, monospace"; ctx.fillText(`${sc.maps.a} : ${sc.maps.b}`, w / 2, y + 36);
+      ctx.font = "bold 22px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.fillText(sc.a.slice(0, 18), w / 2 - 70, y + 36);
+      ctx.textAlign = "left"; ctx.fillText(sc.b.slice(0, 18), w / 2 + 70, y + 36);
+      ctx.textAlign = "center"; ctx.fillStyle = "#a1a1aa"; ctx.font = "20px system-ui, sans-serif";
+      ctx.fillText(sc.ended ? "Encerrado" : `${sc.map ? `Mapa ${sc.map} de ${sc.bestOf}` : `MD${sc.bestOf}`}${sc.rounds && !sc.ended ? ` · ${sc.rounds.a}–${sc.rounds.b} rounds` : ""}`, w / 2, y + 68);
+    } else { ctx.fillStyle = "#a1a1aa"; ctx.font = "20px system-ui, sans-serif"; ctx.fillText(p.title.slice(0, 50), w / 2, y + 40); }
+    ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = "bold 26px system-ui, sans-serif"; ctx.fillText(p.outcome.slice(0, 28), 28, y + 104);
+    ctx.textAlign = "right"; ctx.font = "bold 30px ui-monospace, monospace"; ctx.fillText(odd(p.curPrice), w - 28, y + 104);
+    const up = p.pnlUsd >= 0;
+    ctx.textAlign = "left"; ctx.fillStyle = "#a1a1aa"; ctx.font = "20px system-ui, sans-serif";
+    ctx.fillText(`${cents(p.avgPrice)} → ${cents(p.curPrice)} · vale ${usd(p.valueUsd)}`, 28, y + 142);
+    ctx.textAlign = "right"; ctx.fillStyle = up ? "#6ee7b7" : "#fca5a5"; ctx.font = "bold 22px system-ui, sans-serif";
+    ctx.fillText(`${up ? "+" : ""}${usd(p.pnlUsd)}${p.pnlPct !== null ? ` (${up ? "+" : ""}${Math.round(p.pnlPct * 100)}%)` : ""}`, w - 28, y + 142);
+  });
+  ctx.textAlign = "left";
+  return H;
+}
+
+/**
  * Floating box of the viewer's open CS2 positions (owner 2026-11-24): drag it anywhere on the site, minimise it, or
  * pin it on the screen in an always-on-top window to keep it visible while using other tabs and apps. Score from the
  * official Polymarket sports state; buy more with the same ticket as the odds; sell all at the best bid.
@@ -231,6 +320,15 @@ export function PositionDock() {
   const q = usePositions(address, pinned);
   const positions = q.data ?? [];
   const pip = usePip(useCallback(() => setPinned(false), []));
+  const client = useQueryClient();
+  const vpip = useVideoPip((ctx, w) => paintPositions(ctx, w, positions, client), useCallback(() => setPinned(false), []));
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
+  const pinNow = () => {
+    setPinMsg(null);
+    if (pip.supported) { setPinned(true); void pip.open(); return; }
+    if (vpip.supported) { setPinned(true); void vpip.open(); return; }
+    setPinMsg("Este navegador não deixa fixar por cima de tudo. No Chrome ou no Edge funciona.");
+  };
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
     try { const v = JSON.parse(localStorage.getItem(POS_KEY) ?? "null"); if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) return v; } catch { /* default */ }
     return { x: 16, y: 96 };
@@ -256,10 +354,11 @@ export function PositionDock() {
   // Re-show when a new position appears after the box was hidden.
   const signature = positions.map((p) => p.tokenId).join(",");
   useEffect(() => { if (hidden !== null && hidden !== signature) setHidden(null); }, [hidden, signature]);
-  if (!positions.length) { if (pip.win) pip.close(); return null; }
+  if (!positions.length) { if (pip.win) pip.close(); if (vpip.on) vpip.close(); return null; }
   const body = (inPip: boolean): ReactNode => (
     <DockBody positions={positions} pinned={pinned}
-      onPin={!inPip && pip.supported ? () => { setPinned(true); void pip.open(); } : undefined}
+      onPin={inPip ? undefined : vpip.on ? () => { vpip.close(); setPinned(false); } : pinNow}
+      pinnedVideo={!inPip && vpip.on}
       onClose={inPip ? () => pip.close() : () => setHidden(signature)}
       dragHandle={inPip ? undefined : onDrag} />
   );
@@ -269,6 +368,7 @@ export function PositionDock() {
       {!pip.win && hidden !== signature && (
         <div className="fixed z-[60] w-[min(340px,calc(100vw-16px))]" style={{ right: pos.x, top: pos.y, maxHeight: "calc(100vh - 110px)" }} aria-label="Minhas posições abertas">
           {body(false)}
+          {pinMsg && <p role="status" className="mt-1 rounded-lg border border-amber-500/40 bg-card px-2 py-1 text-[11px] text-amber-200">{pinMsg}</p>}
         </div>
       )}
     </>

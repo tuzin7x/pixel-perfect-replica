@@ -38,11 +38,11 @@ describe("event markets", () => {
 
 describe("marketStatusOf", () => {
   it("ended market with a settled side names the winner", () => {
-    expect(marketStatusOf({ closed: true, outcomePrices: '["0","1"]' })).toEqual({ ended: true, winnerIndex: 1 });
-    expect(marketStatusOf({ acceptingOrders: false, outcomePrices: ["0.995", "0.005"] })).toEqual({ ended: true, winnerIndex: 0 });
+    expect(marketStatusOf({ closed: true, outcomePrices: '["0","1"]', outcomes: '["A","B"]' })).toEqual({ ended: true, winnerIndex: 1, winnerName: "B" });
+    expect(marketStatusOf({ acceptingOrders: false, outcomePrices: ["0.995", "0.005"] })).toEqual({ ended: true, winnerIndex: 0, winnerName: null });
   });
   it("an open market at 99¢ is not ended; an ended one without a settled price has no winner", () => {
-    expect(marketStatusOf({ closed: false, acceptingOrders: true, outcomePrices: '["0.99","0.01"]' })).toEqual({ ended: false, winnerIndex: null });
-    expect(marketStatusOf({ closed: true, outcomePrices: '["0.5","0.5"]' })).toEqual({ ended: true, winnerIndex: null });
+    expect(marketStatusOf({ closed: false, acceptingOrders: true, outcomePrices: '["0.99","0.01"]' })).toEqual({ ended: false, winnerIndex: null, winnerName: null });
+    expect(marketStatusOf({ closed: true, outcomePrices: '["0.5","0.5"]' })).toEqual({ ended: true, winnerIndex: null, winnerName: null });
   });
 });

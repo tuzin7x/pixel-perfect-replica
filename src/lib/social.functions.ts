@@ -40,7 +40,16 @@ export const setMyAvatarPath = createServerFn({ method: "POST" })
       .update({ avatar_path: data.path }).eq("user_id", context.userId).select("user_id").maybeSingle();
     if (error) throw new Error(missingRelation(error) || /avatar_path/.test(String(error.message))
       ? "A foto de perfil ainda não está ativa neste servidor (migração 0022 pendente)." : "Não foi possível salvar sua foto.");
-    if (!row) throw new Error("Crie seu perfil na Arena (apelido) antes de escolher uma foto.");
+    if (!row) {
+      // Every account, with or without a role (owner 2026-11-24): create the profile on the first photo.
+      const { AVATARS, validateNickname, arenaErrorMessage } = await import("@/lib/arena/rules");
+      const { data: p } = await (context.supabase as any).from("profiles").select("display_name").eq("id", context.userId).maybeSingle();
+      const fromName = validateNickname(String(p?.display_name ?? "").trim());
+      const nickname = fromName.ok ? fromName.value : `jogador${context.userId.replace(/-/g, "").slice(0, 6)}`;
+      const ins = await (context.supabase as any).from("arena_profiles")
+        .insert({ user_id: context.userId, nickname, avatar_id: AVATARS[0], visibility: "private", avatar_path: data.path });
+      if (ins.error) throw new Error(arenaErrorMessage(ins.error));
+    }
     return { ok: true };
   });
 
