@@ -165,7 +165,7 @@ export function FixersGamesView() {
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-muted-foreground">
                           {r.status === "live" ? <span className="inline-flex items-center gap-1 font-bold text-red-300"><span className="size-1.5 animate-pulse rounded-full bg-red-400" />AO VIVO</span>
-                            : r.status === "finished" ? <span>encerrado</span>
+                            : r.status === "finished" ? <span title={(r as any).endedBy === "travado" ? "A fonte oficial ainda não fechou este jogo; 12 h depois do início ele sai da lista ao vivo." : (r as any).endedBy === "polymarket" ? "A Polymarket já encerrou a série; a fonte oficial ainda não fechou." : undefined}>{(r as any).endedBy === "travado" ? "sem atualização" : "encerrado"}</span>
                             : <span className="font-semibold text-foreground">{relative(r.kickoffMs, now)}</span>}
                           <span className="min-w-0 truncate">{r.tournament ?? ""}</span>
                         </span>

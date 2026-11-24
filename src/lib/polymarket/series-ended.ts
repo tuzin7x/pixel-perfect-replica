@@ -4,7 +4,13 @@
  * Display only (R52): it hides the series from the live lists and labels it ended; never a result, a settlement,
  * a winner_team_id or a statistic (those stay with the official source and the DB trigger).
  */
-export interface SeriesEnded { ended: true; leader: string | null; leaderPrice: number | null }
+export interface SeriesEnded { ended: true; leader: string | null; leaderPrice: number | null; stale?: true }
+
+/** A fixture PandaScore keeps "live" 12 h after kickoff (a BO5 lasts ~8 h) is stuck: no source updates it anymore. */
+export const STALE_LIVE_MS = 12 * 3_600_000;
+export function isStaleLive(status: string | null | undefined, kickoffMs: number, now = Date.now()): boolean {
+  return status === "live" && Number.isFinite(kickoffMs) && now - kickoffMs > STALE_LIVE_MS;
+}
 
 const pair = (v: unknown): [string, string] | null => {
   try { const a = typeof v === "string" ? JSON.parse(v) : v; return Array.isArray(a) && a.length === 2 ? [String(a[0]), String(a[1])] : null; } catch { return null; }

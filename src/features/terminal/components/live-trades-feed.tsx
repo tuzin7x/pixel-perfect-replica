@@ -87,10 +87,12 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
     <section className="overflow-hidden rounded-2xl border border-border/70 bg-card" aria-label={title} data-live-trades="">
       <header className="flex flex-wrap items-center gap-2 px-3 pt-3">
         <h2 className="flex items-center gap-2 text-sm font-black"><Activity className="size-4 text-primary" aria-hidden="true" />{title}</h2>
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-red-300">
+        {q.data?.collectorUp === false ? (
+          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-300" title="O coletor em tempo real não responde; as apostas chegam pela API da Polymarket, com uns 4 min de atraso.">Coletor parado · atraso de ~4 min</span>
+        ) : <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-red-300">
           <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-70" /><span className="relative inline-flex size-2 rounded-full bg-red-500" /></span>
           Ao vivo
-        </span>
+        </span>}
         <select value={market} onChange={(e) => setMarket(e.target.value)} aria-label="Mercado"
           className="ml-auto h-7 max-w-[11rem] rounded-full border border-border bg-background px-2 text-[11px] font-semibold text-foreground">
           <option value="all">Todos os mercados</option>

@@ -387,13 +387,19 @@ export async function mapLimit<T, R>(items: readonly T[], n: number, fn: (t: T) 
  */
 export async function readIntegrityBoardCached(db: Db) {
   const { sharedCached } = await import("./shared-cache.server");
-  return sharedCached("integrity-board-v7", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
+  return sharedCached("integrity-board-v8", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
 }
 
 export async function readIntegrityBoard(db: Db, now = Date.now()) {
   // Live first, then upcoming soonest first, then the most recent finished: the 40-row cap never hides a live game.
   const rank = (r: IntegrityMatchRow) => (r.status === "live" ? 0 : r.status === "finished" ? 2 : 1);
-  const rows = (await listIntegrityMatches(db, now)).sort((a, b) =>
+  // A series Polymarket already ended, or a fixture stuck "live" 12 h after kickoff, is shown as ended (display only,
+  // R52; owner 2026-11-24): it leaves the live lists of every Fixers screen at once. The DB row is never touched.
+  const { readPolymarketEnded } = await import("./polymarket-ended.server");
+  const pm = await readPolymarketEnded(db).catch(() => ({ ended: {} as Record<string, { stale?: true }> }));
+  const listed = (await listIntegrityMatches(db, now)).map((r) => (r.status === "live" && pm.ended[r.matchId]
+    ? { ...r, status: "finished", endedBy: pm.ended[r.matchId]!.stale ? ("travado" as const) : ("polymarket" as const) } : r));
+  const rows = listed.sort((a, b) =>
     rank(a) - rank(b) || (rank(a) === 2 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
   // Live and upcoming in full; only the 12 most recent finished fixtures.
   const open = rows.filter((r) => r.status !== "finished");
