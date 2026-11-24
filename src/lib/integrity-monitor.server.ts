@@ -758,9 +758,10 @@ export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loaded
   });
   const intel = await walletIntelMany([...wanted.values()].flat()).catch(() => new Map());
   const out = new Map<string, import("./engine/fix-score").FixContext>();
-  for (const r of rows) {
+  for (const [k, r] of rows.entries()) {
     const c: import("./engine/fix-score").FixContext = {
       tier: r.tier,
+      winner: loadedAll[k]?.match.winner ?? null,
       baselineUsd: tierBaseline(totals, r.matchId, r.tier),
       teamHistory: teamHistoryOf(byTeam, r.matchId, r.team1Id ?? null, r.team2Id ?? null),
     };

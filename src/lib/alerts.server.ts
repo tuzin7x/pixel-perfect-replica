@@ -68,7 +68,7 @@ export function fixAlerts(rows: { match_id: string; as_of: string; score: number
     const reasons = Array.isArray(r.reasons) ? (r.reasons as { text?: string }[]).map((x) => x.text).filter(Boolean).slice(0, 3) : [];
     out.push({
       key: `fix:${r.match_id}:alta`, kind: "suspeita", at: Date.parse(r.as_of), priority: 2,
-      title: `${names.get(r.match_id) ?? "Partida"} · Índice de fix ${r.score}/100 (suspeita alta)`,
+      title: `${names.get(r.match_id) ?? "Partida"} · Suspeita alta (índice de fix ${r.score} pts)`,
       detail: `${reasons.join(" ")} Índice em teste: indício, não prova.`.trim(),
       link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: r.match_id } },
     });

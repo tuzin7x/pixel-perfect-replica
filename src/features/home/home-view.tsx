@@ -91,7 +91,7 @@ export function HomeView() {
                   <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: r.matchId }} className="block rounded-xl border border-border/60 p-3 hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="font-semibold">{r.teamA} x {r.teamB}</p>
-                      <p className={"text-sm font-bold " + FIX_TONE[r.fix?.level ?? "normal"]}>Fix {fixOf(r)}/100 · {FIX_LEVEL_LABEL[r.fix?.level ?? "normal"]}</p>
+                      <p className={"text-sm font-bold " + FIX_TONE[r.fix?.level ?? "normal"]}>{FIX_LEVEL_LABEL[r.fix?.level ?? "normal"]} · {fixOf(r)} pts</p>
                     </div>
                     <p className="line-clamp-2 text-sm text-muted-foreground">{(r.fix?.reasons ?? []).slice(0, 2).map((x) => x.text).join(" · ")}</p>
                   </Link>

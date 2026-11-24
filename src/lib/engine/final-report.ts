@@ -34,7 +34,7 @@ export function finalReport(i: FinalReportInput): FinalReport {
   const p = i.fixPeak;
   let indexHit: boolean | null = null;
   if (p) {
-    lines.push(`Índice de fix: pico ${p.score}/100 (${LEVEL[p.level]})${p.side ? `, dinheiro apontando para ${name(p.side)}` : ""}.`);
+    lines.push(`Índice de fix: pico de ${p.score} pontos (${LEVEL[p.level]})${p.side ? `, dinheiro apontando para ${name(p.side)}` : ""}.`);
     if (p.side && i.winner && (p.level === "suspeita" || p.level === "alta")) {
       indexHit = p.side === i.winner;
       lines.push(indexHit ? `O lado que o índice apontou venceu.` : `O lado que o índice apontou perdeu.`);
@@ -55,7 +55,7 @@ export function finalReport(i: FinalReportInput): FinalReport {
   const level = p?.level ?? "normal";
   const headline = level === "alta" || level === "suspeita"
     ? `${LEVEL[level]} (${p!.score}/100)${indexHit === null ? "" : indexHit ? " · lado apontado venceu" : " · lado apontado perdeu"}`
-    : `Sem suspeita relevante${p ? ` (pico ${p.score}/100)` : ""}`;
+    : `Sem suspeita relevante${p ? ` (pico de ${p.score} pontos)` : ""}`;
   return {
     matchId: i.matchId, title: `Relatório final: ${i.teamA} x ${i.teamB}`, headline, lines, indexHit,
     priority: level === "alta" || level === "suspeita" ? 2 : 3,
