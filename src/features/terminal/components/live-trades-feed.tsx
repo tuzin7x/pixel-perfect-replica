@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { Activity, Siren } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getLiveTrades } from "@/lib/integrity-monitor.functions";
+import { QuickBet } from "@/features/operations/quick-bet";
 import { WalletChip } from "@/components/wallet-chip";
 import { marketChip } from "@/features/terminal/lib/terminal-friendly-copy";
 
@@ -141,6 +142,13 @@ function TradeRow({ t, now, isNew, showMatch }: { t: Trade; now: number; isNew: 
           {showMatch && t.match ? " · " : ""}<a href={`https://polygonscan.com/tx/${t.tx}`} target="_blank" rel="noopener noreferrer" className="hover:underline">transação ↗</a>
         </p>
       </div>
+      {/* Bet the same side by hand, at once, from your own wallet (owner 2026-11-24). */}
+      {t.token && t.outcome && (
+        <QuickBet target={{ tokenId: t.token, outcome: t.outcome, market: [t.match, t.market].filter(Boolean).join(" · ") || "Mercado", conditionId: t.condition, price: null }}
+          className="shrink-0 rounded-md border border-[#ff1f3d]/50 px-2 py-1 text-[11px] font-black text-[#ff8a9a] hover:bg-[#ff1f3d]/15" label={`Apostar em ${t.outcome}`}>
+          Apostar
+        </QuickBet>
+      )}
       <div className="shrink-0 text-right">
         <p className={"font-mono text-sm font-black tabular-nums " + (t.usd >= 150 ? (buy ? "text-emerald-300" : "text-red-300") : "")}>{usd(t.usd)}</p>
         <p className="text-[11px] tabular-nums text-muted-foreground">{ago(t.ts, now)}</p>

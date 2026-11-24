@@ -62,6 +62,11 @@ import { Route as AuthenticatedProTerminalSignalsIndexRouteImport } from './rout
 import { Route as AuthenticatedProTerminalSignalsValidationRouteImport } from './routes/_authenticated/pro-terminal/signals/validation'
 import { Route as AuthenticatedProTerminalWalletsIndexRouteImport } from './routes/_authenticated/pro-terminal/wallets/index'
 import { Route as AuthenticatedProTerminalWalletsAddressRouteImport } from './routes/_authenticated/pro-terminal/wallets/$address'
+import { Route as ApiPublicExecBotRouteImport } from './routes/api/public/exec/bot'
+import { Route as ApiPublicExecClaimRouteImport } from './routes/api/public/exec/claim'
+import { Route as ApiPublicExecConfigRouteImport } from './routes/api/public/exec/config'
+import { Route as ApiPublicExecPackageRouteImport } from './routes/api/public/exec/package'
+import { Route as ApiPublicExecReportRouteImport } from './routes/api/public/exec/report'
 import { Route as ApiPublicJobsAgentsRouteImport } from './routes/api/public/jobs/agents'
 import { Route as ApiPublicJobsCs2SyncRouteImport } from './routes/api/public/jobs/cs2-sync'
 import { Route as ApiPublicJobsResearchRouteImport } from './routes/api/public/jobs/research'
@@ -365,6 +370,31 @@ const AuthenticatedProTerminalWalletsAddressRoute =
     path: '/wallets/$address',
     getParentRoute: () => AuthenticatedProTerminalRouteRoute,
   } as any)
+const ApiPublicExecBotRoute = ApiPublicExecBotRouteImport.update({
+  id: '/api/public/exec/bot',
+  path: '/api/public/exec/bot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicExecClaimRoute = ApiPublicExecClaimRouteImport.update({
+  id: '/api/public/exec/claim',
+  path: '/api/public/exec/claim',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicExecConfigRoute = ApiPublicExecConfigRouteImport.update({
+  id: '/api/public/exec/config',
+  path: '/api/public/exec/config',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicExecPackageRoute = ApiPublicExecPackageRouteImport.update({
+  id: '/api/public/exec/package',
+  path: '/api/public/exec/package',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicExecReportRoute = ApiPublicExecReportRouteImport.update({
+  id: '/api/public/exec/report',
+  path: '/api/public/exec/report',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicJobsAgentsRoute = ApiPublicJobsAgentsRouteImport.update({
   id: '/api/public/jobs/agents',
   path: '/api/public/jobs/agents',
@@ -472,6 +502,11 @@ export interface FileRoutesByFullPath {
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
   '/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
+  '/api/public/exec/bot': typeof ApiPublicExecBotRoute
+  '/api/public/exec/claim': typeof ApiPublicExecClaimRoute
+  '/api/public/exec/config': typeof ApiPublicExecConfigRoute
+  '/api/public/exec/package': typeof ApiPublicExecPackageRoute
+  '/api/public/exec/report': typeof ApiPublicExecReportRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
@@ -536,6 +571,11 @@ export interface FileRoutesByTo {
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
   '/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
+  '/api/public/exec/bot': typeof ApiPublicExecBotRoute
+  '/api/public/exec/claim': typeof ApiPublicExecClaimRoute
+  '/api/public/exec/config': typeof ApiPublicExecConfigRoute
+  '/api/public/exec/package': typeof ApiPublicExecPackageRoute
+  '/api/public/exec/report': typeof ApiPublicExecReportRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
@@ -604,6 +644,11 @@ export interface FileRoutesById {
   '/_authenticated/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
   '/_authenticated/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/_authenticated/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
+  '/api/public/exec/bot': typeof ApiPublicExecBotRoute
+  '/api/public/exec/claim': typeof ApiPublicExecClaimRoute
+  '/api/public/exec/config': typeof ApiPublicExecConfigRoute
+  '/api/public/exec/package': typeof ApiPublicExecPackageRoute
+  '/api/public/exec/report': typeof ApiPublicExecReportRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
@@ -672,6 +717,11 @@ export interface FileRouteTypes {
     | '/pro-terminal/matches/$matchId'
     | '/pro-terminal/signals/validation'
     | '/pro-terminal/wallets/$address'
+    | '/api/public/exec/bot'
+    | '/api/public/exec/claim'
+    | '/api/public/exec/config'
+    | '/api/public/exec/package'
+    | '/api/public/exec/report'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
@@ -736,6 +786,11 @@ export interface FileRouteTypes {
     | '/pro-terminal/matches/$matchId'
     | '/pro-terminal/signals/validation'
     | '/pro-terminal/wallets/$address'
+    | '/api/public/exec/bot'
+    | '/api/public/exec/claim'
+    | '/api/public/exec/config'
+    | '/api/public/exec/package'
+    | '/api/public/exec/report'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
@@ -803,6 +858,11 @@ export interface FileRouteTypes {
     | '/_authenticated/pro-terminal/matches/$matchId'
     | '/_authenticated/pro-terminal/signals/validation'
     | '/_authenticated/pro-terminal/wallets/$address'
+    | '/api/public/exec/bot'
+    | '/api/public/exec/claim'
+    | '/api/public/exec/config'
+    | '/api/public/exec/package'
+    | '/api/public/exec/report'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
@@ -843,6 +903,11 @@ export interface RootRouteChildren {
   ApiCronWalletSyncRoute: typeof ApiCronWalletSyncRoute
   ApiPublicLedgerChainRoute: typeof ApiPublicLedgerChainRoute
   ApiWebhooksFirecrawlRankingRoute: typeof ApiWebhooksFirecrawlRankingRoute
+  ApiPublicExecBotRoute: typeof ApiPublicExecBotRoute
+  ApiPublicExecClaimRoute: typeof ApiPublicExecClaimRoute
+  ApiPublicExecConfigRoute: typeof ApiPublicExecConfigRoute
+  ApiPublicExecPackageRoute: typeof ApiPublicExecPackageRoute
+  ApiPublicExecReportRoute: typeof ApiPublicExecReportRoute
   ApiPublicJobsAgentsRoute: typeof ApiPublicJobsAgentsRoute
   ApiPublicJobsCs2SyncRoute: typeof ApiPublicJobsCs2SyncRoute
   ApiPublicJobsResearchRoute: typeof ApiPublicJobsResearchRoute
@@ -1230,6 +1295,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProTerminalWalletsAddressRouteImport
       parentRoute: typeof AuthenticatedProTerminalRouteRoute
     }
+    '/api/public/exec/bot': {
+      id: '/api/public/exec/bot'
+      path: '/api/public/exec/bot'
+      fullPath: '/api/public/exec/bot'
+      preLoaderRoute: typeof ApiPublicExecBotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/exec/claim': {
+      id: '/api/public/exec/claim'
+      path: '/api/public/exec/claim'
+      fullPath: '/api/public/exec/claim'
+      preLoaderRoute: typeof ApiPublicExecClaimRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/exec/config': {
+      id: '/api/public/exec/config'
+      path: '/api/public/exec/config'
+      fullPath: '/api/public/exec/config'
+      preLoaderRoute: typeof ApiPublicExecConfigRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/exec/package': {
+      id: '/api/public/exec/package'
+      path: '/api/public/exec/package'
+      fullPath: '/api/public/exec/package'
+      preLoaderRoute: typeof ApiPublicExecPackageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/exec/report': {
+      id: '/api/public/exec/report'
+      path: '/api/public/exec/report'
+      fullPath: '/api/public/exec/report'
+      preLoaderRoute: typeof ApiPublicExecReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/agents': {
       id: '/api/public/jobs/agents'
       path: '/api/public/jobs/agents'
@@ -1455,6 +1555,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronWalletSyncRoute: ApiCronWalletSyncRoute,
   ApiPublicLedgerChainRoute: ApiPublicLedgerChainRoute,
   ApiWebhooksFirecrawlRankingRoute: ApiWebhooksFirecrawlRankingRoute,
+  ApiPublicExecBotRoute: ApiPublicExecBotRoute,
+  ApiPublicExecClaimRoute: ApiPublicExecClaimRoute,
+  ApiPublicExecConfigRoute: ApiPublicExecConfigRoute,
+  ApiPublicExecPackageRoute: ApiPublicExecPackageRoute,
+  ApiPublicExecReportRoute: ApiPublicExecReportRoute,
   ApiPublicJobsAgentsRoute: ApiPublicJobsAgentsRoute,
   ApiPublicJobsCs2SyncRoute: ApiPublicJobsCs2SyncRoute,
   ApiPublicJobsResearchRoute: ApiPublicJobsResearchRoute,

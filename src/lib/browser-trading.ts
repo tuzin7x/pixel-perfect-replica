@@ -8,7 +8,10 @@ export interface Unlocked { client: any; signer: string; funder: string; unlocke
 let session: Unlocked | null = null;
 
 export const currentSession = () => session;
-export function lockSession() { session = null; }
+/** Fired on unlock/lock/order so the header balance updates (no key in the event). */
+export const SESSION_EVENT = "7x-wallet-session";
+export const notifySession = () => { try { window.dispatchEvent(new Event(SESSION_EVENT)); } catch { /* no window */ } };
+export function lockSession() { session = null; notifySession(); }
 
 export async function unlockSession(privateKey: `0x${string}`, funder: string, signatureType: number): Promise<Unlocked> {
   const { ClobClient } = await import("@polymarket/clob-client-v2");
@@ -22,6 +25,7 @@ export async function unlockSession(privateKey: `0x${string}`, funder: string, s
   const creds = await l1.createOrDeriveApiKey();
   const client = new ClobClient({ host, chain: 137, signer, creds, signatureType, funderAddress: funder });
   session = { client, signer: account.address, funder, unlockedAt: Date.now() };
+  notifySession();
   return session;
 }
 

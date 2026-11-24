@@ -1,3 +1,4 @@
+import { QuickBet } from "@/features/operations/quick-bet";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ExternalLink, WifiOff } from "lucide-react";
 import type { OddsStreamStatus } from "@/lib/polymarket/use-live-odds";
@@ -73,8 +74,12 @@ export function LiveOddsCard({ quote, team1, team2, stream, feedAt = null }: {
         </span>
       </header>
       <div className="flex gap-2 p-3">
-        <Side name={team1} side={quote.team1} tone="a" valid={valid} />
-        <Side name={team2} side={quote.team2} tone="b" valid={valid} />
+<QuickBet target={{ tokenId: quote.token1, outcome: team1, market: quote.marketTitle, price: quote.team1?.ask ?? null }} className="min-w-0 flex-1 text-left">
+          <Side name={team1} side={quote.team1} tone="a" valid={valid} />
+        </QuickBet>
+        <QuickBet target={{ tokenId: quote.token2, outcome: team2, market: quote.marketTitle, price: quote.team2?.ask ?? null }} className="min-w-0 flex-1 text-left">
+          <Side name={team2} side={quote.team2} tone="b" valid={valid} />
+        </QuickBet>
       </div>
       {shareA !== null && (
         <div className="px-3">

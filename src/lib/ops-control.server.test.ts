@@ -16,7 +16,7 @@ describe("ops control (seção 15)", () => {
     expect(f.real_trading).toBe(true);
   });
   it("refuses to enable real trading before the wallet secrets exist", async () => {
-    await expect(setFlag(db([]), "u", "real_trading", true)).rejects.toThrow(/POLYMARKET_PRIVATE_KEY/);
+    await expect(setFlag(db([]), "u", "real_trading", true)).rejects.toThrow(/servidor de Estocolmo|POLYMARKET_PRIVATE_KEY/); // executor vps by default since 2026-11-24
   });
   it("summarizes the collector's runs, counting HTTP 429", () => {
     const s = summarizeRuns([

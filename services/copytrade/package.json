@@ -1,0 +1,12 @@
+{
+  "name": "7x-copytrade",
+  "private": true,
+  "type": "module",
+  "description": "7x Intelligence · copytrade em tempo real no servidor do dono (Estocolmo). A chave fica só aqui.",
+  "scripts": { "start": "node bot.mjs" },
+  "dependencies": {
+    "@polymarket/clob-client-v2": "1.3.1",
+    "viem": "2.46.3",
+    "ws": "8.18.0"
+  }
+}
