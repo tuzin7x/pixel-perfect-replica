@@ -76,6 +76,25 @@ function ScoreRing({ score, verdict, size = 40 }: { score: number; verdict: Verd
   );
 }
 
+/** Money on each side, all markets or one of them (owner 2026-11-24: filter "Mapa 1", "ML"…). */
+function MarketMoney({ teamA, teamB, total, byMarket }: { teamA: string; teamB: string; total: { A: number; B: number }; byMarket: { key: string; label: string; A: number; B: number }[] }) {
+  const [pick, setPick] = useState("all");
+  const cur = pick === "all" ? total : byMarket.find((m) => m.key === pick) ?? total;
+  return (
+    <div className="mt-3 space-y-2">
+      {byMarket.length > 1 && (
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Mercado do dinheiro">
+          {[{ key: "all", label: "Todos" }, ...byMarket].map((m) => (
+            <button key={m.key} type="button" aria-pressed={pick === m.key} onClick={() => setPick(m.key)}
+              className={"min-h-7 rounded-full border px-2.5 text-[11px] font-semibold " + (pick === m.key ? "border-primary/60 bg-primary/15" : "border-border text-muted-foreground")}>{m.label}</button>
+          ))}
+        </div>
+      )}
+      <MoneySplit teamA={teamA} teamB={teamB} A={cur.A} B={cur.B} />
+    </div>
+  );
+}
+
 function MiniBar({ A, B }: { A: number; B: number }) {
   const t = A + B;
   if (!(t > 0)) return <div className="h-1.5 rounded-full bg-muted" />;
@@ -292,7 +311,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
               {mr.fairOdds && <span className="rounded-full border border-border px-2 py-0.5">odd justa {mr.fairOdds.toFixed(2).replace(".", ",")}</span>}
               {d.suspiciousCount > 0 && <span className="rounded-full border border-red-500/50 px-2 py-0.5 text-red-300">{d.suspiciousCount} carteira(s) suspeita(s)</span>}
             </div>
-            <div className="mt-3"><MoneySplit teamA={row.teamA} teamB={row.teamB} A={row.directional?.A ?? 0} B={row.directional?.B ?? 0} /></div>
+            <MarketMoney teamA={row.teamA} teamB={row.teamB} total={row.directional ?? { A: 0, B: 0 }} byMarket={d?.byMarket ?? []} />
             {row.fix && row.fix.reasons.length > 0 ? (
               <ul className="mt-3 space-y-1.5 text-sm">
                 {row.fix.reasons.slice(0, 4).map((x) => (
