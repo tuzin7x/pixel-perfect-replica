@@ -618,7 +618,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
               the bettors of this match from the on-chain collector. Past statistics stay PandaScore/Cito. */}
           {/* Simpler order (owner 2026-11-24): who is betting, the last operations, then the markets on demand. */}
           {staff && (match.status==="live"||match.status==="upcoming") && <MatchBettorsPanel matchId={match.id} />}
-          {staff && (match.status==="live"||match.status==="upcoming") && <LiveTradesFeed matchId={match.id} title="Últimas operações" max={12} compact />}
+          {staff && (match.status==="live"||match.status==="upcoming"||match.status==="finished") && <LiveTradesFeed matchId={match.id} title="Últimas operações" max={match.status==="finished"?60:12} compact />}
           {fullView && <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>

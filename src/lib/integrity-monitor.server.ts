@@ -95,6 +95,21 @@ function shortLabel(name: string, kind: MarketKind, mapNumber: number | null): s
   return name.replace(/^Counter-Strike:\s*/i, "").slice(0, 60);
 }
 
+/** Join dates already read from the public Polymarket profile (`wallet-intel-v1:*` rows), keyed by address. */
+export async function joinedFromCache(db: Db, addresses: string[]): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  const list = [...new Set(addresses.map((a) => a.toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a)))].slice(0, 1200);
+  for (let i = 0; i < list.length; i += 200) {
+    const { data } = await db.from("shared_cache").select("key,payload").in("key", list.slice(i, i + 200).map((a) => `wallet-intel-v1:${a}`));
+    for (const r of data ?? []) {
+      const j = Number(r.payload?.joinedAt);
+      if (Number.isFinite(j) && j > 0) out[String(r.key).slice("wallet-intel-v1:".length)] = j;
+    }
+  }
+  for (const a of addresses) { const j = out[a.toLowerCase()]; if (j) out[a] = j; }
+  return out;
+}
+
 export async function listIntegrityMatches(db: Db, now = Date.now()): Promise<IntegrityMatchRow[]> {
   const { data: links, error } = await db
     .from("match_market_links")
@@ -285,6 +300,8 @@ export async function loadIntegrityInput(
     }
   }
   if (!conds.length) gaps.push("Nenhum mercado da Polymarket vinculado a este jogo ainda.");
+  // Real Polymarket account age (owner 2026-11-24) of the wallets whose public profile was already read (shared cache).
+  const walletJoined = await joinedFromCache(db, [...new Set(trades.map((t) => t.wallet))]).catch(() => ({} as Record<string, number>));
   const winner: Side | null = m.winner_team_id
     ? m.winner_team_id === m.team1_id
       ? "A"
@@ -293,7 +310,7 @@ export async function loadIntegrityInput(
         : null
     : null;
   return {
-    input: { matchId, teamA, teamB, kickoffMs, markets, trades, walletHistory },
+    input: { matchId, teamA, teamB, kickoffMs, markets, trades, walletHistory, walletJoined },
     match: {
       matchId,
       teamA,
@@ -567,7 +584,16 @@ export async function readMatchBettors(db: Db, matchId: string, now = Date.now()
   const loaded = await loadIntegrityInput(db, matchId, now);
   if (!loaded) return null;
   const sets = await readSuspiciousSets(db);
-  const r = matchBettors(loaded.input, now, sets.marked, sets.repeat);
+  let r = matchBettors(loaded.input, now, sets.marked, sets.repeat);
+  // Account age of every bettor of US$ 50+ (up to 40, public profile, 6 h shared cache).
+  const missing = r.bettors.filter((b) => b.usd >= 50 && b.joinedAt === null).slice(0, 40).map((b) => b.wallet);
+  if (missing.length) {
+    const { walletIntelMany } = await import("./fix-context.server");
+    const intel = await walletIntelMany(missing).catch(() => new Map());
+    const joined = { ...(loaded.input.walletJoined ?? {}) };
+    for (const w of missing) { const j = intel.get(w.toLowerCase())?.joinedAt; if (j) { joined[w] = j; joined[w.toLowerCase()] = j; } }
+    r = matchBettors({ ...loaded.input, walletJoined: joined }, now, sets.marked, sets.repeat);
+  }
   const addrs = r.bettors.slice(0, 200).map((b) => b.wallet);
   const { data: ws } = addrs.length ? await db.from("wallet_addresses").select("address,alias").in("address", addrs) : { data: [] };
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
@@ -737,15 +763,15 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
 
 /** Per-market money, % of wallets and top holders of each side, for every market of the match (owner 2026-11-23). */
 /** Ended / winner of each market from the public Gamma read, shared 30 s per set of markets (viewer-independent). */
-async function marketStatuses(conds: string[]) {
+export async function marketStatuses(conds: string[]) {
   const ids = [...new Set(conds.map((c) => c.toLowerCase()))].filter((c) => /^0x[0-9a-f]{64}$/.test(c)).sort().slice(0, 40);
-  if (!ids.length) return new Map<string, { ended: boolean; winnerIndex: 0 | 1 | null }>();
+  if (!ids.length) return new Map<string, import("./polymarket/event-markets").MarketStatus>();
   const { sharedCached } = await import("./shared-cache.server");
   const { marketStatusOf } = await import("./polymarket/event-markets");
   const { createHash } = await import("node:crypto");
   const key = "market-status-v1:" + createHash("sha256").update(ids.join(",")).digest("hex").slice(0, 24);
   const rows = await sharedCached(key, { ttlMs: 30_000, staleMs: 5 * 60_000 }, async () => {
-    const out: [string, { ended: boolean; winnerIndex: 0 | 1 | null }][] = [];
+    const out: [string, import("./polymarket/event-markets").MarketStatus][] = [];
     for (let i = 0; i < ids.length; i += 20) {
       const r = await fetch(`https://gamma-api.polymarket.com/markets?closed=any&limit=50&${ids.slice(i, i + 20).map((c) => `condition_ids=${c}`).join("&")}`, { signal: AbortSignal.timeout(5_000), headers: { accept: "application/json" } });
       if (!r.ok) throw new Error(`gamma ${r.status}`);
@@ -768,7 +794,7 @@ export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()
     readSuspiciousSets(db),
   ]);
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
-  const status = await marketStatuses(markets.map((m) => m.conditionId)).catch(() => new Map<string, { ended: boolean; winnerIndex: 0 | 1 | null }>());
+  const status = await marketStatuses(markets.map((m) => m.conditionId)).catch(() => new Map<string, import("./polymarket/event-markets").MarketStatus>());
   return {
     match: { teamA: loaded.match.teamA, teamB: loaded.match.teamB },
     markets: markets.map((m) => ({ ...m, ended: status.get(m.conditionId.toLowerCase())?.ended ?? false, winnerIndex: status.get(m.conditionId.toLowerCase())?.winnerIndex ?? null,
@@ -790,7 +816,7 @@ export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loaded
   const byTeam = await suspiciousByTeam(db, now).catch(() => new Map<string, Set<string>>());
   const wanted = new Map<string, string[]>();
   rows.forEach((r, k) => {
-    const near = r.status === "live" || (r.kickoffMs >= now - 3 * 3_600_000 && r.kickoffMs <= now + 6 * 3_600_000);
+    const near = r.status === "live" || (r.kickoffMs >= now - 3 * 3_600_000 && r.kickoffMs <= now + 12 * 3_600_000);
     if (near && loadedAll[k]) wanted.set(r.matchId, intelCandidates(matchBettors(loadedAll[k]!.input, now).bettors));
   });
   const intel = await walletIntelMany([...wanted.values()].flat()).catch(() => new Map());

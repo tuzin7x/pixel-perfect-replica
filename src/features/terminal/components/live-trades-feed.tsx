@@ -13,7 +13,7 @@ type Trade = NonNullable<Awaited<ReturnType<typeof getLiveTrades>>>["trades"][nu
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const ago = (ms: number, now: number) => {
   const s = Math.max(0, Math.round((now - ms) / 1000));
-  return s < 5 ? "agora" : s < 60 ? `há ${s} s` : s < 3600 ? `há ${Math.floor(s / 60)} min` : `há ${Math.floor(s / 3600)} h`;
+  return s < 5 ? "agora" : s < 60 ? `há ${s} s` : s < 3600 ? `há ${Math.floor(s / 60)} min` : s < 172_800 ? `há ${Math.floor(s / 3600)} h` : `há ${Math.floor(s / 86_400)} d`;
 };
 /** Stable two-colour gradient per address (an avatar without any external image). */
 const hue = (a: string) => parseInt(a.slice(2, 8), 16) % 360;
@@ -65,11 +65,22 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
   // 100¢"): they leave the feed; the money flow and the bettors keep every fill.
   // Market filter (owner 2026-11-23, like the Polymarket "Activity" tab): every market of the match.
   const [market, setMarket] = useState<string>("all");
+  // Ended markets stay with their history (owner 2026-11-24): status per market key, from the match's markets.
+  const status = useMemo(() => {
+    const byCond = new Map((q.data?.markets ?? []).map((m) => [m.condition, m]));
+    const out = new Map<string, { ended: boolean; winnerName: string | null; volumeUsd: number }>();
+    for (const t of q.data?.trades ?? []) {
+      const k = marketKey(t.market), m = byCond.get(t.condition);
+      if (m && !out.has(k)) out.set(k, m);
+    }
+    return out;
+  }, [q.data]);
   const markets = useMemo(() => {
     const seen = new Map<string, string>();
     for (const t of q.data?.trades ?? []) { const k = marketKey(t.market); if (!seen.has(k)) seen.set(k, marketLabel(k)); }
     return [...seen].sort((a, b) => marketOrder(a[0]) - marketOrder(b[0]));
   }, [q.data]);
+  const picked = market === "all" ? null : status.get(market) ?? null;
   const trades = useMemo(() => (q.data?.trades ?? []).filter((t) => t.usd >= min && t.price > 0.01 && t.price < 0.99 && (market === "all" || marketKey(t.market) === market)).slice(0, max), [q.data, min, max, market]);
   const fresh = useMemo(() => {
     const s = seen.current;
@@ -97,7 +108,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
         <select value={market} onChange={(e) => setMarket(e.target.value)} aria-label="Mercado"
           className="ml-auto h-7 max-w-[11rem] rounded-full border border-border bg-background px-2 text-[11px] font-semibold text-foreground">
           <option value="all">Todos os mercados</option>
-          {markets.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          {markets.map(([k, l]) => <option key={k} value={k}>{l}{status.get(k)?.ended ? " · encerrado" : ""}</option>)}
         </select>
         <div className="flex gap-1" role="group" aria-label="Valor mínimo">
           {MINS.map((m) => (
@@ -108,12 +119,19 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
           ))}
         </div>
       </header>
+      {picked?.ended && (
+        <p className="mx-3 mt-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm" data-market-ended="">
+          <b>{market.startsWith("MAPA") ? `Mapa ${market.slice(5)} encerrado` : `${marketLabel(market)} · encerrado`}</b>
+          {picked.winnerName ? <> · vencedor <b className="text-emerald-300">{picked.winnerName}</b></> : " · aguardando o resultado oficial"}
+          <span className="block text-[11px] text-muted-foreground">Dinheiro que entrou neste mercado: <b className="text-foreground">{usd(picked.volumeUsd)}</b> · histórico de quem comprou abaixo</span>
+        </p>
+      )}
       {q.isLoading ? <p className="px-3 py-4 text-sm text-muted-foreground">Carregando operações…</p>
         : q.isError ? <p className="px-3 py-4 text-sm text-red-300">Não foi possível ler as operações agora; nova tentativa em instantes.</p>
-        : !trades.length ? <p className="px-3 py-4 text-sm text-muted-foreground">Nenhuma operação de {usd(min)} ou mais nas últimas 3 horas.</p>
+        : !trades.length ? <p className="px-3 py-4 text-sm text-muted-foreground">Nenhuma operação de {usd(min)} ou mais {matchId ? "neste jogo" : "nas últimas 3 horas"}.</p>
         : (
           <ol className={"mt-2 divide-y divide-border/40 overflow-y-auto " + (compact ? "max-h-[420px]" : "max-h-[640px]")}>
-            {trades.map((t) => <TradeRow key={t.id} t={t} now={now} isNew={fresh.has(t.id)} showMatch={!matchId} />)}
+            {trades.map((t) => <TradeRow key={t.id} t={t} now={now} isNew={fresh.has(t.id)} showMatch={!matchId} ended={!!status.get(marketKey(t.market))?.ended} />)}
           </ol>
         )}
       <p className="px-3 py-2 text-[10px] text-muted-foreground">Fonte: blockchain (Polygon) via coletor em tempo real, com a API da Polymarket como reserva. Compras de {usd(150)}+ repetidas marcam a carteira como suspeita. Negócios a 99¢+ (resgate depois do resultado) não aparecem. Fato observado, não prova.</p>
@@ -121,7 +139,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
   );
 }
 
-function TradeRow({ t, now, isNew, showMatch }: { t: Trade; now: number; isNew: boolean; showMatch: boolean }) {
+function TradeRow({ t, now, isNew, showMatch, ended }: { t: Trade; now: number; isNew: boolean; showMatch: boolean; ended: boolean }) {
   const buy = t.side === "BUY";
   const susp = t.repeatBig || t.marked;
   const h = hue(t.wallet);
@@ -143,7 +161,7 @@ function TradeRow({ t, now, isNew, showMatch }: { t: Trade; now: number; isNew: 
         </p>
       </div>
       {/* Bet the same side by hand, at once, from your own wallet (owner 2026-11-24). */}
-      {t.token && t.outcome && (
+      {t.token && t.outcome && !ended && (
         <QuickBet target={{ tokenId: t.token, outcome: t.outcome, market: [t.match, t.market].filter(Boolean).join(" · ") || "Mercado", conditionId: t.condition, price: null }}
           className="shrink-0 rounded-md border border-[#ff1f3d]/50 px-2 py-1 text-[11px] font-black text-[#ff8a9a] hover:bg-[#ff1f3d]/15" label={`Apostar em ${t.outcome}`}>
           Apostar
