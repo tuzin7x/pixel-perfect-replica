@@ -4,16 +4,31 @@
  * never sent anywhere. Orders are signed here by the official SDK and sent from the user's own connection, so
  * Polymarket's country rule applies to each user. Loaded lazily (only after the user unlocks the vault).
  */
-export interface Unlocked { client: any; signer: string; funder: string; unlockedAt: number }
+export interface Unlocked { client: any; signer: string; funder: string; unlockedAt: number; signatureType: number }
 let session: Unlocked | null = null;
+/** Rebuilds the open session with another account type (kept only in this tab's memory, like the client itself). */
+let remake: ((signatureType: number) => Promise<Unlocked>) | null = null;
+
+/** Polymarket's answer for a new "deposit wallet" account signed as an older type. */
+export const wantsDepositWallet = (x: any) => /deposit wallet/i.test(String(x?.error ?? x?.errorMsg ?? x?.message ?? x ?? ""));
+/** Sends an order; if Polymarket asks for the deposit-wallet flow, switches the session to type 3 (POLY_1271) once and resends. */
+async function withDepositRetry(send: (c: any) => Promise<any>): Promise<any> {
+  if (!session) throw new Error("Cofre bloqueado.");
+  let res: any;
+  try { res = await send(session.client); } catch (e) { if (!wantsDepositWallet(e) || session.signatureType === 3 || !remake) throw e; res = { error: String((e as Error).message) }; }
+  if (!wantsDepositWallet(res) || session.signatureType === 3 || !remake) return res;
+  await remake(3);
+  return send(session!.client);
+}
 
 export const currentSession = () => session;
 /** Fired on unlock/lock/order so the header balance updates (no key in the event). */
 export const SESSION_EVENT = "7x-wallet-session";
 export const notifySession = () => { try { window.dispatchEvent(new Event(SESSION_EVENT)); } catch { /* no window */ } };
-export function lockSession() { session = null; notifySession(); }
+export function lockSession() { session = null; remake = null; notifySession(); }
 
 export async function unlockSession(privateKey: `0x${string}`, funder: string, signatureType: number): Promise<Unlocked> {
+  remake = (t) => unlockSession(privateKey, funder, t);
   const { ClobClient } = await import("@polymarket/clob-client-v2");
   const { createWalletClient, http } = await import("viem");
   const { privateKeyToAccount } = await import("viem/accounts");
@@ -24,7 +39,7 @@ export async function unlockSession(privateKey: `0x${string}`, funder: string, s
   const l1 = new ClobClient({ host, chain: 137, signer, signatureType, funderAddress: funder });
   const creds = await l1.createOrDeriveApiKey();
   const client = new ClobClient({ host, chain: 137, signer, creds, signatureType, funderAddress: funder });
-  session = { client, signer: account.address, funder, unlockedAt: Date.now() };
+  session = { client, signer: account.address, funder, unlockedAt: Date.now(), signatureType };
   notifySession();
   return session;
 }
@@ -65,9 +80,10 @@ export async function myBalanceUsd(): Promise<number | null> {
 export async function buyFak(tokenId: string, amountUsd: number, limitPrice: number): Promise<any> {
   if (!session) throw new Error("Cofre bloqueado.");
   const { OrderType, Side } = await import("@polymarket/clob-client-v2");
-  const c = session.client;
-  const [tickSize, negRisk] = await Promise.all([c.getTickSize(tokenId), c.getNegRisk(tokenId)]);
-  return c.createAndPostMarketOrder({ tokenID: tokenId, price: limitPrice, amount: amountUsd, side: Side.BUY, orderType: OrderType.FAK }, { tickSize, negRisk }, OrderType.FAK);
+  return withDepositRetry(async (c) => {
+    const [tickSize, negRisk] = await Promise.all([c.getTickSize(tokenId), c.getNegRisk(tokenId)]);
+    return c.createAndPostMarketOrder({ tokenID: tokenId, price: limitPrice, amount: amountUsd, side: Side.BUY, orderType: OrderType.FAK }, { tickSize, negRisk }, OrderType.FAK);
+  });
 }
 
 export async function bestBid(tokenId: string): Promise<number | null> {
@@ -84,7 +100,8 @@ export async function bestBid(tokenId: string): Promise<number | null> {
 export async function sellFak(tokenId: string, shares: number, limitPrice: number): Promise<any> {
   if (!session) throw new Error("Cofre bloqueado.");
   const { OrderType, Side } = await import("@polymarket/clob-client-v2");
-  const c = session.client;
-  const [tickSize, negRisk] = await Promise.all([c.getTickSize(tokenId), c.getNegRisk(tokenId)]);
-  return c.createAndPostMarketOrder({ tokenID: tokenId, price: limitPrice, amount: Math.floor(shares * 100) / 100, side: Side.SELL, orderType: OrderType.FAK }, { tickSize, negRisk }, OrderType.FAK);
+  return withDepositRetry(async (c) => {
+    const [tickSize, negRisk] = await Promise.all([c.getTickSize(tokenId), c.getNegRisk(tokenId)]);
+    return c.createAndPostMarketOrder({ tokenID: tokenId, price: limitPrice, amount: Math.floor(shares * 100) / 100, side: Side.SELL, orderType: OrderType.FAK }, { tickSize, negRisk }, OrderType.FAK);
+  });
 }

@@ -10,7 +10,7 @@
 // e com a Polymarket dizendo que este servidor pode operar (geoblock). Nada disso é contornado.
 import WebSocketPkg from "ws";
 
-const VERSION = "copytrade-1.1.0";
+const VERSION = "copytrade-1.2.0";
 const SITE = (process.env.SITE_URL || "https://screenshot-to-story-504.lovable.app").replace(/\/$/, "");
 const TOKEN = process.env.LIVE_INGEST_TOKEN || "";
 const RPC = process.env.POLYGON_RPC || "https://polygon-bor-rpc.publicnode.com";
@@ -18,7 +18,8 @@ const RTDS = process.env.RTDS_URL || "wss://ws-live-data.polymarket.com";
 const LIVE = process.env.LIVE_MODE === "live";
 const PK = (process.env.POLYMARKET_PRIVATE_KEY || "").trim();
 const FUNDER = (process.env.POLYMARKET_FUNDER_ADDRESS || "").trim();
-const SIG_TYPE = Number(process.env.POLYMARKET_SIGNATURE_TYPE || 1);
+// 1 = e-mail/Google (proxy), 2 = MetaMask (safe), 3 = new Polymarket "deposit wallet" (POLY_1271).
+let SIG_TYPE = Number(process.env.POLYMARKET_SIGNATURE_TYPE || 1);
 const CLOB = "https://clob.polymarket.com";
 const GAMMA = "https://gamma-api.polymarket.com";
 const TOPIC = "0xd543adfd945773f1a62f74f0ee55a5e3b9b1a28262980ba90b1a89f2ea84d8ee";
@@ -115,7 +116,19 @@ async function clientOf(acc) {
 }
 
 const tickCache = new Map();
+// Polymarket refuses older account types for deposit-wallet accounts ("maker address not allowed, please use the
+// deposit wallet flow"): switch that account to type 3 (POLY_1271) once and resend the same order.
+const wantsDepositWallet = (x) => /deposit wallet/i.test(String(x?.error ?? x?.errorMsg ?? x?.message ?? x ?? ""));
 async function sendFak(tokenId, side, amountUsd, limitPrice, acc = null) {
+  const cur = acc ? acc.sig : SIG_TYPE;
+  let res;
+  try { res = await sendFakOnce(tokenId, side, amountUsd, limitPrice, acc); } catch (e) { if (!wantsDepositWallet(e) || cur === 3) throw e; res = { error: e.message }; }
+  if (!wantsDepositWallet(res) || cur === 3) return res;
+  log(`conta ${acc ? "extra" : "principal"}: Polymarket pediu "deposit wallet"; mudando para o tipo 3 e reenviando`);
+  if (acc) { acc.sig = 3; acc.clob = null; } else { SIG_TYPE = 3; clob = null; }
+  return sendFakOnce(tokenId, side, amountUsd, limitPrice, acc);
+}
+async function sendFakOnce(tokenId, side, amountUsd, limitPrice, acc = null) {
   const c = acc ? await clientOf(acc) : await client();
   const { OrderType, Side } = await import("@polymarket/clob-client-v2");
   let meta = tickCache.get(tokenId);
