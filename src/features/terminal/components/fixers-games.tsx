@@ -1,10 +1,11 @@
+import { FixSteps } from "./fix-steps";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { relativeTime } from "@/lib/relative-time";
 import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bell, Check, ExternalLink, FileText, Maximize2, Minimize2, Minus, Radio, Search, Siren, Users } from "lucide-react";
+import { Bell, Check, ExternalLink, Eye, EyeOff, FileText, Maximize2, Minimize2, Minus, Radio, Search, Siren, Users } from "lucide-react";
 import { getIntegrityBoard, getMatchDecision } from "@/lib/integrity-monitor.functions";
 import { getAlerts } from "@/lib/alerts.functions";
 import { STAGE_LABEL, type Verdict } from "@/lib/engine/match-integrity";
@@ -50,7 +51,7 @@ function FixRing({ fix, size = 40 }: { fix: Fix | undefined; size?: number }) {
   const score = fix?.score ?? 0, level: FixLevel = fix?.level ?? "normal";
   const r = size / 2 - 3, c = 2 * Math.PI * r;
   return (
-    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} title={`Índice de fix ${score}/100 · ${FIX_LEVEL_LABEL[level]} (indício, não prova)`}>
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} title={`Índice de fix: ${score} pontos · ${FIX_LEVEL_LABEL[level]} (indício, não prova nem probabilidade)`}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeOpacity={0.12} strokeWidth={3} />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={FIX_COLOR[level]} strokeWidth={3} strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, score) / 100)} strokeLinecap="round" />
@@ -90,6 +91,11 @@ export function FixersGamesView() {
   // Full screen without the notices column (owner 2026-11-23); Esc or the button leaves it.
   const deskRef = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState(false);
+  // Hide the notices column (owner 2026-11-24): the game gets the room; remembered in this browser.
+  const [noticesHidden, setNoticesHidden] = useState(false);
+  useEffect(() => { try { setNoticesHidden(localStorage.getItem("7x-fixers-notices-hidden") === "1"); } catch { /* no storage */ } }, []);
+  const toggleNotices = () => setNoticesHidden((v) => { try { localStorage.setItem("7x-fixers-notices-hidden", v ? "0" : "1"); } catch { /* no storage */ } return !v; });
+  const showNotices = !focus && !noticesHidden;
   useEffect(() => {
     const onChange = () => { if (!document.fullscreenElement) setFocus(false); };
     document.addEventListener("fullscreenchange", onChange);
@@ -132,8 +138,15 @@ export function FixersGamesView() {
     <div ref={deskRef} className={"space-y-3 " + (focus ? "overflow-y-auto bg-background p-4" : "")}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="flex items-center gap-2 text-xl font-black"><Radio className="size-5 text-red-400" aria-hidden="true" /> Ao vivo</h1>
+        {!focus && (
+          <button type="button" onClick={toggleNotices} aria-pressed={!noticesHidden}
+            className="order-last inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted sm:order-none sm:ml-auto">
+            {noticesHidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
+            {noticesHidden ? "Mostrar avisos" : "Ocultar avisos"}
+          </button>
+        )}
         <button type="button" onClick={toggleFocus} aria-pressed={focus}
-          className="order-last ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted sm:order-none">
+          className={"order-last inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted sm:order-none " + (focus ? "ml-auto" : "")}>
           {focus ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}
           {focus ? "Sair da tela cheia" : "Tela cheia"}
         </button>
@@ -145,7 +158,7 @@ export function FixersGamesView() {
       </div>
       <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="os jogos" />
       {q.data && (
-        <div className={"grid grid-cols-1 gap-3 " + (focus ? "xl:grid-cols-[22rem_minmax(0,1fr)]" : "xl:grid-cols-[22rem_minmax(0,1fr)_20rem]")}>
+        <div className={"grid grid-cols-1 gap-3 " + (showNotices ? "xl:grid-cols-[22rem_minmax(0,1fr)_20rem]" : "xl:grid-cols-[22rem_minmax(0,1fr)]")}>
           <aside className="order-2 min-w-0 space-y-2 xl:order-1" aria-label="Jogos">
             <label className="relative block">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -200,7 +213,7 @@ export function FixersGamesView() {
           <main className="order-1 min-w-0 xl:order-2">
             {selected ? <DecisionCard key={selected.matchId} row={selected} timezone={timezone} /> : <p className="rounded-xl border border-border/60 p-6 text-sm text-muted-foreground">Nenhum jogo com mercado ligado agora.</p>}
           </main>
-          {!focus && <aside className="order-3 min-w-0" aria-label="Avisos"><NoticesFeed timezone={timezone} /></aside>}
+          {showNotices && <aside className="order-3 min-w-0" aria-label="Avisos"><NoticesFeed timezone={timezone} /></aside>}
         </div>
       )}
       <p className="text-xs text-muted-foreground">Dinheiro = operações observadas pelo 7x (amostra, não o volume total). O índice de 0 a 100 é indício, não prova. A leitura do dinheiro está em teste e não é recomendação de aposta.</p>
@@ -267,7 +280,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
               <span className="rounded border border-amber-500/40 px-1.5 text-[10px] normal-case text-amber-300">em teste · indício, não prova</span>
             </p>
             <h3 className="mt-1 text-xl font-black sm:text-2xl">
-              {row.fix && <span className={FIX_TEXT[row.fix.level]}>{FIX_LEVEL_LABEL[row.fix.level]} {row.fix.score}/100</span>}
+              {row.fix && <span className={FIX_TEXT[row.fix.level]}>{FIX_LEVEL_LABEL[row.fix.level]} · {row.fix.score} pts</span>}
               {row.fix && <span className="text-muted-foreground"> · </span>}
               {sideName || leanName ? <>dinheiro em {sideName ?? leanName}</> : "dinheiro dividido"}
             </h3>
@@ -280,10 +293,11 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
             {row.fix && row.fix.reasons.length > 0 ? (
               <ul className="mt-3 space-y-1.5 text-sm">
                 {row.fix.reasons.slice(0, 4).map((x) => (
-                  <li key={x.key} className="flex gap-2"><span className={"w-7 shrink-0 font-mono text-xs font-black " + FIX_TEXT[row.fix!.level]}>+{x.points}</span><span>{x.text}</span></li>
+                  <li key={x.key} className="flex gap-2"><span className={"w-7 shrink-0 font-mono text-xs font-black " + (x.points < 0 ? "text-sky-300" : FIX_TEXT[row.fix!.level])}>{x.points > 0 ? "+" : ""}{x.points}</span><span>{x.text}</span></li>
                 ))}
               </ul>
             ) : <p className="mt-3 text-sm text-muted-foreground">Nenhum sinal de fix neste jogo até agora.</p>}
+            {row.fix && <FixSteps steps={row.fix.steps} />}
             {d.lastTrade && <LastTrade t={d.lastTrade} teamA={row.teamA} teamB={row.teamB} />}
           </section>
 
@@ -356,7 +370,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
                 {row.fix && row.fix.reasons.length > 4 && (
                   <section aria-label="Outros sinais">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Outros sinais de fix</h4>
-                    <ul className="mt-2 space-y-1.5 text-sm">{row.fix.reasons.slice(4).map((x) => <li key={x.key} className="flex gap-2"><span className="w-7 shrink-0 font-mono text-xs font-black">+{x.points}</span><span>{x.text}</span></li>)}</ul>
+                    <ul className="mt-2 space-y-1.5 text-sm">{row.fix.reasons.slice(4).map((x) => <li key={x.key} className="flex gap-2"><span className="w-7 shrink-0 font-mono text-xs font-black">{x.points > 0 ? "+" : ""}{x.points}</span><span>{x.text}</span></li>)}</ul>
                   </section>
                 )}
                 <FixExplainer />
@@ -406,22 +420,16 @@ function FixExplainer() {
     <section aria-label="Como o 7x avalia">
       <div className="text-xs text-muted-foreground">
       <details className="text-xs text-muted-foreground" open>
-        <summary className="cursor-pointer font-semibold">Como o 7x avalia (12 sinais)</summary>
+        <summary className="cursor-pointer font-semibold">Como o 7x avalia (mesma linha de raciocínio em todo jogo)</summary>
         <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-          <li><b className="text-foreground">Dinheiro no azarão</b>: 60%+ do dinheiro no time que o mercado dava como mais fraco (+20 a +30).</li>
-          <li><b className="text-foreground">Aposta grande isolada</b>: uma carteira apostando US$ 2.000+ de uma vez (+15; US$ 5.000+ = +25).</li>
-          <li><b className="text-foreground">Carteiras novas apostando alto</b>: contas vistas há menos de 7 dias com US$ 500+ (+10; 3 ou mais = +20).</li>
-          <li><b className="text-foreground">Coordenação</b>: 3+ carteiras comprando o mesmo lado em menos de 5 min (+15; 5+ = +25).</li>
-          <li><b className="text-foreground">Preço mexendo antes do jogo</b>: 8+ pontos nas 2 horas antes do início, junto com o dinheiro (+10; 15+ = +20).</li>
-          <li><b className="text-foreground">Mapa ou handicap combinado</b>: um mapa com 75%+ do dinheiro num lado só (+10).</li>
-          <li><b className="text-foreground">Volume fora do normal</b>: 3x o dinheiro normal de um jogo do mesmo nível (+10).</li>
-          <li><b className="text-foreground">Várias carteiras trocaram de lado</b>: 3+ carteiras com US$ 100+ que viraram de time (+10; 6+ = +20).</li>
-          <li><b className="text-foreground">Carteira elite</b>: carteira com lucro comprovado na Polymarket (US$ 5.000+) entrando com US$ 300+ (+15; 2+ = +25).</li>
-          <li><b className="text-foreground">Contas criadas juntas</b>: 3+ contas abertas com menos de 48 h de diferença no mesmo lado (+20; 5+ = +25).</li>
-          <li><b className="text-foreground">Aposta contra o placar</b>: US$ 500+ a 15¢ ou menos durante o jogo, num lado que estava perdendo (+15/+20).</li>
-          <li><b className="text-foreground">Histórico do time</b>: um dos times já teve partida suspeita no último mês (+10; 2+ = +15).</li>
+          <li><b className="text-foreground">Contexto</b>: nível do torneio, favorito na abertura e quanto um jogo desse nível costuma movimentar. Em tier S/1 todos os limites de dinheiro são 5x maiores; em tier 2, 2,5x.</li>
+          <li><b className="text-foreground">Dinheiro anormal para o nível?</b> Aposta grande isolada e volume várias vezes acima do normal do nível.</li>
+          <li><b className="text-foreground">Quem apostou?</b> Contas novas, contas criadas juntas, carteiras comprando juntas em minutos, troca de lado em massa. Apostador com lucro comprovado (profissional) <b>diminui</b> a suspeita.</li>
+          <li><b className="text-foreground">Quando e como?</b> Dinheiro pesado no azarão, preço andando antes do jogo, um mapa com dinheiro de um lado só, compra a 15¢ contra o placar.</li>
+          <li><b className="text-foreground">O jogo confirmou?</b> O azarão carregado de dinheiro venceu; histórico de suspeita dos times.</li>
+          <li><b className="text-foreground">Veredito</b>: dinheiro sozinho nunca passa de "Atenção"; "Suspeita alta" exige 2 tipos de evidência diferentes (3 em tier S/1).</li>
         </ol>
-        <p className="mt-1">0–19 Normal · 20–39 Atenção · 40–59 Suspeita · 60+ Suspeita alta. Negócios de resgate (97¢+) não contam.</p>
+        <p className="mt-1">Pontos: 0–19 Normal · 20–39 Atenção · 40–59 Suspeita · 60+ Suspeita alta. É um indício para investigar, não uma porcentagem nem prova. Negócios de resgate (97¢+) não contam.</p>
       </details>
       </div>
     </section>
