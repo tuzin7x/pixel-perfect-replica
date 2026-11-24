@@ -152,11 +152,15 @@ export interface PlaceArgs {
   sourceUsd?: number | null;
 }
 
+/** A non-principal account on the Stockholm robot (owner 2026-11-24, server-accounts.server.ts): its own switch and key. */
+export interface AccountOverride { realTrading: boolean; ok: boolean; geo: { blocked: boolean | null; country: string | null; region?: string | null }; mode: string | null }
+
 export async function placeRealOrder(
   db: Db,
   userId: string | null,
   a: PlaceArgs,
   now = Date.now(),
+  account: AccountOverride | null = null,
 ) {
   if (!/^\d{10,90}$/.test(a.tokenId)) throw new Error("Token inválido.");
   if (!/^[\w:.-]{8,200}$/.test(a.idempotencyKey))
@@ -174,14 +178,17 @@ export async function placeRealOrder(
     spentTodayCents(db, now),
     bestPrice(a.tokenId, a.side),
   ]);
-  const ready = await walletReady(db, settings);
+  const ready = account
+    ? { ok: account.ok, geo: account.geo, hb: { mode: account.mode } as any }
+    : await walletReady(db, settings);
   const geo = ready.geo;
-  const vps = settings.executor === "vps";
+  // Another account's bet always goes through the robot, whatever the principal's executor setting.
+  const vps = account ? true : settings.executor === "vps";
   // Stockholm in test mode sends nothing: a manual order is refused with that reason instead of waiting forever.
   const testMode = vps && ready.hb && ready.hb.mode !== "real";
   const amountCents = Math.round(a.amountUsd * 100);
   const g = guardOrder({
-    realTrading: flags.real_trading,
+    realTrading: account ? account.realTrading : flags.real_trading,
     copytradeReal: (flags as any).copytrade_real ?? false,
     secretsOk: ready.ok && !testMode,
     geo,
@@ -210,7 +217,7 @@ export async function placeRealOrder(
     status: g.ok ? "eligible" : "discarded",
     reason: g.ok ? null : (vps && !ready.ok ? "Servidor de Estocolmo desligado ou sem a chave. " : testMode ? "Servidor de Estocolmo em modo teste (LIVE_MODE=test): nenhuma ordem sai. " : "") + g.reasons.join(" "),
     geoblock: geo,
-    executor: settings.executor,
+    executor: account ? "vps" : settings.executor,
   };
   const { data: ins, error } = await db.from("real_orders").insert(row).select("*").single();
   if (error) {

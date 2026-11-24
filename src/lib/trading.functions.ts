@@ -36,15 +36,33 @@ export const placeOrder = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ context, data }) => {
-    const { assertRealAccountHolder } = await import("./pro-terminal-admin.server");
-    await assertRealAccountHolder(context);
+    const { holdsRealAccount } = await import("./real-account");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { placeRealOrder } = await import("./trading.server");
-    return placeRealOrder(supabaseAdmin, context.userId, {
-      ...data,
-      source: "manual",
-      idempotencyKey: "manual:" + data.idempotencyKey,
+    const args = { ...data, source: "manual" as const, idempotencyKey: "manual:" + data.idempotencyKey };
+    if (holdsRealAccount(context.userId)) return placeRealOrder(supabaseAdmin, context.userId, args);
+    // Another account on the robot: only its own key, its own switch.
+    const { serverAccountFor, readManualSwitch } = await import("./server-accounts.server");
+    const sa = await serverAccountFor(supabaseAdmin, context.userId);
+    if (!sa.acct) throw new Error("Sua conta não está no servidor de Estocolmo.");
+    return placeRealOrder(supabaseAdmin, context.userId, args, Date.now(), {
+      realTrading: await readManualSwitch(supabaseAdmin, context.userId), ok: sa.alive && sa.acct.keyOk, geo: sa.geo, mode: sa.mode,
     });
+  });
+
+/** The "Apostas reais (manual)" switch of a non-principal account on the robot (its own, never another's). */
+export const setMyServerManual = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { enabled: boolean }) => {
+    if (typeof i?.enabled !== "boolean") throw new Error("Valor inválido.");
+    return i.enabled;
+  })
+  .handler(async ({ context, data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { serverAccountFor, setManualSwitch } = await import("./server-accounts.server");
+    const sa = await serverAccountFor(supabaseAdmin, context.userId);
+    if (!sa.acct || sa.principal) throw new Error("Sua conta não está no servidor de Estocolmo.");
+    return setManualSwitch(supabaseAdmin, context.userId, data);
   });
 
 export const cancelOrder = createServerFn({ method: "POST" })
@@ -117,7 +135,19 @@ export const getBetRoute = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { holdsRealAccount } = await import("./real-account");
-    if (!holdsRealAccount(context.userId)) return { holder: false as const };
+    if (!holdsRealAccount(context.userId)) {
+      // Another account on the same Stockholm robot (owner 2026-11-24): bets go through the server too.
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { serverAccountFor, readManualSwitch } = await import("./server-accounts.server");
+      const sa = await serverAccountFor(supabaseAdmin, context.userId);
+      if (!sa.acct) return { holder: false as const };
+      return {
+        holder: true as const, principal: false, executor: "vps" as const,
+        alive: sa.alive, mode: sa.mode, keyOk: sa.acct.keyOk, geo: sa.geo, balanceUsd: sa.acct.balanceUsd,
+        realTrading: await readManualSwitch(supabaseAdmin, context.userId), funder: sa.acct.funder,
+        maxOrderCents: 100_000_000, maxDayCents: 100_000_000, maxPrice: 0.99, spentTodayCents: 0,
+      };
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readSettings, walletReady, spentTodayCents } = await import("./trading.server");
     const { readFlags } = await import("./ops-control.server");
@@ -125,7 +155,7 @@ export const getBetRoute = createServerFn({ method: "GET" })
     const [ready, flags, spent] = await Promise.all([walletReady(supabaseAdmin, settings), readFlags(supabaseAdmin), spentTodayCents(supabaseAdmin)]);
     const hb = ready.hb;
     return {
-      holder: true as const, executor: settings.executor,
+      holder: true as const, principal: true, executor: settings.executor,
       alive: !!hb && Date.now() - hb.at < 30_000, mode: hb?.mode ?? null, keyOk: !!hb?.keyOk,
       geo: ready.geo, balanceUsd: hb?.balanceUsd ?? null, realTrading: !!flags.real_trading,
       funder: typeof (hb as any)?.funder === "string" && /^0x[0-9a-fA-F]{40}$/.test((hb as any).funder) ? String((hb as any).funder).toLowerCase() : null,
@@ -141,9 +171,53 @@ export const getRealOrder = createServerFn({ method: "GET" })
     return i.id;
   })
   .handler(async ({ context, data }) => {
-    const { assertRealAccountHolder } = await import("./pro-terminal-admin.server");
-    await assertRealAccountHolder(context);
+    const { holdsRealAccount } = await import("./real-account");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: o } = await (supabaseAdmin as any).from("real_orders").select("id,status,reason,filled_size,avg_price,amount_cents,sent_at,created_at,updated_at").eq("id", data).maybeSingle();
-    return o ?? null;
+    const { data: o } = await (supabaseAdmin as any).from("real_orders").select("id,status,reason,filled_size,avg_price,amount_cents,sent_at,created_at,updated_at,requested_by").eq("id", data).maybeSingle();
+    if (!o || (!holdsRealAccount(context.userId) && o.requested_by !== context.userId)) return null;
+    const { requested_by: _who, ...order } = o;
+    return order;
+  });
+
+
+/** This user's account on the Stockholm robot: stored key (sealed), robot state, own switch, robot public key. */
+export const getMyServerAccount = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const sa = await import("./server-accounts.server");
+    const [acc, stored, robot, manual] = await Promise.all([
+      sa.serverAccountFor(supabaseAdmin, context.userId), sa.myStoredKey(supabaseAdmin, context.userId),
+      sa.robotKey(supabaseAdmin), sa.readManualSwitch(supabaseAdmin, context.userId),
+    ]);
+    return {
+      principal: acc.principal, stored, robot, alive: acc.alive, mode: acc.mode, geo: acc.geo, realManual: manual,
+      account: acc.acct ? { keyOk: acc.acct.keyOk, funder: acc.acct.funder, balanceUsd: acc.acct.balanceUsd } : null,
+    };
+  });
+
+/** Saves the key sealed in the browser with the robot's public key (never the key itself). */
+export const saveMyServerKey = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { sealed: string; keyId: string; funder: string; signatureType: number }) => {
+    if (!/^[A-Za-z0-9+/=]{300,2000}$/.test(i?.sealed ?? "")) throw new Error("Chave lacrada inválida.");
+    if (!/^[0-9a-f]{16}$/.test(i?.keyId ?? "")) throw new Error("Servidor inválido.");
+    if (!/^0x[0-9a-fA-F]{40}$/.test(i?.funder ?? "")) throw new Error("Endereço da conta inválido (0x… com 40 caracteres).");
+    if (![0, 1, 2].includes(Number(i?.signatureType))) throw new Error("Tipo de conta inválido.");
+    return { sealed: i.sealed, keyId: i.keyId, funder: i.funder, signatureType: Number(i.signatureType) };
+  })
+  .handler(async ({ context, data }) => {
+    const { holdsRealAccount } = await import("./real-account");
+    if (holdsRealAccount(context.userId)) throw new Error("A sua chave já está no servidor (conta principal).");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { saveSealedKey } = await import("./server-accounts.server");
+    return saveSealedKey(supabaseAdmin, context.userId, data);
+  });
+
+export const removeMyServerKey = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { removeSealedKey } = await import("./server-accounts.server");
+    return removeSealedKey(supabaseAdmin, context.userId);
   });
