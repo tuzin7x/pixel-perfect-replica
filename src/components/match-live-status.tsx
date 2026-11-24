@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatClockSeconds } from "@/lib/format";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
+import { divergence, marketChance, scoreWinProb } from "@/lib/engine/live-win-prob";
 import { liveFreshness, type LiveIdentity, type LiveReject } from "@/lib/polymarket/sports-live";
 import { SPORTS_POLL_MS, useSportsLive, type SportsLiveDeps, type SportsLiveView } from "@/lib/polymarket/use-sports-live";
 
@@ -34,14 +35,61 @@ const PROBLEM: Record<LiveReject, string> = {
 };
 const iso = (ms: number) => new Date(ms).toISOString();
 
-export function MatchLiveStatus({ quote, team1, team2, tz, deps }: {
+export function MatchLiveStatus({ quote, team1, team2, tz, deps, preMatchA }: {
   quote: QuoteResult | undefined | null; team1: string; team2: string; tz: string; deps?: SportsLiveDeps;
+  /** Opening market chance of team 1 (series), the starting strength of "chance pelo placar". */
+  preMatchA?: number | null | undefined;
 }) {
   const identity = liveIdentityFromQuote(quote);
   const live = useSportsLive(identity, { t1: team1, t2: team2 }, identity !== null, deps);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
-  return <LiveStatusCard linked={identity !== null} view={live} now={now} team1={team1} team2={team2} tz={tz} sourceUrl={quote?.marketUrl ?? null} />;
+  const s = live.state.snapshot;
+  return (
+    <>
+      <LiveStatusCard linked={identity !== null} view={live} now={now} team1={team1} team2={team2} tz={tz} sourceUrl={quote?.marketUrl ?? null} />
+      {s && !s.ended && <ScoreVsPrice snapshot={s} askA={quote?.team1?.ask ?? null} askB={quote?.team2?.ask ?? null} preA={preMatchA ?? null} team1={team1} team2={team2} />}
+    </>
+  );
+}
+
+const DIV_TONE = { alinhado: "border-emerald-500/40 text-emerald-300", leve: "border-amber-500/50 text-amber-300", forte: "border-red-500/60 text-red-300" } as const;
+
+/**
+ * "Placar diz × preço diz" (owner 2026-11-24, in test): the series chance from the official score alone, starting from
+ * the opening price, against the live market price. A price far from the score means the money knows something the
+ * score does not show yet. Display only (R52): never a pick, a result or a settlement input.
+ */
+export function ScoreVsPrice({ snapshot, askA, askB, preA, team1, team2 }: {
+  snapshot: { maps: { t1: number; t2: number }; rounds: { t1: number; t2: number } | null; bestOf: 1 | 3 | 5 };
+  askA: number | null; askB: number | null; preA: number | null; team1: string; team2: string;
+}) {
+  const score = scoreWinProb(snapshot, preA);
+  const market = marketChance(askA, askB);
+  const d = divergence(score, market);
+  const pct = (x: number) => Math.round(x * 100) + "%";
+  const lead = score >= 0.5 ? team1 : team2;
+  const against = d && d.level !== "alinhado" ? (d.points < 0 ? team1 : team2) : null;
+  return (
+    <Card className="overflow-hidden" aria-label="Placar diz e preço diz" data-score-vs-price="">
+      <div className="flex items-center justify-between gap-2 border-b bg-muted/10 px-3 py-2">
+        <h2 className="text-xs font-semibold">Placar × preço</h2>
+        <Badge variant="muted" className="text-[10px]">em teste</Badge>
+      </div>
+      <div className="grid grid-cols-2 gap-2 px-3 py-2.5 text-center">
+        <div><p className="text-[10px] uppercase tracking-wider text-muted-foreground">Placar diz</p>
+          <p className="font-mono text-2xl font-black">{pct(score >= 0.5 ? score : 1 - score)}</p><p className="truncate text-[11px]">{lead}</p></div>
+        <div><p className="text-[10px] uppercase tracking-wider text-muted-foreground">Preço diz</p>
+          <p className="font-mono text-2xl font-black">{market === null ? "—" : pct(score >= 0.5 ? market : 1 - market)}</p><p className="truncate text-[11px]">{lead}</p></div>
+      </div>
+      <p className={"mx-3 mb-2.5 rounded-md border px-2 py-1 text-[11px] " + (d ? DIV_TONE[d.level] : "border-border text-muted-foreground")}>
+        {!d ? "Sem preço ao vivo agora para comparar."
+          : d.level === "alinhado" ? "Preço alinhado com o placar."
+          : `Preço ${Math.abs(d.points)} pontos abaixo do placar para ${against}: o dinheiro está apostando contra o que o placar mostra${d.level === "forte" ? " (divergência forte)" : ""}.`}
+      </p>
+      <p className="px-3 pb-2.5 text-[10px] text-muted-foreground">Chance calculada só pelo placar oficial (mapas e rounds), partindo da força antes do jogo{preA == null ? " (sem preço de abertura: começa em 50%)" : ""}. Indício para investigar, não palpite.</p>
+    </Card>
+  );
 }
 
 /** Presentational (pure render of one view of the live state); tested at 360 px. */
