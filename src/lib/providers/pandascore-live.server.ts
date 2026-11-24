@@ -77,7 +77,7 @@ async function reconcileStoredLive(
   pastIds:Set<string>,
   apiKey:string,
   at:string,
-):Promise<NormalizedMatch[]> {
+):Promise<{ matches: NormalizedMatch[]; unresolved: Array<{ externalId: string; got: string }> }> {
   const threshold=new Date(Date.now()-10*60_000).toISOString();
   const {data:rows,error}=await db.from("matches")
     .select("id")
@@ -85,11 +85,16 @@ async function reconcileStoredLive(
     .lt("fetched_at",threshold)
     .order("fetched_at",{ascending:true}).limit(50);
   if(error)throw new Error("Falha ao localizar partidas ao vivo desatualizadas.");
-  if(!rows?.length)return [];
+  if(!rows?.length)return { matches: [], unresolved: [] };
   const linked=await externalIdsFor(db,rows.map((r:{id:string})=>r.id));
   const stale=[...linked.values()].filter(ext=>!runningIds.has(ext)&&!pastIds.has(ext));
-  return (await readByIds(stale,apiKey,at)).filter(m=>
-    ["live","finished","cancelled","postponed"].includes(m.status));
+  const read=await readByIds(stale,apiKey,at);
+  const usable=read.filter(m=>["live","finished","cancelled","postponed"].includes(m.status));
+  // A stuck AO VIVO the provider no longer resolves (absent, or back to "upcoming") is reported in the sync log
+  // (R49), never silently kept: MASONIC x EAC stayed "live" 3 days this way (2026-11-21..24).
+  const got=new Map(read.map(m=>[m.externalId,m.status]));
+  const unresolved=stale.filter(ext=>!usable.some(m=>m.externalId===ext)).map(ext=>({ externalId: ext, got: got.get(ext) ?? "ausente" }));
+  return { matches: usable, unresolved };
 }
 
 
@@ -140,12 +145,13 @@ export async function refreshPandascoreLiveMatches() {
     readStatus("running", apiKey, fetchedAt),
     readStatus("past", apiKey, fetchedAt),
   ]);
-  const [confirmed,pending] = await Promise.all([
+  const [stored,pending] = await Promise.all([
     reconcileStoredLive(supabaseAdmin,
       new Set(running.map(m=>m.externalId)),
       new Set(past.map(m=>m.externalId)),apiKey,fetchedAt),
     reconcileStoredPending(supabaseAdmin,apiKey,fetchedAt),
   ]);
+  const confirmed=stored.matches;
 
   // An explicit result or running match takes precedence over a delayed
   // provider fixture. Individual ID checks refresh postponed schedules.
@@ -270,5 +276,6 @@ export async function refreshPandascoreLiveMatches() {
   return { checked: byExternalId.size, running: running.length,
     individuallyChecked:confirmed.length,scheduleRechecked:pending.length,
     newlyFinished,updated,fetchedAt,scheduleChanges,
-    integrityRejected: rejected.length, rejectedByReason, rejectedSample: rejected.slice(0, 10) };
+    integrityRejected: rejected.length, rejectedByReason, rejectedSample: rejected.slice(0, 10),
+    liveUnresolved: stored.unresolved.slice(0, 20) };
 }
