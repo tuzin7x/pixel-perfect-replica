@@ -60,9 +60,9 @@ export function OpsControlPanel() {
             {d.telegram && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <button type="button" disabled={telegram.isPending} onClick={() => telegram.mutate()} className="min-h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted disabled:opacity-60">
-                  {telegram.isPending ? "Enviando…" : "Enviar mensagem de teste"}
+                  {telegram.isPending ? "Ativando…" : "Ativar robô (menu + teste)"}
                 </button>
-                {telegram.data && <span role="status" className={"text-xs " + (telegram.data.ok ? "text-emerald-300" : "text-red-300")}>{telegram.data.ok ? "Enviada: confira no Telegram." : telegram.data.reason}</span>}
+                {telegram.data && <span role="status" className={"text-xs " + (telegram.data.ok ? "text-emerald-300" : "text-red-300")}>{telegram.data.ok ? "Pronto: o menu chegou no seu Telegram." : telegram.data.reason}</span>}
               </div>
             )}
             {!d.telegram && <p className="text-xs text-muted-foreground">Crie um bot no Telegram com o @BotFather, mande uma mensagem para ele e descubra o seu chat id (por exemplo, com o @userinfobot). Depois, em Lovable Cloud → Secrets, cadastre <code>TELEGRAM_BOT_TOKEN</code> e <code>TELEGRAM_CHAT_ID</code>. Os alertas urgentes e importantes passam a chegar sozinhos, cada um uma vez só.</p>}
