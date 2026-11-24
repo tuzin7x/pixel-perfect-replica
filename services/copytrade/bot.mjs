@@ -86,7 +86,20 @@ const feeds = { rtds: "conectando", chain: "conectando", rtdsLastMsg: 0, copies:
 async function refreshGeo() {
   try { const r = await fetch("https://polymarket.com/api/geoblock", { signal: AbortSignal.timeout(5000) }); const j = await r.json(); geo = { blocked: typeof j.blocked === "boolean" ? j.blocked : null, country: j.country ?? null, region: j.region ?? null }; }
   catch { geo = { blocked: null, country: null, region: null }; }
-  if (keyOk) try { const b = await (await client()).getBalanceAllowance({ asset_type: "COLLATERAL" }); balanceUsd = b?.balance != null ? Number(b.balance) / 1e6 : null; } catch { /* next round */ }
+  if (keyOk) {
+    // The CLOB caches the balance/allowance: ask it to re-read the chain first, or a fresh deposit shows 0.
+    try { const c = await client(); await c.updateBalanceAllowance({ asset_type: "COLLATERAL" }).catch(() => undefined); const b = await c.getBalanceAllowance({ asset_type: "COLLATERAL" }); balanceUsd = b?.balance != null ? Number(b.balance) / 1e6 : null; } catch { /* next round */ }
+    // Fallback: the collateral (pUSD) held by the funder on Polygon, read from the chain.
+    if (!(balanceUsd > 0)) {
+      try {
+        const { getContractConfig } = await import("@polymarket/clob-client-v2");
+        const token = getContractConfig(137).collateral;
+        const raw = await rpc("eth_call", [{ to: token, data: "0x70a08231" + FUNDER.slice(2).toLowerCase().padStart(64, "0") }, "latest"]);
+        const v = Number(BigInt(raw)) / 1e6;
+        if (Number.isFinite(v)) balanceUsd = v;
+      } catch { /* next round */ }
+    }
+  }
 }
 async function pullConfig() {
   const next = await site("config", { mode: LIVE ? "real" : "teste", keyOk, signer, funder: keyOk ? FUNDER : null, geo, balanceUsd, version: VERSION,
