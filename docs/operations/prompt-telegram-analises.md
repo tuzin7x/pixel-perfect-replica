@@ -1,4 +1,4 @@
-# Prompt: análises do 7x no Telegram (rascunho para a dona revisar)
+# Prompt: análises no Telegram + ao vivo com Live Log (rascunho para a dona revisar)
 
 > Prompt para a próxima sessão do Claude Code executar **depois que a dona aprovar** este texto.
 > Nada daqui está implementado ainda.
@@ -152,6 +152,83 @@ Junto, a linha da odd com o momento do alerta e do início.
 - o custo é zero;
 - todos os testes passam.
 
+## Parte 2: interface do ao vivo e Live Log (página da partida e Fixers › Ao vivo)
+
+### Objetivo
+- As duas telas de jogo ao vivo ficam organizadas e com a mesma estrutura: a página da partida (Ao vivo/Histórico › partida) e Fixers › Ao vivo.
+- Ganham um **Live Log** em tempo real muito mais detalhado do que a lista "Atualizações observadas" de hoje (`src/components/match-live-status.tsx`).
+
+### Organização da tela (desktop; no celular, a mesma ordem empilhada)
+1. **Cabeçalho:** times, MD, tier, campeonato, estado (começa em X / AO VIVO / encerrado) e o índice pré-jogo num círculo.
+2. **Cartão de decisão:**
+   - lado do dinheiro;
+   - odd agora com a variação desde o início e desde o alerta;
+   - % do dinheiro;
+   - chips: "suspeito de entregar" (só Suspeita+), elite 👑, possível insider, candidata a elite;
+   - "Por que o índice está assim" com os 3 motivos principais.
+3. **Placar ao vivo:**
+   - mapas da série com o vencedor de cada um;
+   - mapa atual com barra de rounds (cada round colorido pelo time que ganhou);
+   - último round;
+   - "há X s".
+4. **Live Log**, ao lado do placar no desktop e logo abaixo no celular.
+5. **Operações ao vivo:** o feed de US$ 100+ com "anterior · nova · total", como já está.
+6. **Quem está apostando.**
+
+### Live Log: o que entra (só fontes gratuitas e autorizadas, R52)
+
+Cada linha traz:
+- a hora **com milésimos** (`HH:MM:SS.mmm`) em que o 7x recebeu o evento;
+- a hora da fonte, quando existe;
+- o atraso medido, por exemplo "+0,84 s".
+
+| Evento | Fonte | Exemplo |
+|---|---|---|
+| Round terminou | Canal esportivo da Polymarket (Sports WS) | `21:14:07.412 · R23 · KUUSAMO.gg 12–11 (mapa 3)` |
+| Mapa ou série terminou | Sports WS + mercado do mapa resolvido | `21:31:55.020 · Mapa 3 · KUUSAMO.gg venceu 13–11 · série 2–1` |
+| Sem cobertura ou pausa | Sports WS (`000-000`, sem mensagem > 60 s) | `· fonte sem rounds agora` |
+| Odd andou 2 pp+ em 30 s | Livro da CLOB (melhor compra e venda) | `21:13:58.905 · KUUSAMO.gg 61% → 66% (+5 pp)` |
+| A favorita virou | CLOB | `· Walczaki deixou de ser favorita (49%)` |
+| Aposta antes do bloco | CLOB `last_trade_price` | `· US$ 1.200 em KUUSAMO.gg a 64¢ (confirmando…)` |
+| Aposta confirmada US$ 100+ | `live_fills` (blockchain) | `· 👑 RN01 US$ 415 em KUUSAMO.gg · total US$ 830` |
+| Elite, insider ou candidata entrou | eventos do 7x | `· possível insider entrou US$ 2.300 em Walczaki` |
+| Índice mudou de nível | `fix_snapshots` | `· índice 38 → 46 (Suspeita)` |
+
+**Leituras automáticas, marcadas como "observação" e nunca como prova:**
+- **"Odd andou antes do placar":** a odd andou 5 pp+ até 10 s ANTES do round que mudou o placar. O atraso do canal esportivo é medido e descontado. Fica destacado em laranja.
+- **"Reação ao round":** a odd andou depois do round, o que é normal. Fica em cinza.
+- **Dinheiro grande pouco antes de um mapa virar:** marcado para investigar.
+
+**Fica de fora, com aviso:** abates, bomba e economia. Não há fonte gratuita autorizada (GRID ou PandaScore Live Pro são pagos, R00/R52). O log diz isso uma vez, sem inventar nada.
+
+**Na tela:**
+- filtros em chips: Tudo · Placar · Odds · Dinheiro · Carteiras;
+- "pausar rolagem";
+- botão copiar/exportar o log do jogo;
+- no máximo 500 linhas em memória, com lista virtualizada;
+- as mais novas no topo;
+- cor por tipo.
+
+### Histórico do log (decisão)
+Hoje o log só existe enquanto a página está aberta.
+
+- **Proposta:** gravar os eventos num `live_log_events` só de inserção. Assim o log mostra o jogo inteiro desde o início, mesmo abrindo depois, e alimenta o Telegram (Parte 1) e o relatório do dia.
+- **Para gravar sem a página aberta,** alguém precisa escutar o canal esportivo e o livro da CLOB o tempo todo. O caminho mais barato é o coletor `7x-live` de Estocolmo (`services/live-collector`), que já escuta a blockchain: ele passaria a escutar também esses dois canais e mandar os eventos para `/api/public/live/log`.
+- Exige atualizar o `7x-live` no servidor. Os outros serviços não são tocados.
+- Sem isso, o log continua só "desde que você abriu a página", mas já com milésimos e todos os tipos acima.
+
+### Etapas
+6. Função pura que transforma mensagens do Sports WS, da CLOB e de `live_fills` em linhas de log, com milésimos, atraso e as leituras automáticas. Testes com mensagens reais gravadas (`scripts/research/sports-ws-capture.mjs`).
+7. Componente `LiveLog`, usado nas duas telas, e reorganização das duas telas na ordem acima. Print de desktop e celular antes e depois.
+8. (Se aprovado) `live_log_events` + coletor `7x-live` mandando eventos. Migração só de inserção. Atualização do servidor com o comando `ssh root@70.34.199.35`.
+
+**Pronto quando:**
+- as duas telas seguem a mesma ordem;
+- o log mostra milésimos e atraso em cada linha;
+- nenhum evento é inventado;
+- desktop e celular passam no print;
+- os testes passam.
+
 ## Decisões da dona (antes de começar)
 
 1. Para onde mandar: só para você (como hoje), um grupo privado ou um canal público?
@@ -159,3 +236,4 @@ Junto, a linha da odd com o momento do alerta e do início.
 3. Mensagem 1: só Suspeita+ e elite/insider/candidata, ou também US$ 1.000+ de qualquer carteira?
 4. Ao vivo: ligado desde o início ou só depois de uma semana de teste?
 5. Imagens: opção A (no site) ou B (servidor de Estocolmo)?
+6. Live Log com histórico do jogo inteiro (gravar no banco + atualizar o coletor `7x-live`) ou só desde que a página foi aberta?
