@@ -12,7 +12,7 @@ const TONE = { 1: "bg-red-500", 2: "bg-amber-400", 3: "bg-zinc-500" } as const;
 
 import { bellKind, type BellKind } from "@/lib/engine/alert-filter";
 export { bellKind };
-const LABEL: Record<BellKind, string> = { elite: "carteira elite 👑", suspeita: "carteira suspeita", candidata: "candidata a elite" };
+const LABEL: Record<BellKind, string> = { elite: "carteira elite 👑", partida: "partida suspeita" };
 const KIND_TXT: Record<string, string> = { entrou: "entrou", aumentou: "aumentou", saiu: "saiu", trocou_de_lado: "trocou de lado", elite: "entrou" };
 
 /** Header bell of the Fixers alerts (admins): every closed on-screen notice stays here. */
