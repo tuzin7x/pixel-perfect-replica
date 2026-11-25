@@ -112,7 +112,38 @@ export async function readBotPicks(db: Db, fromMs: number, toMs: number) {
   });
   const within = (d: number) => picks.filter((p: { enteredAt: number }) => p.enteredAt >= toMs - d * 86_400_000);
   const day = picks.filter((p: { enteredAt: number }) => p.enteredAt >= fromMs);
-  return { picks: day.reverse(), day: botScore(day), d7: botScore(within(7)), d30: botScore(picks) };
+  return { picks: day.reverse(), day: botScore(day), d7: botScore(within(7)), d30: botScore(picks), learning: await readBotLearning(db).catch(() => []) };
+}
+
+/**
+ * What the bot learned (aprendizado-v1, owner 2026-11-25): every settled entry of the same trigger (first "Suspeita
+ * alta", money side) — the US$ 10 simulation fix-paper-v1, the bot picks and the picks it only observed because a
+ * group was blocked — grouped by odd, moment, tier, elite and new account. Cached 10 min.
+ */
+export async function readBotLearning(db: Db) {
+  const { sharedCached } = await import("./shared-cache.server");
+  return sharedCached("bot-learning-v1", { ttlMs: 10 * 60_000, staleMs: 60 * 60_000 }, async () => {
+    const { learn } = await import("./engine/bot-learning");
+    const { FIX_BOT } = await import("./engine/fix-bot");
+    const { fetchAllRows } = await import("./db-pages.server");
+    const { data: rows, error } = await fetchAllRows<any>((from, to) => db.from("fix_paper_entries").select("id,match_id,version,side,price,stake_usd,fee_usd,stage,analysis")
+      .in("version", ["fix-paper-v1", FIX_BOT.version, `${FIX_BOT.version}-observado`]).order("id", { ascending: true }).range(from, to));
+    if (error) throw new Error("fix_paper_entries: " + error.message);
+    const ids = [...new Set((rows ?? []).map((r: any) => r.match_id as string))];
+    const ms = new Map<string, any>();
+    for (let k = 0; k < ids.length; k += 200) {
+      const { data } = await db.from("matches").select("id,status,team1_id,team2_id,winner_team_id,tournament:tournaments(tier)").in("id", ids.slice(k, k + 200));
+      for (const m of data ?? []) ms.set(m.id, m);
+    }
+    return learn((rows ?? []).filter((r: any) => r.side === "A" || r.side === "B").map((r: any) => {
+      const m = ms.get(r.match_id);
+      const winner = m?.status === "finished" && m.winner_team_id ? (m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null) : null;
+      const who: { kind?: string }[] | null = Array.isArray(r.analysis?.who) ? r.analysis.who : null;
+      return { price: Number(r.price), won: winner ? winner === r.side : null, stakeUsd: 100, feeUsd: (Number(r.fee_usd) || 0) * (100 / (Number(r.stake_usd) || 100)),
+        stage: String(r.stage), tier: m?.tournament?.tier ?? r.analysis?.tier ?? null,
+        elite: who ? who.some((w) => w.kind === "elite") : null, nova: who ? who.some((w) => w.kind === "nova") : null };
+    }));
+  });
 }
 
 /** The fix index exactly as it stood at kickoff (fills received by then only), cached 30 days per match. */

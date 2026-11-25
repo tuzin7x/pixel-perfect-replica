@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleDashed, Crown, FileBarChart2, ShieldAlert, Sparkles, Target, UserPlus, XCircle } from "lucide-react";
 import { getDailyReport, getMatchPhases } from "@/lib/integrity-monitor.functions";
 import { botProfit, type BotPickRow, type BotScore } from "@/lib/engine/fix-bot";
+import { LEARNING, type LearnGroup } from "@/lib/engine/bot-learning";
 import { FIX_LEVEL_LABEL, type FixLevel } from "@/lib/engine/fix-score";
 import type { DailyMatchRow, DailyReport } from "@/lib/engine/daily-report";
 import { TerminalPageIntro, TerminalEmpty, friendlyCard } from "./terminal-friendly";
@@ -109,7 +110,7 @@ function Kpis({ r }: { r: DailyReport }) {
     { label: "Jogos analisados", value: String(t.matches), sub: `${usd(t.volumeUsd)} observados` },
     { label: "Lado do dinheiro venceu", value: t.withSide ? `${t.moneySideWon}/${t.withSide}` : "—", sub: t.withSide ? `${Math.round((t.moneySideWon / t.withSide) * 100)}% de acerto` : "sem lado claro", tone: t.withSide && t.moneySideWon / t.withSide >= 0.5 ? "text-emerald-300" : "text-red-300" },
     { label: "Alertas (Suspeita+)", value: t.alerts ? `${t.alertHits}/${t.alertResolved}` : "0", sub: t.alerts ? "confirmaram o lado apontado" : "nenhum jogo anormal" },
-    { label: `Simulação US$ 10 por jogo`, value: t.simBets ? signed(t.simProfit) : "—", sub: t.simBets ? `${t.simBets} entradas · ${t.simStaked ? Math.round((t.simProfit / t.simStaked) * 100) : 0}%` : "sem preço de abertura", tone: t.simProfit >= 0 ? "text-emerald-300" : "text-red-300" },
+    { label: `Simulação US$ 100 por jogo`, value: t.simBets ? signed(t.simProfit) : "—", sub: t.simBets ? `${t.simBets} entradas · ${t.simStaked ? Math.round((t.simProfit / t.simStaked) * 100) : 0}%` : "sem preço de abertura", tone: t.simProfit >= 0 ? "text-emerald-300" : "text-red-300" },
   ];
   return (
     <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Resumo do dia">
@@ -150,38 +151,57 @@ function SignalBars({ r }: { r: DailyReport }) {
   );
 }
 
-/** Cumulative result of US$ 10 on the money side of each match, in kickoff order. */
+/**
+ * Simulation of US$ 100 on the money side of each match (owner 2026-11-25: "o gráfico tá bugado"): one bar per match
+ * (green = won, red = lost, height = its result) and the running total as a line, with a labelled zero and scale.
+ */
 function SimChart({ curve }: { curve: DailyReport["curve"] }) {
-  const W = 520, H = 190, P = 18;
-  const pts = useMemo(() => [{ cum: 0, won: true, label: "início", matchId: "" }, ...curve], [curve]);
-  if (curve.length < 2) return <div className="flex items-center justify-center rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">O gráfico aparece com 2 ou mais jogos com preço de abertura.</div>;
-  const vals = pts.map((p) => p.cum);
-  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), span = hi - lo || 1;
-  const x = (i: number) => P + (i / (pts.length - 1)) * (W - 2 * P);
-  const y = (v: number) => P + (1 - (v - lo) / span) * (H - 2 * P);
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.cum).toFixed(1)}`).join(" ");
-  const last = vals[vals.length - 1]!;
-  const best = Math.max(...vals), worst = Math.min(...vals);
+  const W = 560, H = 230, L = 64, R = 14, T = 16, B = 38;
+  const rows = useMemo(() => curve.map((c, i) => ({ ...c, step: c.cum - (i ? curve[i - 1]!.cum : 0) })), [curve]);
+  if (!rows.length) return <div className="flex items-center justify-center rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">O gráfico aparece quando um jogo com preço de abertura terminar.</div>;
+  const vals = rows.flatMap((r) => [r.cum, r.step]).concat(0);
+  const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || 100) * 0.08;
+  const y0 = lo - pad, y1 = hi + pad;
+  const y = (v: number) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const slot = (W - L - R) / rows.length;
+  const cx = (i: number) => L + slot * (i + 0.5);
+  const line = rows.map((r, i) => `${i ? "L" : "M"}${cx(i).toFixed(1)},${y(r.cum).toFixed(1)}`).join(" ");
+  const last = rows[rows.length - 1]!.cum;
+  const ticks = [y1 - pad, 0, y0 + pad].filter((v, i, a) => a.findIndex((w) => Math.abs(w - v) < (y1 - y0) * 0.08) === i);
+  const short = (label: string) => label.split(" x ").map((t) => t.slice(0, 4)).join("×");
   return (
     <figure className="min-w-0">
       <figcaption className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
-        <span className="font-semibold text-foreground">Simulação: US$ 10 no lado do dinheiro de cada jogo</span>
-        <span>pior {signed(worst)} · melhor {signed(best)}</span>
+        <span className="font-semibold text-foreground">Simulação: US$ 100 no lado do dinheiro de cada jogo</span>
+        <span className={"font-mono font-bold " + (last >= 0 ? "text-emerald-300" : "text-red-300")}>total {signed(last)}</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Resultado acumulado da simulação: ${signed(last)}`}>
-        <line x1={P} x2={W - P} y1={y(0)} y2={y(0)} stroke="currentColor" className="text-border" strokeDasharray="4 4" />
-        <path d={`${line} L${x(pts.length - 1)},${y(0)} L${x(0)},${y(0)} Z`} className={last >= 0 ? "fill-emerald-500/10" : "fill-red-500/10"} />
-        <path d={line} fill="none" strokeWidth={2.5} className={last >= 0 ? "stroke-emerald-400" : "stroke-red-400"} strokeLinejoin="round" />
-        {pts.slice(1).map((p, i) => (
-          <circle key={p.matchId} cx={x(i + 1)} cy={y(p.cum)} r={4} className={p.won ? "fill-emerald-400" : "fill-red-400"}><title>{p.label}: {signed(p.cum)}</title></circle>
+        {ticks.map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className={v === 0 ? "stroke-muted-foreground/60" : "stroke-border"} strokeDasharray={v === 0 ? undefined : "3 4"} />
+            <text x={L - 6} y={y(v) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">{v === 0 ? "0" : signed(v).replace(",00", "")}</text>
+          </g>
         ))}
+        {rows.map((r, i) => {
+          const top = y(Math.max(0, r.step)), h = Math.abs(y(r.step) - y(0));
+          return (
+            <g key={r.matchId}>
+              <rect x={cx(i) - slot * 0.3} y={top} width={slot * 0.6} height={Math.max(1, h)} rx={3} className={r.won ? "fill-emerald-500/60" : "fill-red-500/60"}>
+                <title>{r.label}: {signed(r.step)} · total {signed(r.cum)}</title>
+              </rect>
+              {rows.length <= 14 && <text x={cx(i)} y={H - B + 16} textAnchor="middle" className="fill-muted-foreground text-[9px]">{short(r.label)}</text>}
+            </g>
+          );
+        })}
+        <path d={line} fill="none" strokeWidth={2.5} className={last >= 0 ? "stroke-emerald-300" : "stroke-red-300"} strokeLinejoin="round" />
+        {rows.map((r, i) => <circle key={r.matchId} cx={cx(i)} cy={y(r.cum)} r={3.5} className={last >= 0 ? "fill-emerald-300" : "fill-red-300"} />)}
       </svg>
-      <p className="mt-1 flex justify-between text-[11px] text-muted-foreground"><span>1º jogo</span><span className={"font-mono font-bold " + (last >= 0 ? "text-emerald-300" : "text-red-300")}>{signed(last)}</span><span>último</span></p>
+      <p className="mt-1 text-[11px] text-muted-foreground">Barras: resultado de cada jogo (verde ganhou, vermelho perdeu). Linha: total acumulado. Preço de abertura, sem taxa.</p>
     </figure>
   );
 }
 
-type BotBlock = { picks: BotPickRow[]; day: BotScore; d7: BotScore; d30: BotScore };
+type BotBlock = { picks: BotPickRow[]; day: BotScore; d7: BotScore; d30: BotScore; learning?: LearnGroup[] };
 const oddTxt = (p: number) => (1 / p).toFixed(2).replace(".", ",");
 const roiTxt = (x: number | null) => (x === null ? "—" : (x >= 0 ? "+" : "−") + Math.abs(Math.round(x * 100)) + "%");
 
@@ -192,7 +212,7 @@ function BotPanel({ bot }: { bot: BotBlock }) {
     <section className={friendlyCard + " space-y-3"} aria-label="Palpites do bot">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-black"><Target className="size-4 text-primary" aria-hidden="true" />Palpites do bot</h2>
-        <p className="text-xs text-muted-foreground">Entra quando a partida chega a Suspeita alta (antes ou durante o jogo), no lado do dinheiro · unidade US$ 100 · simulado com a taxa da Polymarket</p>
+        <p className="text-xs text-muted-foreground">Entra quando a partida chega a Suspeita alta (antes ou durante o jogo), no lado do dinheiro, só com odd 1,30+ · unidade US$ 100 · simulado com a taxa da Polymarket</p>
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {cards.map(([label, sc]) => (
@@ -206,6 +226,7 @@ function BotPanel({ bot }: { bot: BotBlock }) {
           </div>
         ))}
       </div>
+      <Learning groups={bot.learning ?? []} />
       {bot.picks.length > 0 && (
         <ul className="space-y-2">
           {bot.picks.map((p) => {
@@ -231,6 +252,41 @@ function BotPanel({ bot }: { bot: BotBlock }) {
         </ul>
       )}
     </section>
+  );
+}
+
+/** What the bot learned from its wins and losses (aprendizado-v1): each group, its record and whether it is blocked. */
+function Learning({ groups }: { groups: LearnGroup[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? groups : groups.slice(0, 6);
+  return (
+    <details className="rounded-xl border border-border/70 bg-muted/10 p-3" open>
+      <summary className="cursor-pointer text-sm font-bold">📚 O que o bot aprendeu <span className="font-normal text-muted-foreground">· {groups.filter((g) => g.blocked).length} grupo(s) bloqueado(s)</span></summary>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Cada resultado entra nos grupos do palpite (odd, antes/ao vivo, tier, carteira elite, conta nova). Com {LEARNING.minN}+ resultados, um grupo que perde além do acaso
+        (acerto abaixo da chance que o mercado dava, mesmo na estimativa otimista) é bloqueado: o bot só observa ali, sem alerta e fora do ROI, até os resultados melhorarem.
+      </p>
+      {!groups.length ? <p className="mt-2 text-xs text-muted-foreground">Ainda sem resultados para aprender.</p> : (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[480px] text-xs">
+            <thead className="text-left text-muted-foreground"><tr><th className="py-1 pr-2">Grupo</th><th className="py-1 pr-2">Acertos</th><th className="py-1 pr-2">Mercado dava</th><th className="py-1 pr-2">ROI</th><th className="py-1">Situação</th></tr></thead>
+            <tbody className="divide-y divide-border/50">
+              {shown.map((g) => (
+                <tr key={g.key}>
+                  <td className="py-1.5 pr-2 font-semibold">{g.label}</td>
+                  <td className="py-1.5 pr-2 font-mono">{g.won}/{g.n} ({Math.round(g.hit * 100)}%)</td>
+                  <td className="py-1.5 pr-2 font-mono">{Math.round(g.implied * 100)}%</td>
+                  <td className={"py-1.5 pr-2 font-mono font-bold " + (g.roi >= 0 ? "text-emerald-300" : "text-red-300")}>{roiTxt(g.roi)}</td>
+                  <td className="py-1.5">{g.blocked ? <span className="rounded-full border border-red-500/60 bg-red-500/10 px-2 py-0.5 font-bold text-red-200">bloqueado</span>
+                    : g.n < LEARNING.minN ? <span className="text-muted-foreground">aprendendo ({g.n}/{LEARNING.minN})</span> : <span className="text-emerald-300">liberado</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {groups.length > 6 && <button type="button" onClick={() => setAll((a) => !a)} className="mt-1 text-xs font-semibold text-primary hover:underline">{all ? "Mostrar menos" : `Ver os ${groups.length} grupos`}</button>}
+        </div>
+      )}
+    </details>
   );
 }
 

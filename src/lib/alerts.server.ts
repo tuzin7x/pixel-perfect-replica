@@ -394,6 +394,17 @@ export async function sendTelegramAlerts(db: Db, now = Date.now()) {
   const matchesWith = new Set(walletItems.map((i) => i.wallet?.matchId ?? i.link?.params?.matchId).filter(Boolean) as string[]);
   const eligible = items.filter((i) => bellKind(i) !== null || (i.key.startsWith("relatorio:") && matchesWith.has(i.link?.params?.matchId ?? "")));
   if (!eligible.length) return { sent: 0 };
+  // Bot picks (owner 2026-11-25, "imagem e informação ao mesmo tempo"): the photo carries the text, so the text alone
+  // goes only if the photo did not come in 2 min (pick) or 15 min (final report of a match with a pick).
+  const { FIX_BOT } = await import("./engine/fix-bot");
+  const relIds = eligible.filter((i) => i.key.startsWith("relatorio:")).map((i) => i.key.slice("relatorio:".length));
+  const { data: botRows } = relIds.length ? await db.from("fix_paper_entries").select("match_id").eq("version", FIX_BOT.version).in("match_id", relIds) : { data: [] };
+  const botMatches = new Set((botRows ?? []).map((r: any) => r.match_id as string));
+  const holding = (i: (typeof eligible)[number]) => (i.key.startsWith("palpite:") && now - i.at < 2 * 60_000)
+    || (i.key.startsWith("relatorio:") && botMatches.has(i.key.slice("relatorio:".length)) && now - i.at < 15 * 60_000);
+  const ready = eligible.filter((i) => !holding(i));
+  if (!ready.length) return { sent: 0 };
+  const { pickMessage, tgSendText } = await import("./chart-jobs.server");
   const { readTgPrefs, telegramChats } = await import("./telegram-bot.server");
   const { wants } = await import("./engine/telegram-menu");
   const chats = await telegramChats(db);
@@ -401,14 +412,26 @@ export async function sendTelegramAlerts(db: Db, now = Date.now()) {
   for (const chat of chats) {
     // Each chat has its own menu choices; the owner's chat keeps the original delivery keys.
     const prefs = await readTgPrefs(db, chat).catch(() => null);
-    const due = eligible.filter((i) => (prefs ? wants(prefs, i, now) : i.priority <= 2));
+    const due = ready.filter((i) => (prefs ? wants(prefs, i, now) : i.priority <= 2));
     if (!due.length) continue;
     const keyOf = (k: string) => (chat === owner ? k : `${k}#${chat}`);
     const { data: done } = await db.from("alert_deliveries").select("alert_key").eq("channel", "telegram").in("alert_key", due.map((i) => keyOf(i.key)));
     const already = new Set((done ?? []).map((d: any) => d.alert_key as string));
     for (const i of due.filter((x) => !already.has(keyOf(x.key))).slice(0, 10)) {
-      const text = i.key.startsWith("palpite:") || i.key.startsWith("relatorio:") ? `${i.title}\n${i.detail}` : `${i.priority === 1 ? "🚨" : "⚠️"} ${i.title}\n${i.detail}`;
-      const r = await sendTg(token, chat, text);
+      let r: { ok: boolean; detail: string };
+      if (i.key.startsWith("palpite:")) {
+        // Fallback without the image: same short text and the BETAR button.
+        const mid = i.key.slice("palpite:".length);
+        const [{ data: pk }, { data: mt }] = await Promise.all([
+          db.from("fix_paper_entries").select("match_id,side,team,price,stake_usd,fee_usd,entered_at,analysis,condition_id,score,stage").eq("match_id", mid).eq("version", FIX_BOT.version).limit(1),
+          db.from("matches").select("id,status,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").eq("id", mid).maybeSingle(),
+        ]);
+        const msg = pk?.[0] ? await pickMessage(pk[0], mt) : { text: `${i.title}\n${i.detail}`, markup: null };
+        r = await tgSendText(token, chat, msg.text, msg.markup);
+      } else {
+        const text = i.key.startsWith("relatorio:") ? `${i.title}\n${i.detail}` : `${i.priority === 1 ? "🚨" : "⚠️"} ${i.title}\n${i.detail}`;
+        r = await sendTg(token, chat, text);
+      }
       await db.from("alert_deliveries").insert({ alert_key: keyOf(i.key), channel: "telegram", ok: r.ok, detail: r.detail });
       if (r.ok) sent++;
     }
