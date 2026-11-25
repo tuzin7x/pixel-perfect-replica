@@ -447,6 +447,7 @@ export async function pickDetail(db: Db, matchId: string, now = Date.now()) {
     if (winner) why = outcomeWhy(input, side, alertMs, endMs, winner === side);
   }
   const profit = botProfit({ side, price: Number(p.price), stakeUsd: Number(p.stake_usd), feeUsd: Number(p.fee_usd) || 0, winner, finished: m.status === "finished", moves });
+  const chartEnd = chart?.endMs ?? null;
   return {
     matchId, teamA: a, teamB: b, side, team: String(p.team), tournament: m.tournament?.name ?? null, format: m.format ?? null,
     status: m.status as string, winner, score: m.team1_score != null && m.team2_score != null ? [Number(m.team1_score), Number(m.team2_score)] as [number, number] : null,
@@ -454,6 +455,17 @@ export async function pickDetail(db: Db, matchId: string, now = Date.now()) {
     url: info?.url ?? null, nowPrice: priceOf(info, String(p.team)),
     entry: { at: alertMs, price: Number(p.price), stakeUsd: Number(p.stake_usd), score: Number(p.score) || 0, stage: String(p.stage), analysis: p.analysis ?? null },
     moves, profit, chart, phases, who, why,
-    chat: (await import("./engine/bot-brain")).finishedChat<{ key: string; kind: string; action: string | null; text: string; state: string | null; at: number }>((chat ?? []).map((c: any) => ({ key: c.key as string, kind: c.kind, action: c.action, text: c.text as string, state: c.state, at: Date.parse(c.at) })), m.status === "finished"),
+    chat: await (async () => {
+      type Row = { key: string; kind: string; action: string | null; text: string; state: string | null; at: number };
+      const rows = (await import("./engine/bot-brain")).finishedChat<Row>((chat ?? []).map((c: any) => ({ key: c.key as string, kind: c.kind, action: c.action, text: c.text as string, state: c.state, at: Date.parse(c.at) })), m.status === "finished");
+      // The closing line is always shown once the series ended, even before the bot's minute job writes it.
+      if (m.status !== "finished" || !winner || profit === null || rows.some((r) => r.key === "fim") || moves.some((x) => x.kind === "venda")) return rows;
+      const staked = Number(p.stake_usd) + moves.filter((x) => x.kind === "reforco").reduce((t, x) => t + x.usd, 0);
+      const won = winner === side;
+      const sc = m.team1_score != null && m.team2_score != null ? ` ${m.team1_score}–${m.team2_score}` : "";
+      const at = Math.max(chartEnd ?? 0, ...rows.map((r) => r.at)) + 1;
+      return [...rows, { key: "fim", kind: "call", action: won ? "segurar" : "passar", state: `Encerrado${sc ? " ·" + sc : ""}`, at,
+        text: `ACABOU: ${winner === "A" ? a : b} venceu a série${sc}. Fechei a posição: ${won ? `recebi ${usd(staked + profit)} pelos ${usd(staked)} apostados, lucro de +${usd(profit)}.` : `perdi os ${usd(staked)} apostados.`}` }];
+    })(),
   };
 }
