@@ -51,6 +51,8 @@ export function mergeLiveRow(trades: Trade[], r: any): Trade[] {
  * the block); a 15 s poll is the fallback. Repeated high buys (US$ 150+ twice) are flagged as suspicious.
  */
 export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", max = 30, compact = false }: { matchId?: string | null; title?: string; max?: number; compact?: boolean }) {
+  // No fixed cap (owner 2026-11-24, "tire todos os limites"): `max` is only the first screenful; "Mostrar mais" adds more.
+  const [shown, setShown] = useState(max);
   const read = useServerFn(getLiveTrades);
   const key = ["integrity", "trades", matchId ?? "all"] as const;
   const q = useQuery({ queryKey: key, queryFn: () => read({ data: { matchId } }), staleTime: 1000, refetchInterval: 15_000, refetchIntervalInBackground: false, meta: { persist: false } });
@@ -107,7 +109,8 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
     return [...seen].sort((a, b) => marketOrder(a[0]) - marketOrder(b[0]));
   }, [q.data]);
   const picked = market === "all" ? null : status.get(market) ?? null;
-  const trades = useMemo(() => (q.data?.trades ?? []).filter((t) => t.usd >= min && t.price > 0.01 && t.price < 0.99 && (market === "all" || marketKey(t.market) === market)).slice(0, max), [q.data, min, max, market]);
+  const trades = useMemo(() => (q.data?.trades ?? []).filter((t) => t.usd >= min && t.price > 0.01 && t.price < 0.99 && (market === "all" || marketKey(t.market) === market)), [q.data, min, market]);
+  const visible = useMemo(() => trades.slice(0, shown), [trades, shown]);
   const fresh = useMemo(() => {
     const s = seen.current;
     const out = new Set<string>();
@@ -157,8 +160,13 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
         : !trades.length ? <p className="px-3 py-4 text-sm text-muted-foreground">Nenhuma operação de {usd(min)} ou mais {matchId ? "neste jogo" : "nas últimas 3 horas"}.</p>
         : (
           <ol className={"mt-2 divide-y divide-border/40 overflow-y-auto " + (compact ? "max-h-[420px]" : "max-h-[640px]")}>
-            {trades.map((t) => <TradeRow key={t.id} t={t} now={now} isNew={fresh.has(t.id)} showMatch={!matchId} ended={!!status.get(marketKey(t.market))?.ended} />)}
+            {visible.map((t) => <TradeRow key={t.id} t={t} now={now} isNew={fresh.has(t.id)} showMatch={!matchId} ended={!!status.get(marketKey(t.market))?.ended} />)}
           </ol>
+        )}
+      {trades.length > visible.length && (
+        <button type="button" onClick={() => setShown((n) => n + 100)} className="mx-3 mt-1 min-h-8 w-[calc(100%-1.5rem)] rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground">
+          Mostrar mais ({trades.length - visible.length} restantes)
+        </button>
         )}
       <p className="px-3 py-2 text-[10px] text-muted-foreground">Fonte: blockchain (Polygon) via coletor em tempo real, com a API da Polymarket como reserva. Compras de {usd(150)}+ repetidas marcam a carteira como suspeita. Negócios a 99¢+ (resgate depois do resultado) não aparecem. Fato observado, não prova.</p>
     </section>
