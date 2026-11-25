@@ -16,6 +16,9 @@ const hhmm = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-d
 const oddTxt = (p: number) => (1 / p).toFixed(2).replace(".", ",");
 const roiTxt = (x: number | null) => (x === null ? "—" : (x >= 0 ? "+" : "−") + Math.abs(Math.round(x * 100)) + "%");
 
+/** First day of the bot's picks (fix-bot-v1, owner 2026-11-25): the day list starts here, "ontem" only once it exists. */
+const BOT_START = new Date(2026, 10, 25);
+
 type CurvePoint = { at: number; match: string; team: string; profit: number; cum: number };
 type BotBlock = { picks: BotPickRow[]; day: BotScore; d7: BotScore; d30: BotScore; curve?: CurvePoint[]; learning?: LearnGroup[] };
 
@@ -27,6 +30,7 @@ type BotBlock = { picks: BotPickRow[]; day: BotScore; d7: BotScore; d30: BotScor
 export function DailyReportView() {
   const today = dayStart(new Date());
   const [offset, setOffset] = useState(0);
+  const maxOffset = Math.max(0, Math.round((today.getTime() - dayStart(BOT_START).getTime()) / 86_400_000));
   const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
   const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
   const read = useServerFn(getDailyReport);
@@ -41,8 +45,8 @@ export function DailyReportView() {
     <div className="space-y-4">
       <TerminalPageIntro eyebrow="Resultados · palpites do bot" title={title} icon={FileBarChart2} description="Cada entrada do bot, o porquê e o resultado.">
         <nav className="-mx-1 mt-3 flex items-center gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" aria-label="Escolher o dia">
-          <button type="button" onClick={() => setOffset((o) => o + 1)} className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-muted" aria-label="Dia anterior"><ChevronLeft className="size-4" /></button>
-          {Array.from({ length: 7 }, (_, i) => 6 - i).map((o) => {
+          <button type="button" disabled={offset >= maxOffset} onClick={() => setOffset((o) => Math.min(maxOffset, o + 1))} className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-muted disabled:opacity-40" aria-label="Dia anterior"><ChevronLeft className="size-4" /></button>
+          {Array.from({ length: Math.min(7, maxOffset + 1) }, (_, i) => Math.min(6, maxOffset) - i).map((o) => {
             const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - o);
             return (
               <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}
