@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bot, ExternalLink } from "lucide-react";
+import { Bot, ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
 import { getPickDetail } from "@/lib/live-board.functions";
 
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
@@ -172,6 +172,7 @@ function PickChart({ d }: { d: Detail }) {
 function Tabs({ d }: { d: Detail }) {
   const tabs = [["pensou", "Como o bot pensou"], ["quem", "Quem entrou"], ["fases", "Dinheiro por fase"], ["porque", d.status === "finished" ? "Por que ganhou/perdeu" : "Por que entrou"]] as const;
   const [tab, setTab] = useState<(typeof tabs)[number][0]>("pensou");
+  const [chatOpen, setChatOpen] = useState(false);
   const a = d.entry.analysis as { money6h?: { total: number; wallets: number; sideShare: number | null }; priceBefore?: number | null; reasons?: string[] } | null;
   return (
     <div className="px-4 pb-4 pt-2">
@@ -182,18 +183,26 @@ function Tabs({ d }: { d: Detail }) {
         ))}
       </div>
       {tab === "pensou" && (
-        <ol className="max-h-56 space-y-1 overflow-y-auto pr-1">
-          {!d.chat.length && <li className="text-xs text-muted-foreground">O bot ainda não escreveu sobre este jogo.</li>}
-          {d.chat.map((m: Detail["chat"][number]) => (
-            <li key={m.key} className={"flex gap-2 rounded-xl border px-2.5 py-1.5 " + (m.action ? ACTION[m.action] ?? "border-border/60" : "border-border/50")}>
-              <Bot className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className="flex justify-between gap-2 text-[10px] text-muted-foreground"><span>{m.state}</span><time>{hhmm(m.at)}</time></p>
-                <p className={"text-[13px] leading-snug " + (m.kind === "call" ? "font-semibold" : "")}>{m.text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <>
+          <ol className="space-y-1">
+            {!d.chat.length && <li className="text-xs text-muted-foreground">O bot ainda não escreveu sobre este jogo.</li>}
+            {(chatOpen ? d.chat : d.chat.slice(-1)).map((m: Detail["chat"][number]) => (
+              <li key={m.key} className={"flex gap-2 rounded-xl border px-2.5 py-1.5 " + (m.action ? ACTION[m.action] ?? "border-border/60" : "border-border/50")}>
+                <Bot className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex justify-between gap-2 text-[10px] text-muted-foreground"><span>{m.state}</span><time>{hhmm(m.at)}</time></p>
+                  <p className={"text-[13px] leading-snug " + (m.kind === "call" ? "font-semibold" : "")}>{m.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {d.chat.length > 1 && (
+            <button type="button" aria-expanded={chatOpen} onClick={() => setChatOpen((o) => !o)}
+              className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-muted-foreground hover:text-foreground">
+              {chatOpen ? <><ChevronUp className="size-3.5" />Ocultar conversa</> : <><ChevronDown className="size-3.5" />Abrir conversa inteira ({d.chat.length} mensagens)</>}
+            </button>
+          )}
+        </>
       )}
       {tab === "quem" && (
         <ul className="grid gap-1.5 sm:grid-cols-2">
