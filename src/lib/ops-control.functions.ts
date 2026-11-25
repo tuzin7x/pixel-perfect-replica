@@ -61,3 +61,14 @@ export const sendTelegramTest = createServerFn({ method: "POST" })
     const { activateTelegramBot } = await import("./telegram-bot.server");
     return activateTelegramBot(supabaseAdmin);
   });
+
+/** Test of the bot pick on Telegram (owner 2026-11-25): text + card of the most suspicious live match, owner chat only. */
+export const sendBotPickTestFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { sendBotPickTest } = await import("./chart-jobs.server");
+    return sendBotPickTest(supabaseAdmin);
+  });
