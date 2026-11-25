@@ -23,7 +23,8 @@ export function PickPanel({ matchId }: { matchId: string }) {
   const q = useQuery({ queryKey: ["pick-detail-v1", matchId], queryFn: () => read({ data: { matchId } }), staleTime: 15_000,
     refetchInterval: (s) => (s.state.data && s.state.data.status === "finished" ? false : 20_000), placeholderData: (x) => x, meta: { persist: false } });
   const d = q.data as Detail | null | undefined;
-  if (q.isLoading && !d) return <div className="h-64 animate-pulse rounded-2xl border border-border/60 bg-muted/10" />;
+  const [expanded, setExpanded] = useState(false);
+  if (q.isLoading && !d) return <div className="h-16 animate-pulse rounded-2xl border border-border/60 bg-muted/10" />;
   if (!d) return null;
   const open = d.profit === null;
   const shares = d.entry.stakeUsd / d.entry.price + d.moves.filter((m) => m.kind === "reforco").reduce((s, m) => s + m.shares, 0);
@@ -33,36 +34,40 @@ export function PickPanel({ matchId }: { matchId: string }) {
   const status = d.status === "live" && d.live ? `AO VIVO · Mapa ${d.live.map ?? "?"}${d.live.rounds ? ` · ${d.live.rounds[0]}–${d.live.rounds[1]}` : ""} · série ${d.live.series[0]}–${d.live.series[1]}`
     : d.status === "live" ? "AO VIVO" : d.status === "finished" ? `Encerrado${d.score ? ` · ${d.score[0]}–${d.score[1]}` : ""}` : "Antes do jogo";
   const won = d.profit !== null && d.profit >= 0;
+  // Green when in profit, red when losing (owner 2026-11-25), live or settled.
+  const pnl = open ? (valueNow !== null ? valueNow - staked : null) : d.profit!;
+  const verdict = open ? (sold ? "VENDIDO" : d.status === "live" ? "AO VIVO" : "EM JOGO") : won ? "GANHOU" : "PERDEU";
+  const tone = open ? "text-violet-300" : won ? "text-emerald-300" : "text-red-300";
+  const day = new Date(d.entry.at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
   return (
-    <article className={"overflow-hidden rounded-2xl border bg-card/90 " + (open ? "border-primary/40" : won ? "border-emerald-500/50" : "border-red-500/50")} aria-label={`Palpite em ${d.teamA} x ${d.teamB}`}>
-      <header className="flex flex-wrap items-start gap-3 border-b bg-muted/10 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted-foreground">{[d.tournament, d.format?.toUpperCase()].filter(Boolean).join(" · ")}</p>
-          <h3 className="text-lg font-black leading-tight">
-            <span className={d.side === "A" ? "text-foreground" : "text-muted-foreground"}>{d.teamA}</span>
-            <span className="mx-1.5 text-sm text-muted-foreground">vs</span>
-            <span className={d.side === "B" ? "text-foreground" : "text-muted-foreground"}>{d.teamB}</span>
-          </h3>
-          <span className={"mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold " + (d.status === "live" ? "bg-red-500/20 text-red-200" : "bg-muted text-muted-foreground")}>{d.status === "live" ? "🔴 " : ""}{status}</span>
-        </div>
-        <div className="text-right">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{open ? (sold ? "vendido" : "em jogo") : won ? "ganhou · fechado" : "perdeu · fechado"}</p>
-          {(() => {
-            // Green when in profit, red when losing (owner 2026-11-25), live or settled.
-            const pnl = open ? (valueNow !== null ? valueNow - staked : null) : d.profit!;
-            return (
-              <p className={"font-mono text-xl font-black tabular-nums " + (pnl === null ? "" : pnl >= 0 ? "text-emerald-300" : "text-red-300")}>
-                {pnl === null ? usd(staked) : signed(pnl)}
-              </p>
-            );
-          })()}
-          <p className="text-[11px] text-muted-foreground">
-            {open ? (valueNow !== null ? `valendo ${usd(valueNow)} agora` : "apostado")
-              : sold ? `vendeu por ${usd(sold.usd)} · apostou ${usd(staked)}`
-              : `${won ? `recebeu ${usd(staked + d.profit!)}` : "não recebeu nada"} · apostou ${usd(staked)}`}
+    <article className={"overflow-hidden rounded-xl border border-l-4 border-border/60 bg-card/90 " + (open ? "border-l-violet-400" : won ? "border-l-emerald-400" : "border-l-red-400")} aria-label={`Palpite em ${d.teamA} x ${d.teamB}`}>
+      {/* Compact row (owner 2026-11-25: "quadradinho pequeno minimalista"); a click opens the details. */}
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}
+        className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 text-left hover:bg-muted/10 sm:flex-nowrap sm:px-4">
+        <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
+          <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span>{day} · {hhmm(d.entry.at)}</span>
+            <span className="rounded bg-muted px-1.5 py-px text-[10px] font-bold text-foreground">CS2</span>
+            {d.tournament && <span className="truncate">{d.tournament}</span>}
+          </p>
+          <p className="truncate text-sm font-bold">
+            {d.teamA} <span className="font-normal text-muted-foreground">vs</span> {d.teamB}
+            {d.format && <span className="font-normal text-muted-foreground"> ({d.format.toUpperCase()})</span>}
+            <span className={"ml-1.5 text-[11px] font-semibold " + (d.status === "live" ? "text-red-300" : "text-muted-foreground")}>· {d.status === "live" ? "🔴 " : ""}{status}</span>
           </p>
         </div>
-      </header>
+        <div className="min-w-[7.5rem] rounded-lg bg-muted/40 px-3 py-1.5">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Palpite</p>
+          <p className="truncate text-sm font-black">{d.team}</p>
+          <p className="text-[11px] text-muted-foreground">@ {odd(d.entry.price)} · {usd(staked)}</p>
+        </div>
+        <div className="ml-auto w-24 text-right sm:ml-0">
+          <p className={"text-[11px] font-black tracking-wide " + tone}>{verdict}</p>
+          <p className={"font-mono text-base font-black tabular-nums " + (pnl === null ? "" : pnl >= 0 ? "text-emerald-300" : "text-red-300")}>{pnl === null ? "—" : signed(pnl)}</p>
+        </div>
+        <ChevronDown className={"size-4 shrink-0 text-muted-foreground transition-transform " + (expanded ? "rotate-180" : "")} aria-hidden="true" />
+      </button>
+      {expanded && <div className="border-t border-border/50">
       <div className="flex flex-wrap gap-2 px-4 pt-3 text-xs">
         <span className="rounded-full border border-violet-500/60 bg-violet-500/10 px-2.5 py-1 font-semibold">🎯 {hhmm(d.entry.at)} · {usd(d.entry.stakeUsd)} em {d.team} @ {odd(d.entry.price)}</span>
         {d.moves.map((m) => (
@@ -80,6 +85,7 @@ export function PickPanel({ matchId }: { matchId: string }) {
       </div>
       {d.chart && d.chart.line.length > 1 && <PickChart d={d} />}
       <Tabs d={d} />
+      </div>}
     </article>
   );
 }
