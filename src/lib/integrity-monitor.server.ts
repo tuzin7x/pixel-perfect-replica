@@ -606,11 +606,13 @@ export async function readMatchBettors(db: Db, matchId: string, now = Date.now()
   // Account age of every bettor of US$ 50+ (up to 40, public profile, 6 h shared cache).
   const missing = r.bettors.filter((b) => b.usd >= 50 && b.joinedAt === null).slice(0, 40).map((b) => b.wallet);
   if (missing.length) {
+    // First view never waits for up to 40 profile reads at Polymarket (several seconds, owner 2026-11-25): they run in
+    // the background (shared 6 h cache) and the next read, a few seconds later, already shows every account age.
     const { walletIntelMany } = await import("./fix-context.server");
-    const intel = await walletIntelMany(missing).catch(() => new Map());
-    const joined = { ...(loaded.input.walletJoined ?? {}) };
-    for (const w of missing) { const j = intel.get(w.toLowerCase())?.joinedAt; if (j) { joined[w] = j; joined[w.toLowerCase()] = j; } }
-    r = matchBettors({ ...loaded.input, walletJoined: joined }, now, sets.marked, sets.repeat);
+    const work = walletIntelMany(missing).catch(() => new Map());
+    const { responseWaitUntil } = await import("./shared-cache.server").catch(() => ({ responseWaitUntil: null as any }));
+    const wu = typeof responseWaitUntil === "function" ? await responseWaitUntil().catch(() => null) : null;
+    if (wu) wu(work); else void work;
   }
   const addrs = r.bettors.map((b) => b.wallet);
   const ws: any[] = [];
