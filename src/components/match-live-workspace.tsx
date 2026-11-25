@@ -1,3 +1,4 @@
+import { useBotChatTarget } from "@/lib/bot-chat-target";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fallbackPickSampleOk } from "@/lib/engine/sample-gate";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -127,6 +128,8 @@ function SectionCard({ title, eyebrow, children, icon }: {
 
 
 export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false, leftFooter }: { match: Match; tz: string; showCito?: boolean; staff?: boolean; leftFooter?: ReactNode }) {
+  // Live chat of the bot (owner 2026-11-25): opens on live / upcoming matches; pinned, it follows to other pages.
+  useBotChatTarget(match.status === "live" || match.status === "upcoming" ? match.id : null);
   const [citoStream,setCitoStream]=useState<string|null>(null);
   const [citoEvent,setCitoEvent]=useState<{matchId:string;name:string}|null>(null);
   const setLiveEvent=useCallback((name:string)=>setCitoEvent({matchId:match.id,name}),[match.id]);

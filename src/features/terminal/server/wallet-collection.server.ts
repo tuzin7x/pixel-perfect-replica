@@ -153,6 +153,13 @@ export async function handleWalletCollection(
         } catch {
           console.warn("Live bot updates unavailable; collection retained.");
         }
+        // The bot's live reasoning and calls on each match (owner 2026-11-25, bot-brain-v1).
+        try {
+          const { runBotBrain } = await import("@/lib/bot-brain.server");
+          await runBotBrain(supabaseAdmin);
+        } catch {
+          console.warn("Bot brain unavailable; collection retained.");
+        }
         // Daily report at midnight, Brasília (owner 2026-11-25); does nothing at any other hour.
         try {
           const { sendDailyTelegramReport } = await import("@/lib/alerts.server");

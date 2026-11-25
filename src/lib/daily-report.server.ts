@@ -103,12 +103,18 @@ export async function readBotPicks(db: Db, fromMs: number, toMs: number) {
     const { data } = await db.from("matches").select("id,status,team1_id,team2_id,winner_team_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", ids.slice(k, k + 200));
     for (const m of data ?? []) ms.set(m.id, m);
   }
+  // The bot's moves on its picks (bot-brain-v1: one reinforcement, one sale) change the result of each pick.
+  const movesBy = new Map<string, any[]>();
+  for (let k = 0; k < ids.length; k += 200) {
+    const { data } = await db.from("bot_moves").select("match_id,kind,usd,price,shares,fee_usd,at,reason").in("match_id", ids.slice(k, k + 200)).eq("version", "bot-brain-v1");
+    for (const m of data ?? []) movesBy.set(m.match_id, [...(movesBy.get(m.match_id) ?? []), { kind: m.kind, usd: Number(m.usd), price: Number(m.price), shares: Number(m.shares), feeUsd: Number(m.fee_usd) || 0, at: Date.parse(m.at), reason: m.reason }]);
+  }
   const picks = (rows ?? []).filter((r: any) => r.side === "A" || r.side === "B").map((r: any) => {
     const m = ms.get(r.match_id);
     const winner: Side | null = m?.status === "finished" && m.winner_team_id ? (m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null) : null;
     return { matchId: r.match_id as string, match: m ? `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}` : "Partida", side: r.side as Side, team: String(r.team),
       price: Number(r.price), stakeUsd: Number(r.stake_usd), feeUsd: Number(r.fee_usd) || 0, enteredAt: Date.parse(r.entered_at), stage: String(r.stage),
-      winner, finished: m?.status === "finished", analysis: r.analysis ?? null };
+      winner, finished: m?.status === "finished", analysis: r.analysis ?? null, moves: movesBy.get(r.match_id) ?? [] };
   });
   const within = (d: number) => picks.filter((p: { enteredAt: number }) => p.enteredAt >= toMs - d * 86_400_000);
   const day = picks.filter((p: { enteredAt: number }) => p.enteredAt >= fromMs);

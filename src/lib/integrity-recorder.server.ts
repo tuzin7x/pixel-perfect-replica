@@ -142,8 +142,15 @@ async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullab
         const elite = new Map<string, string | null>((await readEliteList(db).catch(() => [])).map((e: any) => [e.address, e.username || e.note || null]));
         const who = whoEntered(it.loaded.input, b.side, now, elite);
         const tier = row?.tier ?? null;
-        const blocked = blockedFor(await readBotLearning(db).catch(() => []), { price: b.price, stage: it.stage, tier,
+        const blocked: { label: string }[] = blockedFor(await readBotLearning(db).catch(() => []), { price: b.price, stage: it.stage, tier,
           elite: who.some((w) => w.kind === "elite"), nova: who.some((w) => w.kind === "nova") });
+        // Fear of losing (bot-brain-v1): at −US$ 200 in the day (Brasília), it stops entering until tomorrow.
+        const { readBotPicks } = await import("./daily-report.server");
+        const { BRAIN } = await import("./engine/bot-brain");
+        const BRT = 3 * 3_600_000;
+        const dayStart = Math.floor((now - BRT) / 86_400_000) * 86_400_000 + BRT;
+        const dayProfit = await readBotPicks(db, dayStart, now).then((r) => r.day.profit).catch(() => 0);
+        if (dayProfit <= BRAIN.stopDayUsd) blocked.push({ label: `stop do dia (${Math.round(dayProfit)} US$)` });
         const { error: be } = await db.from("fix_paper_entries").upsert({
           match_id: it.id, version: blocked.length ? `${FIX_BOT.version}-observado` : FIX_BOT.version, side: b.side, team: b.team, condition_id: b.conditionId, market_label: b.marketLabel,
           price: b.price, stake_usd: b.stakeUsd, fee_usd: b.feeUsd, score: f.score, stage: it.stage, entered_at: new Date(now).toISOString(),

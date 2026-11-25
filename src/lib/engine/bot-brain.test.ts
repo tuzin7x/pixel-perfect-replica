@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { decideMove, moveText, stateLabel, think, type BrainInput } from "./bot-brain";
+
+const K = 1_000_000_000;
+const base = (o: Partial<BrainInput> = {}): BrainInput => ({
+  now: K + 3_600_000, teamA: "NIP", teamB: "Liquid", kickoffMs: K,
+  live: { started: true, finished: false, map: 2, series: [1, 0], maps: [{ seq: 1, a: 13, b: 9, finished: true }, { seq: 2, a: 8, b: 5, finished: false }] },
+  fix: { score: 72, level: "alta", side: "B", reasons: ["13 carteiras compraram Liquid em 5 min."] },
+  priceA: 0.55, money: { pre: { A: 1000, B: 9000 }, live: { A: 600, B: 600 } }, switchers: { A: 0, B: 0 },
+  pick: { side: "B", team: "Liquid", price: 0.5, stakeUsd: 50, at: K - 60_000, observed: false, blockedBy: [], reasons: ["13 carteiras compraram Liquid em 5 min."] },
+  moves: [], day: { profit: 0 }, ...o,
+});
+
+describe("bot brain bot-brain-v1 (owner 2026-11-25)", () => {
+  it("state label with rounds and series", () => {
+    expect(stateLabel(base())).toBe("Mapa 2 · 8–5 · série 1–0");
+    expect(stateLabel(base({ live: null, now: K - 600_000 }))).toBe("Começa em 10 min");
+  });
+  it("sells everything when the game turns against it (money + switches)", () => {
+    const m = decideMove(base({ money: { pre: { A: 0, B: 0 }, live: { A: 3000, B: 800 } }, switchers: { A: 3, B: 0 } }))!;
+    expect(m.kind).toBe("venda");
+    expect(m.price).toBe(0.44);
+    expect(moveText(m, "Liquid", 0, -12)).toMatch(/^VENDI TUDO a 2,27, porque o dinheiro ao vivo virou para NIP/);
+  });
+  it("reinforces once when the money confirms, never below the entry, never after a sale", () => {
+    const conf = base({ money: { pre: { A: 0, B: 0 }, live: { A: 300, B: 2000 } } });
+    expect(decideMove(conf)!.kind).toBe("reforco");
+    expect(decideMove({ ...conf, priceA: 0.65 })).toBeNull(); // Liquid at 35¢: 15 points below the entry
+    expect(decideMove({ ...conf, moves: [{ kind: "reforco", price: 0.46, usd: 50, at: K }] })).toBeNull();
+    expect(decideMove({ ...conf, day: { profit: -250 } })).toBeNull();
+  });
+  it("writes the entry call, the maps and the fear of the day", () => {
+    const t = think(base({ day: { profit: -220 } }));
+    const keys = t.map((x) => x.key);
+    expect(keys).toEqual(expect.arrayContaining(["abertura", "nivel:alta", "risco:stop", "acao:entrada", "mapa:1:inicio", "mapa:1:fim", "mapa:2:metade", "vivo:A"]));
+    expect(t.find((x) => x.key === "acao:entrada")!.text).toMatch(/^ENTREI: US\$ 50 em Liquid a 2,00\./);
+    expect(t.find((x) => x.key === "mapa:1:fim")!.text).toBe("NIP fechou o mapa 1 (13–9). Ruim para mim, mas uma série não acaba num mapa.");
+  });
+});

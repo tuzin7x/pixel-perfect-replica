@@ -11,7 +11,8 @@
 import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
 import { accountAge, matchBettors, NEW_ACCOUNT_MS } from "./match-bettors";
 
-export const FIX_MODEL_VERSION = "fix-v8";
+// fix-v9 (owner 2026-11-25): stricter "coordenada" (small group, not a crowd) and "concentrada" (US$ 1.000+, no earlier match).
+export const FIX_MODEL_VERSION = "fix-v9";
 export type FixLevel = "normal" | "atencao" | "suspeita" | "alta";
 /** Kind of evidence (v5): money alone never makes a suspicion; "alta" needs two kinds besides money. */
 export type FixEvidence = "dinheiro" | "direcao" | "quem" | "historico" | "jogo";

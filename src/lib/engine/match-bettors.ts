@@ -168,7 +168,10 @@ export function strongSignals(input: IntegrityInput, known: IntegrityInput["trad
     const pre = myBuys.filter((t) => t.ts < K);
     const preUsd = pre.reduce((s, t) => s + usdOf(t), 0);
     const h = input.walletHistory?.[wallet];
-    if (total >= 500 && h && h.priorMatches <= 3) tags.push("concentrada");
+    // fix-v9 (owner 2026-11-25, "105 insiders em 8 jogos"): concentrated = US$ 1.000+ from a wallet with no earlier match
+    // in our data and, when known, a Polymarket account of up to 4 months.
+    const joined = input.walletJoined?.[wallet] ?? input.walletJoined?.[wallet.toLowerCase()];
+    if (total >= 1000 && h && h.priorMatches === 0 && (joined === undefined || K - joined <= 120 * 86_400_000)) tags.push("concentrada");
     if (nicheTier(input.tier) && preTotal > 0 && preUsd >= INSIDER_MIN_USD && preUsd / preTotal >= 0.2) tags.push("nicho");
     const late = pre.filter((t) => t.ts >= K - PRE_WINDOW_MS);
     const lateUsd = late.reduce((s, t) => s + usdOf(t), 0);
@@ -181,7 +184,11 @@ export function strongSignals(input: IntegrityInput, known: IntegrityInput["trad
       const size = usdOf(first);
       const others = new Set(buys.filter((t) => t.wallet !== wallet && t.conditionId === first.conditionId && t.outcomeIndex === first.outcomeIndex
         && Math.abs(t.ts - first.ts) <= COORD_WINDOW_MS && usdOf(t) >= 200 && usdOf(t) >= size * 0.5 && usdOf(t) <= size * 2).map((t) => t.wallet));
-      if (others.size >= 2) tags.push("coordenada");
+      // fix-v9: a small group (2-5 others of similar size), not a crowd (at most 8 wallets of US$ 200+ on that outcome in
+      // the window) — in a Major everyone buys the favourite at the same time.
+      const crowd = new Set(buys.filter((t) => t.conditionId === first.conditionId && t.outcomeIndex === first.outcomeIndex
+        && Math.abs(t.ts - first.ts) <= COORD_WINDOW_MS && usdOf(t) >= 200).map((t) => t.wallet));
+      if (others.size >= 2 && others.size <= 5 && crowd.size <= 8) tags.push("coordenada");
     }
     const specific = pre.filter((t) => marketById.get(t.conditionId)?.kind !== "series").reduce((s, t) => s + usdOf(t), 0);
     if (specific >= INSIDER_MIN_USD && total > 0 && specific / total >= 0.5) tags.push("mercado_especifico");

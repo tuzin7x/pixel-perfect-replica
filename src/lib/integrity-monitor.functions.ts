@@ -296,3 +296,17 @@ export const getMatchPhases = createServerFn({ method: "GET" })
       };
     });
   });
+
+/** Live chat of the bot on one match (owner 2026-11-25), for every approved account. */
+export const getBotChat = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { matchId: string }) => {
+    const id = String(i?.matchId ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Partida inválida.");
+    return { matchId: id };
+  })
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readBotChat } = await import("./bot-brain.server");
+    return readBotChat(supabaseAdmin as any, data.matchId);
+  });
