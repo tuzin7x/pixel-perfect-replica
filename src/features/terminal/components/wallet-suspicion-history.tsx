@@ -7,7 +7,7 @@ import { relativeTime } from "@/lib/relative-time";
 
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const REASON: Record<string, string> = {
-  marcada: "marcada pela equipe", compras_altas_repetidas: "compras altas repetidas", grande: "aposta grande", trocou_de_lado: "trocou de lado",
+  marcada: "marcada pela equipe", grande: "aposta grande", trocou_de_lado: "trocou de lado",
   saiu_antes_do_jogo: "saiu antes do jogo", nova: "conta nova", contra_o_fluxo: "contra o fluxo",
 };
 const KIND: Record<string, string> = { entrou: "entrou", aumentou: "aumentou", saiu: "saiu", trocou_de_lado: "trocou de lado" };
@@ -42,7 +42,7 @@ export function WalletSuspicionHistory({ address }: { address: string }) {
                   {m.markets.length ? <span className="text-muted-foreground"> · {m.markets.join(", ")}</span> : null}
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1 text-[11px]">
-                  {m.reasons.map((r: string) => <span key={r} className="rounded border border-red-500/40 px-1.5 text-red-200">{REASON[r] ?? r}</span>)}
+                  {m.reasons.filter((r: string) => r !== "compras_altas_repetidas").map((r: string) => <span key={r} className="rounded border border-red-500/40 px-1.5 text-red-200">{REASON[r] ?? r}</span>)}
                   {m.fix && <span className="rounded border border-border px-1.5">índice de fix {m.fix.score} · {LEVEL[m.fix.level] ?? m.fix.level}</span>}
                   {m.winner && <span className={"rounded px-1.5 font-semibold " + (m.backedWinner ? "bg-emerald-500/15 text-emerald-300" : "bg-muted text-muted-foreground")}>venceu {m.winner}{m.backedWinner ? " (o lado dela)" : ""}</span>}
                   {!m.winner && m.status && m.status !== "finished" && <span className="rounded bg-muted px-1.5 text-muted-foreground">{m.status === "live" ? "ao vivo" : "não terminou"}</span>}

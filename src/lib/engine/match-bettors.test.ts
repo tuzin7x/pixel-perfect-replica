@@ -15,7 +15,7 @@ describe("matchBettors", () => {
   it("repeat offenders: genuine suspicion in 2+ matches or 1 high-fix match; 'reincidente' alone never feeds itself", () => {
     const ev = (wallet: string, match_id: string, reasons: string[]) => ({ wallet, match_id, reasons });
     const r = repeatOffenders([
-      ev("0xA", "m1", ["grande", "trocou_de_lado"]), ev("0xa", "m2", ["compras_altas_repetidas"]),
+      ev("0xA", "m1", ["grande", "trocou_de_lado"]), ev("0xa", "m2", ["marcada"]),
       ev("0xB", "m1", ["compras_altas_repetidas"]),
       ev("0xC", "m3", ["grande", "nova"]),
       ev("0xD", "m1", ["reincidente"]), ev("0xD", "m2", ["reincidente", "seguida"]),
@@ -23,20 +23,22 @@ describe("matchBettors", () => {
     expect([...r].sort()).toEqual(["0xa", "0xc"]);
     expect(genuineSuspicion(["nova"])).toBe(false);
     // High-fix path only on the side the index pointed to.
-    expect([...repeatOffenders([{ wallet: "0xE", match_id: "m9", reasons: ["compras_altas_repetidas"], side: "A" }], new Map([["m9", "B"]]))]).toEqual([]);
-    expect([...repeatOffenders([{ wallet: "0xE", match_id: "m9", reasons: ["compras_altas_repetidas"], side: "B" }], new Map([["m9", "B"]]))]).toEqual(["0xe"]);
-    const b = matchBettors(input([t({ wallet: "0xa", size: 10, price: 0.5 })]), K, new Set(), r).bettors[0]!;
+    expect([...repeatOffenders([{ wallet: "0xE", match_id: "m9", reasons: ["marcada"], side: "A" }], new Map([["m9", "B"]]))]).toEqual([]);
+    expect([...repeatOffenders([{ wallet: "0xE", match_id: "m9", reasons: ["marcada"], side: "B" }], new Map([["m9", "B"]]))]).toEqual(["0xe"]);
+    const b = matchBettors(input([t({ wallet: "0xa", size: 400, price: 0.5 })]), K, new Set(), r).bettors[0]!;
     expect(b.tags).toContain("reincidente");
     expect(isSuspicious(b)).toBe(true);
   });
 
-  it("flags repeated high buys (US$ 150+ in 2+ transactions) as suspicious; one order split in fills counts once", () => {
-    const two = matchBettors(input([t({ wallet: "w9", size: 400, price: 0.5, txHash: "0xa" }), t({ wallet: "w9", size: 400, price: 0.5, txHash: "0xb", ts: K - 3_000_000 })]), K);
-    const w9 = two.bettors.find((b) => b.wallet === "w9")!;
-    expect(w9.tags).toContain("compras_altas_repetidas");
-    expect(isSuspicious(w9)).toBe(true);
-    const split = matchBettors(input([t({ wallet: "w8", size: 400, price: 0.5, txHash: "0xc" }), t({ wallet: "w8", size: 400, price: 0.5, txHash: "0xc" })]), K);
-    expect(split.bettors.find((b) => b.wallet === "w8")!.tags).not.toContain("compras_altas_repetidas");
+  it("the 'compras altas repetidas' classification is gone and wallets under US$ 100 are ignored (owner 2026-11-25)", () => {
+    const r = matchBettors(input([t({ wallet: "w9", size: 400, price: 0.5, txHash: "0xa" }), t({ wallet: "w9", size: 400, price: 0.5, txHash: "0xb", ts: K - 3_000_000 }),
+      t({ wallet: "tiny", size: 100, price: 0.5 })]), K);
+    const w9 = r.bettors.find((b) => b.wallet === "w9")!;
+    expect(w9.tags).not.toContain("compras_altas_repetidas" as never);
+    expect(isSuspicious(w9)).toBe(false);
+    expect(r.bettors.some((b) => b.wallet === "tiny")).toBe(false);
+    expect(r.events.some((e) => e.wallet === "tiny")).toBe(false);
+    expect(genuineSuspicion(["compras_altas_repetidas"])).toBe(false);
   });
 
   it("tracks entry, exit before kickoff and tags a new big wallet", () => {
@@ -61,7 +63,7 @@ describe("matchBettors", () => {
     expect(r.events.some((e) => e.wallet === "w2" && e.kind === "entrou")).toBe(true);
   });
   it("marks wallets from the suspicious list", () => {
-    const r = matchBettors(input([t({ wallet: "0xAbC", size: 100 })]), K, new Set(["0xabc"]));
+    const r = matchBettors(input([t({ wallet: "0xAbC", size: 400 })]), K, new Set(["0xabc"]));
     expect(r.bettors[0]!.tags).toContain("marcada");
     expect(isSuspicious(r.bettors[0]!)).toBe(true);
   });
