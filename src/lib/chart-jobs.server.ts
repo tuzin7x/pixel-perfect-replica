@@ -42,7 +42,7 @@ export async function marketInfo(conditionId: string): Promise<{ url: string; ev
 }
 
 /** Current price (0-1) of a team in the market, by outcome name. */
-function priceOf(info: { outcomes: string[]; prices: number[] } | null, team: string): number | null {
+export function priceOf(info: { outcomes: string[]; prices: number[] } | null, team: string): number | null {
   if (!info) return null;
   const i = info.outcomes.findIndex((o) => norm(o) === norm(team) || norm(o).includes(norm(team)) || norm(team).includes(norm(o)));
   const p = i >= 0 ? info.prices[i] : undefined;
