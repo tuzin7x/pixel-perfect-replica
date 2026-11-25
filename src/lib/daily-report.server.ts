@@ -29,11 +29,13 @@ export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
   const ids = dayIds.filter((id: string) => linked.has(id));
   if (!ids.length) return { ...dailyReport([]), fromMs, toMs };
   const { fetchAllRows } = await import("./db-pages.server");
-  const [snaps, wev, elites] = await Promise.all([
+  const { readEliteSet } = await import("./elite-wallets.server");
+  const [snaps, wev, elites, eliteSet] = await Promise.all([
     fetchAllRows<any>((from, to) => db.from("fix_snapshots").select("match_id,model_version,as_of,score,level,side,open_price_a,total_usd,reasons")
       .in("match_id", ids).order("as_of", { ascending: true }).order("id", { ascending: true }).range(from, to)),
     fetchAllRows<any>((from, to) => db.from("wallet_match_events").select("match_id,wallet,kind,side,reasons").in("match_id", ids).order("id", { ascending: true }).range(from, to)),
     fetchAllRows<any>((from, to) => db.from("elite_entries").select("match_id,wallet,side,usd").in("match_id", ids).order("id", { ascending: true }).range(from, to)),
+    readEliteSet(db),
   ]);
   for (const [n, r] of [["fix_snapshots", snaps], ["wallet_match_events", wev], ["elite_entries", elites]] as const) if (r.error) throw new Error(`${n}: ${r.error.message}`);
   const inputs: DailyMatchInput[] = [];
@@ -44,6 +46,10 @@ export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
     const version = mine.some((s: any) => s.model_version === FIX_MODEL_VERSION) ? FIX_MODEL_VERSION : mine[mine.length - 1]?.model_version;
     const v = mine.filter((s: any) => s.model_version === version);
     const peak = v.reduce((b: any, s: any) => (!b || Number(s.score) > Number(b.score) ? s : b), null);
+    // Pre-match reading only (no hindsight): highest score recorded before kickoff.
+    const kickoff = Date.parse(m.scheduled_at);
+    const preRows = v.filter((s: any) => Date.parse(s.as_of) < kickoff);
+    const preTop = preRows.reduce((b: any, s: any) => (!b || Number(s.score) >= Number(b.score) ? s : b), null);
     const last = v[v.length - 1];
     const reasons = peak ? reasonList(peak.reasons).sort((a, b) => b.points - a.points) : [];
     const side: Side | null = peak?.side === "A" || peak?.side === "B" ? peak.side : null;
@@ -57,7 +63,8 @@ export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
     }
     const trocouN = Math.max(trocou.size, firstInt(reasons.find((r) => r.key === "trocaram_de_lado")?.text));
     const elite: Record<Side, number> = { A: 0, B: 0 };
-    for (const x of elites.data) if (x.match_id === m.id && (x.side === "A" || x.side === "B")) elite[x.side as Side] += Number(x.usd) || 0;
+    // Only the owner's hand-picked elite (older automatic rows are ignored).
+    for (const x of elites.data) if (x.match_id === m.id && (x.side === "A" || x.side === "B") && eliteSet.has(String(x.wallet).toLowerCase())) elite[x.side as Side] += Number(x.usd) || 0;
     const winner: Side | null = m.status === "finished" && m.winner_team_id ? (m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null) : null;
     inputs.push({
       matchId: m.id, teamA: m.team1?.name ?? "Time 1", teamB: m.team2?.name ?? "Time 2", tier: m.tournament?.tier ?? null, tournament: m.tournament?.name ?? null,
@@ -65,6 +72,8 @@ export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
       score: m.team1_score != null && m.team2_score != null ? `${m.team1_score}–${m.team2_score}` : null,
       peak: peak ? { score: Number(peak.score), level: peak.level as FixLevel, side, openA: peak.open_price_a == null ? null : Number(peak.open_price_a),
         totalUsd: last?.total_usd == null ? null : Number(last.total_usd), reasons: reasons.map((r) => r.text) } : null,
+      pre: preTop ? { score: Number(preTop.score), level: preTop.level as FixLevel, side: preTop.side === "A" || preTop.side === "B" ? preTop.side : null,
+        openA: preTop.open_price_a == null ? null : Number(preTop.open_price_a) } : null,
       wallets: { nova, insider: { A: insider.A.size, B: insider.B.size }, trocou: trocouN },
       elite,
     });
