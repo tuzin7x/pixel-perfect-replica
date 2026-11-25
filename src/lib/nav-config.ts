@@ -118,7 +118,7 @@ export const WORKSPACES: Workspace[] = [
       { to: "/pro-terminal/integridade", label: "Resultados", icon: Siren, hint: "O índice acerta? Placar, simulação e partidas analisadas" },
       { to: "/pro-terminal/anomaly", label: "Radar", icon: AlertCircle, hint: "Partidas com as maiores apostas e mais gente no mesmo lado" },
       { to: "/pro-terminal/wallets", label: "Carteiras", icon: Rocket, hint: "Quem movimentou valores relevantes" },
-      { to: "/pro-terminal/elite", label: "Para seguir", icon: Crown, hint: "Entradas das carteiras elite 👑 escolhidas pela dona" },
+      { to: "/pro-terminal/elite", label: "Carteira elite", icon: Crown, hint: "Entradas das carteiras elite 👑 escolhidas pela dona" },
       { to: "/pro-terminal/market-flow", label: "Fluxo do dinheiro", icon: Activity, hint: "Para qual lado e mapa o dinheiro foi", more: true },
       { to: "/pro-terminal/signals", label: "Sinais", icon: Bell, hint: "Primeiro sinal e mudanças posteriores", more: true },
     ],
