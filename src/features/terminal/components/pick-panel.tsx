@@ -51,7 +51,7 @@ export function PickPanel({ matchId }: { matchId: string }) {
             // Green when in profit, red when losing (owner 2026-11-25), live or settled.
             const pnl = open ? (valueNow !== null ? valueNow - staked : null) : d.profit!;
             return (
-              <p className={"font-mono text-2xl font-black tabular-nums " + (pnl === null ? "" : pnl >= 0 ? "text-emerald-300" : "text-red-300")}>
+              <p className={"font-mono text-xl font-black tabular-nums " + (pnl === null ? "" : pnl >= 0 ? "text-emerald-300" : "text-red-300")}>
                 {pnl === null ? usd(staked) : signed(pnl)}
               </p>
             );
@@ -90,10 +90,15 @@ function PickChart({ d }: { d: Detail }) {
   const [hover, setHover] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const from = range === "tudo" ? c.line[0]!.t : range === "alerta" ? d.entry.at - 3 * 3_600_000 : Math.min(c.kickoffMs, c.endMs - 60_000);
-  const line = useMemo(() => c.line.filter((q) => q.t >= from), [c.line, from]);
+  // Finished and held to the end: the line closes at 100% (won) or 0% (lost) at the end mark.
+  const settle = d.status === "finished" && d.profit !== null && !d.moves.some((m) => m.kind === "venda") ? (d.profit >= 0 ? 1 : 0) : null;
+  const line = useMemo(() => {
+    const xs = c.line.filter((q) => q.t >= from);
+    return settle !== null && xs.length && c.endMs > xs[xs.length - 1]!.t ? [...xs, { ...xs[xs.length - 1]!, t: c.endMs, p: settle }] : xs;
+  }, [c.line, c.endMs, from, settle]);
   const bars = useMemo(() => c.bars.filter((b) => b.t >= from - 30 * 60_000), [c.bars, from]);
   if (line.length < 2) return <p className="px-4 py-6 text-sm text-muted-foreground">Ainda sem negócios suficientes nesse período.</p>;
-  const W = 1200, H = 210, L = 44, R = 12, T = 14, B = 24, BAR = 40;
+  const W = 900, H = 170, L = 40, R = 10, T = 14, B = 22, BAR = 30;
   const t0 = line[0]!.t, t1 = Math.max(c.endMs, line[line.length - 1]!.t), span = t1 - t0 || 1;
   const x = (t: number) => L + ((t - t0) / span) * (W - L - R);
   const ps = line.map((q) => q.p).concat(d.entry.price);
@@ -133,7 +138,7 @@ function PickChart({ d }: { d: Detail }) {
         </div>
       </div>
       <div className="relative">
-        <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full touch-none select-none" onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}
+        <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="h-auto max-h-44 w-full touch-none select-none" onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}
           role="img" aria-label={`Chance de ${d.team} ao longo do tempo`}>
           <defs><linearGradient id={`pa-${d.matchId}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a78bfa" stopOpacity="0.35" /><stop offset="1" stopColor="#a78bfa" stopOpacity="0" /></linearGradient></defs>
           {[0, 0.5, 1].map((k) => { const p = lo + (hi - lo) * k; return (
@@ -177,7 +182,7 @@ function Tabs({ d }: { d: Detail }) {
         ))}
       </div>
       {tab === "pensou" && (
-        <ol className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
+        <ol className="max-h-56 space-y-1 overflow-y-auto pr-1">
           {!d.chat.length && <li className="text-xs text-muted-foreground">O bot ainda não escreveu sobre este jogo.</li>}
           {d.chat.map((m: Detail["chat"][number]) => (
             <li key={m.key} className={"flex gap-2 rounded-xl border px-2.5 py-1.5 " + (m.action ? ACTION[m.action] ?? "border-border/60" : "border-border/50")}>

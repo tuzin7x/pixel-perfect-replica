@@ -70,7 +70,7 @@ export function EliteCandidatesCard() {
   const read = useServerFn(getEliteCandidates);
   const mark = useServerFn(markEliteWallet);
   const client = useQueryClient();
-  const q = useQuery({ queryKey: ["elite-candidates-v2"], queryFn: () => read(), staleTime: 10 * 60_000 });
+  const q = useQuery({ queryKey: ["elite-candidates-v3"], queryFn: () => read(), staleTime: 10 * 60_000 });
   const [added, setAdded] = useState<Set<string>>(new Set());
   const d = q.data ? { ...q.data, candidates: Array.isArray((q.data as any).candidates) ? (q.data as any).candidates : [] } : undefined;
   const add = async (a: string) => {
@@ -79,7 +79,7 @@ export function EliteCandidatesCard() {
   return (
     <section className="rounded-2xl border border-border/70 bg-card p-4" aria-label="Candidatas a elite">
       <h2 className="flex items-center gap-2 text-lg font-black"><Sparkles className="size-5 text-primary" aria-hidden="true" />Candidatas a elite</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Carteiras que apostam parecido com as elite: onde põem o dinheiro (CS, mapas ou série), tamanho da aposta, preço que pegam, frequência e lucro público. Comparadas com quem mais apostou em CS nos últimos 14 dias. Só sugestão: ninguém entra na elite sem alguém adicionar.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Carteiras com o mesmo jeito de operar das elite: os mesmos jogos, tiers, campeonatos e tipos de mercado. Volume, lucro e ROI não contam na nota. Quem concentra em Tier S cai na lista. Só sugestão: ninguém entra na elite sem alguém adicionar.</p>
       {q.isLoading ? <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Comparando carteiras com as elite (a primeira vez leva até 1 min)…</p>
         : q.isError || !d ? <p className="mt-3 text-sm text-red-300">Não foi possível comparar agora.</p>
         : !d.eliteCount ? <p className="mt-3 text-sm text-muted-foreground">Adicione carteiras elite acima: elas são a referência.</p>
@@ -87,18 +87,17 @@ export function EliteCandidatesCard() {
         : (
           <>
             <p className="mt-3 rounded-xl border border-yellow-400/30 bg-yellow-400/5 p-3 text-xs text-muted-foreground">
-              <b className="text-foreground">Perfil das elite:</b> {Math.round(d.elite.csShare * 100)}% do dinheiro em CS · {Math.round(d.elite.mapShare * 100)}% em mapas/handicap/total ·
-              aposta típica {usd(d.elite.medianStake)} · compra em média a {Math.round(d.elite.avgBuyPrice * 100)}¢ · {d.elite.perDay.toFixed(1).replace(".", ",")} apostas por dia ativo.
-              {d.compared ? ` ${d.compared} carteiras comparadas.` : ""}
+              <b className="text-foreground">Perfil das elite:</b> {d.elite.line || "poucos jogos identificados ainda"}.
+              {` ${d.elite.markets} mercados de CS das elite lidos; ${d.compared ?? 0} carteiras que entraram neles comparadas.`}
             </p>
-            {!d.candidates.length ? <p className="mt-3 text-sm text-muted-foreground">Nenhuma carteira ficou parecida o bastante (nota 60+, com lucro e 20+ apostas) desta vez.</p> : (
+            {!d.candidates.length ? <p className="mt-3 text-sm text-muted-foreground">Nenhuma carteira ficou parecida o bastante (nota 50+, 15+ apostas, 30%+ em CS) desta vez.</p> : (
               <ol className="mt-3 divide-y divide-border/50">
                 {d.candidates.map((c: any) => (
                   <li key={c.address} className="flex gap-3 py-3">
                     <span className="flex size-10 shrink-0 flex-col items-center justify-center rounded-full bg-primary/15 font-mono text-sm font-black text-primary" title="Nota de semelhança com as elite (0 a 100)">{c.score}</span>
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2"><b className="truncate">{c.name ?? "sem nome"}</b><WalletChip address={c.address} /></p>
-                      <p className="text-xs text-muted-foreground">{usd(c.csUsd14d)} em {c.matches14d} jogos de CS nos últimos 14 dias</p>
+                      <p className="text-xs text-muted-foreground">entrou em {c.sharedMarkets} mercado(s) das elite{c.pnl != null ? ` · lucro público ${usd(c.pnl)} (só informação)` : ""}</p>
                       <ul className="mt-1 flex flex-wrap gap-1.5">{c.reasons.map((r: string) => <li key={r} className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{r}</li>)}</ul>
                     </div>
                     <button type="button" disabled={added.has(c.address)} onClick={() => void add(c.address)}
