@@ -32,8 +32,10 @@ export function accountAge(joinedAt: number, now: number): string {
  * - verdicts: insider (3+ strong families and US$ 300+), marcada (by the owner), reincidente (history).
  */
 export type BettorTag = "nova" | "grande" | "contra_o_fluxo" | "saiu_antes_do_jogo" | "trocou_de_lado" | "marcada" | "reincidente"
-  | "concentrada" | "nicho" | "timing" | "coordenada" | "mercado_especifico" | "insider";
-export const STRONG_TAGS = ["concentrada", "nicho", "timing", "coordenada", "mercado_especifico"] as const;
+  | "concentrada" | "nicho" | "timing" | "coordenada" | "mercado_especifico" | "com_elite" | "perfil_elite" | "insider";
+export const STRONG_TAGS = ["concentrada", "nicho", "timing", "coordenada", "mercado_especifico", "com_elite", "perfil_elite"] as const;
+/** Similarity to the elite profile (0-100, cached candidates ranking) that counts as the "perfil_elite" family. */
+export const ELITE_LIKE_MIN = 70;
 /** Strong families needed (with the repeat-offender history counting as one more family) and the minimum money. */
 export const INSIDER_MIN_FAMILIES = 3;
 export const INSIDER_MIN_USD = 300;
@@ -135,7 +137,10 @@ const nicheTier = (t: string | null | undefined) => !["s", "a", "b"].includes(St
  * - nicho: a tier 3/4 or unknown match where the wallet alone put 20%+ of the pre-match money (small, low-liquidity market);
  * - timing: pre-match buys in the last hour whose side then rose 5+ cents before kickoff (it anticipated the move);
  * - coordenada: 2+ other wallets bought the same outcome within 10 min of its first entry, each with a similar size (0,5x-2x, US$ 200+);
- * - mercado_especifico: US$ 300+ pre-match in map / handicap / totals markets, at least half of its money in the match.
+ * - mercado_especifico: US$ 300+ pre-match in map / handicap / totals markets, at least half of its money in the match;
+ * - com_elite (owner 2026-11-25, the elite list is the reference): bought the same outcome US$ 200+ within 10 min after a
+ *   wallet of the hand-picked elite list did, without being on the list itself;
+ * - perfil_elite: bets like the elite (similarity 70+ in the cached candidates ranking).
  */
 export function strongSignals(input: IntegrityInput, known: IntegrityInput["trades"], marketById: Map<string, IntegrityInput["markets"][number]>): Map<string, BettorTag[]> {
   const K = input.kickoffMs;
@@ -153,6 +158,8 @@ export function strongSignals(input: IntegrityInput, known: IntegrityInput["trad
     lastPre.set(k, t.price); // traded price of that outcome
     lastPre.set(`${t.conditionId}|${1 - t.outcomeIndex}`, 1 - t.price);
   }
+  const eliteSet = new Set((input.elite ?? []).map((x) => x.toLowerCase()));
+  const eliteBuys = eliteSet.size ? buys.filter((t) => eliteSet.has(t.wallet.toLowerCase()) && usdOf(t) >= 100) : [];
   const out = new Map<string, BettorTag[]>();
   for (const [wallet, ts] of byWallet) {
     const tags: BettorTag[] = [];
@@ -178,6 +185,12 @@ export function strongSignals(input: IntegrityInput, known: IntegrityInput["trad
     }
     const specific = pre.filter((t) => marketById.get(t.conditionId)?.kind !== "series").reduce((s, t) => s + usdOf(t), 0);
     if (specific >= INSIDER_MIN_USD && total > 0 && specific / total >= 0.5) tags.push("mercado_especifico");
+    const w = wallet.toLowerCase();
+    if (!eliteSet.has(w)) {
+      const followed = myBuys.some((t) => usdOf(t) >= 200 && eliteBuys.some((e) => e.conditionId === t.conditionId && e.outcomeIndex === t.outcomeIndex && t.ts >= e.ts && t.ts - e.ts <= COORD_WINDOW_MS));
+      if (followed) tags.push("com_elite");
+      if ((input.eliteLike?.[w] ?? 0) >= ELITE_LIKE_MIN) tags.push("perfil_elite");
+    }
     if (tags.length) out.set(wallet, tags);
   }
   return out;

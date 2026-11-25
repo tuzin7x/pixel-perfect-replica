@@ -124,3 +124,23 @@ describe("insider rule (owner 2026-11-25): only 3+ independent strong signals", 
     expect(isSuspicious(pro)).toBe(false);
   });
 });
+
+describe("elite list as the reference (owner 2026-11-25)", () => {
+  const K3 = Date.parse("2026-11-26T20:00:00Z");
+  const S3 = "0x" + "4".repeat(64);
+  let q = 0;
+  const tr = (p: Partial<IntegrityTrade>): IntegrityTrade => ({ id: "e" + q++, wallet: "w", conditionId: S3, side: "BUY", outcomeIndex: 0, size: 1000, price: 0.5, ts: K3 - 60 * 60_000, ...p });
+  const inp = (trades: IntegrityTrade[], extra: Partial<IntegrityInput>): IntegrityInput => ({ matchId: "m", teamA: "A", teamB: "B", kickoffMs: K3, trades,
+    tier: "a", markets: [{ conditionId: S3, kind: "series", label: "Série", outcomeSide: ["A", "B"] }], ...extra });
+  it("following an elite within 10 min and betting like the elite are strong signals; the elite itself is not tagged", () => {
+    const trades = [tr({ wallet: "0xelite", size: 2000, ts: K3 - 60 * 60_000 }), tr({ wallet: "0xf", size: 800, ts: K3 - 55 * 60_000 }), tr({ wallet: "0xlate", size: 800, ts: K3 - 20 * 60_000 })];
+    const r = matchBettors(inp(trades, { elite: ["0xELITE"], eliteLike: { "0xf": 82, "0xlate": 50 } }), K3);
+    const by = (w: string) => r.bettors.find((b) => b.wallet === w)!;
+    expect(by("0xf").tags).toEqual(expect.arrayContaining(["com_elite", "perfil_elite"]));
+    expect(by("0xlate").tags).not.toContain("com_elite");
+    expect(by("0xlate").tags).not.toContain("perfil_elite");
+    expect(by("0xelite").tags).not.toContain("com_elite");
+    // Two families are not enough for "insider".
+    expect(by("0xf").tags).not.toContain("insider");
+  });
+});
