@@ -866,7 +866,7 @@ export function Dashboard() {
                       ? "Nenhum jogo ao vivo corresponde aos filtros"
                       : "Nenhuma partida ao vivo agora"
                   }
-                  description="Ao vivo só aparece quando a fonte oficial confirma o início. Veja a agenda das próximas partidas."
+                  description="Ao vivo só quando a fonte oficial confirma o início."
                   action={
                     <button
                       type="button"

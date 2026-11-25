@@ -71,7 +71,7 @@ export function MyPolymarketView() {
   return (
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Operações" title="Minha Polymarket" icon={WalletCards}
-        description="Saldo em posições, posições abertas e encerradas e as últimas operações da sua conta, lidos da API pública da Polymarket.">
+        description="Saldo, posições e operações da sua conta.">
         <p className="text-xs text-muted-foreground">Leitura pelo endereço público. As ordens reais usam a carteira configurada no servidor (painel "Conta real" abaixo), dentro dos seus limites.</p>
       </TerminalPageIntro>
       <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (!valid) return; const a = draft.trim().toLowerCase(); setAddress(a); ops.save({ address: a }); }}>
@@ -192,7 +192,7 @@ export function CopytradeView() {
   return (
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Operações" title="Copytrade" icon={Eye}
-        description="Siga carteiras e veja o que teria acontecido se você copiasse as operações delas, com o seu valor, o preço disponível depois do atraso real, a taxa e os seus limites.">
+        description="Simule copiar carteiras com o seu valor e limites.">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Modo">
           {([["observar", "Observar", Eye], ["simular", "Simular", FlaskConical]] as const).map(([k, label, Icon]) => (
             <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)}

@@ -126,7 +126,7 @@ export function LiveStatusCard({ linked, view: live, now, team1, team2, tz, sour
       <div className="space-y-2 px-3 py-2.5 text-xs">
         {!linked ? (
           <p role="status" className="text-muted-foreground">
-            Sem mercado da Polymarket vinculado a esta partida: não há fonte autorizada para o acompanhamento.
+            Sem mercado da Polymarket para esta partida.
           </p>
         ) : live.problem && !s ? (
           <p role="status" className="text-muted-foreground">{PROBLEM[live.problem]}</p>
@@ -161,7 +161,6 @@ export function LiveStatusCard({ linked, view: live, now, team1, team2, tz, sour
         {linked && showLog && <LiveLog entries={live.state.entries} dropped={live.state.dropped} tz={tz} />}
         <p className="text-[10px] leading-4 text-muted-foreground">
           {linked && <>Fonte: placar esportivo público da Polymarket ({fresh === "realtime" || live.ws.status === "open" ? "canal em tempo real" : "conectando ao canal em tempo real"}).{" "}</>}
-          Abates, bomba e eventos dentro do round: sem fonte autorizada gratuita, nada é estimado. Só exibição: não muda palpite nem resultado.
           {linked && sourceUrl && <>{" "}<a className="inline-flex items-center gap-0.5 underline underline-offset-2" href={sourceUrl}
             target="_blank" rel="noopener noreferrer">Abrir na fonte<ExternalLink className="size-3" aria-hidden="true" /></a></>}
         </p>

@@ -119,8 +119,7 @@ export function LiveLogPanel({ entries, quote, matchId, team1, team2, tz }: {
         })}
       </ol>
       <p className="border-t px-3 py-1.5 text-[10px] text-muted-foreground">
-        Fontes: placar da Polymarket{grid.data?.seriesId ? " (GRID, round a round)" : ""}, livro de ofertas (CLOB) e blockchain. Em CS2 a Polymarket não publica abates, jogadores vivos nem economia (esse painel dela existe só para LoL).
-        {!staff && " Apostas aparecem só para a equipe."}
+        Fonte: Polymarket{grid.data?.seriesId ? " (round a round)" : ""} e blockchain.
       </p>
     </section>
   );

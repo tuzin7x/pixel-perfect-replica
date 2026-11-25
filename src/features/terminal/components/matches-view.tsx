@@ -213,7 +213,7 @@ export function MatchesView() {
     <div className="space-y-5">
       <TerminalPageIntro icon={Swords} eyebrow="Agenda e contexto das partidas"
         title="Partidas Monitoradas"
-        description="Quais jogos têm mercados verificados, movimentações relevantes e alertas? Veja o placar quando a fonte informar, compare os resultados e abra a análise com um clique."
+        description="Jogos com mercado na Polymarket, placar e alertas."
       />
       <TerminalExplain title="O que significa “monitorada”?">
         A partida veio da agenda esportiva; “mercado vinculado” exige comprovação de identidade na Polymarket.

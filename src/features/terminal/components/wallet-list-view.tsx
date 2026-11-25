@@ -99,7 +99,7 @@ export function WalletListView() {
       <TerminalPageIntro
         eyebrow="Quem está movimentando os mercados"
         title="Grandes Carteiras"
-        description="Veja quem comprou ou vendeu, qual resultado foi negociado e quanto foi movimentado. A carteira fica identificada, mas o endereço técnico não domina a tela."
+        description="Quem comprou ou vendeu, em quê e quanto."
         icon={Binoculars}
       />
       <div className="grid gap-3 sm:grid-cols-3">

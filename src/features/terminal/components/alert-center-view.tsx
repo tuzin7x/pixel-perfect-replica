@@ -55,7 +55,7 @@ export function AlertCenterView() {
   return (
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Fixers" title="Central de alertas" icon={BellRing}
-        description="Tudo o que merece atenção, num lugar só: subidas de suspeita, movimentos de carteiras relevantes, entradas simuladas e problemas da coleta.">
+        description="Tudo o que merece atenção, num lugar só.">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-semibold">{q.data ? `${q.data.unread} não lido(s)` : "—"}</span>
           {perm === "default" && (

@@ -34,7 +34,7 @@ function MyBetsPage() {
       <PageHeader
         eyebrow="Arena de Palpites"
         title="Meus Palpites"
-        description="Só você vê esta lista. Palpites são registrados pelo servidor antes do jogo, não podem ser editados e são liquidados pelo placar oficial. Coins são virtuais, sem dinheiro real."
+        description="Só você vê. Coins são virtuais."
       />
       <ArenaPickHistory tz={tz} />
     </AppShell>

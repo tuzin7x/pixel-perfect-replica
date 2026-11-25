@@ -61,7 +61,7 @@ function RankingsPage(){
   const age=active?Math.floor((Date.now()-Date.parse(active.rankingDate+"T00:00:00Z"))/86400_000):null;
   return <AppShell>
     <PageHeader eyebrow="Classificações verificáveis" title="Rankings CS2"
-      description="Ranking oficial das equipes de CS2, com posições e pontos reais."/>
+      description="Ranking oficial das equipes de CS2."/>
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <Button variant={tab==="vrs"?"default":"outline"} size="sm"
         onClick={()=>{setTab("vrs");setSearch("");}}>Valve VRS</Button>
