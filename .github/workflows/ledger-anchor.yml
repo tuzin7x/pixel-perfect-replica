@@ -1,4 +1,4 @@
-name: Ledger anchor
+name: 7x · âncora do ledger
 
 # Daily external anchor of the public seal chains (auditor review 2026-11-09).
 # Reads only public, secret-free endpoints of the published site, recomputes

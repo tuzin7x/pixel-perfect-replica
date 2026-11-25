@@ -1,4 +1,4 @@
-name: CS2 Intelligence automatic FACEIT identity verification
+name: 7x · verificação FACEIT
 
 on:
   # No schedule since 2026-11-10: the managed scheduler runs the FACEIT identity checks (/api/public/jobs/agents),

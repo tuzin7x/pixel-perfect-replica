@@ -1,4 +1,4 @@
-name: CS2 Wallet Tracker Sync
+name: 7x · sincronização de carteiras
 
 on:
   # GitHub scheduled workflows run from the default branch (main).
