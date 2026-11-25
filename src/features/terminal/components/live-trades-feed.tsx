@@ -8,6 +8,7 @@ import { getLiveTrades } from "@/lib/integrity-monitor.functions";
 import { QuickBet } from "@/features/operations/quick-bet";
 import { WalletChip } from "@/components/wallet-chip";
 import { marketChip } from "@/features/terminal/lib/terminal-friendly-copy";
+import { usePendingTrades, type PendingTrade } from "./use-pending-trades";
 
 type Trade = NonNullable<Awaited<ReturnType<typeof getLiveTrades>>>["trades"][number];
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
@@ -111,6 +112,9 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
   const picked = market === "all" ? null : status.get(market) ?? null;
   const trades = useMemo(() => (q.data?.trades ?? []).filter((t) => t.usd >= min && t.price > 0.01 && t.price < 0.99 && (market === "all" || marketKey(t.market) === market)), [q.data, min, market]);
   const visible = useMemo(() => trades.slice(0, shown), [trades, shown]);
+  // Trades announced by the exchange before the block (no wallet yet), one match only.
+  const confirmedRecent = useMemo(() => (q.data?.trades ?? []).filter((t) => now - t.ts < 60_000).map((t) => ({ token: t.token, size: t.size, ts: t.ts })), [q.data, now]);
+  const pending = usePendingTrades(matchId, confirmedRecent).filter((p) => p.usd >= min);
   const fresh = useMemo(() => {
     const s = seen.current;
     const out = new Set<string>();
@@ -160,6 +164,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
         : !trades.length ? <p className="px-3 py-4 text-sm text-muted-foreground">Nenhuma operação de {usd(min)} ou mais {matchId ? "neste jogo" : "nas últimas 3 horas"}.</p>
         : (
           <ol className={"mt-2 divide-y divide-border/40 overflow-y-auto " + (compact ? "max-h-[420px]" : "max-h-[640px]")}>
+            {pending.map((p) => <PendingRow key={p.id} p={p} now={now} />)}
             {visible.map((t) => <TradeRow key={t.id} t={t} now={now} isNew={fresh.has(t.id)} showMatch={!matchId} ended={!!status.get(marketKey(t.market))?.ended} />)}
           </ol>
         )}
@@ -170,6 +175,30 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
         )}
       <p className="px-3 py-2 text-[10px] text-muted-foreground">Fonte: blockchain (Polygon) via coletor em tempo real, com a API da Polymarket como reserva. Compras de {usd(150)}+ repetidas marcam a carteira como suspeita. Negócios a 99¢+ (resgate depois do resultado) não aparecem. Fato observado, não prova.</p>
     </section>
+  );
+}
+
+/** A trade the exchange matched, before the block: value, side, price and market; the wallet comes with the block. */
+function PendingRow({ p, now }: { p: PendingTrade; now: number }) {
+  const buy = p.side === "BUY";
+  return (
+    <li className={"flex items-center gap-2.5 px-3 py-2 text-sm opacity-90 " + (buy ? "trade-in" : "trade-in-sell")} data-pending-trade="">
+      <span aria-hidden="true" className="size-7 shrink-0 animate-pulse rounded-full bg-muted" />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-1.5 leading-tight">
+          <span className="text-muted-foreground">nova aposta:</span>
+          <span className={buy ? "text-emerald-300" : "text-red-300"}>{buy ? "compra" : "venda"}</span>
+          <b className="text-foreground">{p.outcome}</b>
+          <span className="rounded bg-muted px-1.5 py-px text-[10px] font-black uppercase tracking-wide text-muted-foreground">{p.market}</span>
+          <span className="text-muted-foreground">a {(p.price * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}¢</span>
+        </p>
+        <p className="text-[11px] text-amber-300">confirmando na blockchain… (a carteira aparece em ~2 s)</p>
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="font-mono text-sm font-black tabular-nums">{usd(p.usd)}</p>
+        <p className="text-[11px] tabular-nums text-muted-foreground">{ago(p.at, now)}</p>
+      </div>
+    </li>
   );
 }
 

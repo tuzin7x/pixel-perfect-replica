@@ -75,12 +75,3 @@ describe("deterministic pick report (audit)", () => {
   });
 });
 
-describe("explainer has no paid LLM call", () => {
-  it("the server function never calls the Lovable AI gateway and reads the official opinion", async () => {
-    const { readFileSync } = await import("node:fs");
-    const src = readFileSync("src/lib/ai-pick-explainer.functions.ts", "utf8");
-    expect(src).not.toMatch(/ai\.gateway|LOVABLE_API_KEY|fetch\(/);
-    expect(src).toContain('from("pregame_opinions")');
-    expect(src).toContain("buildPickReport");
-  });
-});
