@@ -8,6 +8,7 @@
 type Db = any;
 type Side = "A" | "B";
 const JOB = /^grafico:(palpite|relatorio):([0-9a-f-]{36})$/;
+const TEST_JOB = /^grafico:teste:([0-9a-f-]{36})-\d+$/;
 
 async function sent(db: Db, keys: string[]): Promise<Set<string>> {
   if (!keys.length) return new Set();
@@ -22,7 +23,10 @@ export async function pendingChartJobs(db: Db, now = Date.now()): Promise<{ key:
     .eq("version", FIX_BOT.version).gte("entered_at", new Date(now - 48 * 3_600_000).toISOString()).order("entered_at", { ascending: false }).limit(200);
   if (error) throw new Error("fix_paper_entries: " + error.message);
   const ids = [...new Set((picks ?? []).map((p: any) => p.match_id as string))];
-  if (!ids.length) return [];
+  if (!ids.length) {
+    const t = await testJob(db, now, "Primeiros palpites do bot").catch(() => null);
+    return t ? [t] : [];
+  }
   const { data: ms } = await db.from("matches").select("id,status,format,team1_id,team2_id,team1_score,team2_score,winner_team_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name)").in("id", ids);
   const byId = new Map<string, any>((ms ?? []).map((m: any) => [m.id, m]));
   const want: { key: string; kind: "palpite" | "relatorio"; pick: any; match: any }[] = [];
@@ -34,13 +38,14 @@ export async function pendingChartJobs(db: Db, now = Date.now()): Promise<{ key:
   }
   const done = await sent(db, want.map((w) => w.key));
   const todo = want.filter((w) => !done.has(w.key)).slice(0, 3);
-  if (!todo.length) return [];
   const { readBotPicks } = await import("./daily-report.server");
   const { d30 } = await readBotPicks(db, now - 86_400_000, now);
   const footer = d30.settled
     ? `Últimos 30 dias: ${d30.won}/${d30.settled} (${Math.round((d30.won / d30.settled) * 100)}%) · ROI ${d30.roi === null ? "—" : (d30.roi >= 0 ? "+" : "") + Math.round(d30.roi * 100) + "%"} com unidade de US$ 100 · índice em teste, não é prova de fix`
     : "Primeiros palpites do bot: o placar de 30 dias aparece quando houver resultados · índice em teste, não é prova de fix";
   const out: { key: string; svg: string }[] = [];
+  const test = await testJob(db, now, footer).catch(() => null);
+  if (test) out.push(test);
   for (const w of todo) {
     const svg = await cardSvg(db, w.kind, w.pick, w.match, footer, now).catch(() => null);
     if (svg) out.push({ key: w.key, svg });
@@ -85,9 +90,10 @@ async function cardSvg(db: Db, kind: "palpite" | "relatorio", p: any, m: any, fo
 
 /** The PNG of one card came back from the server: send it to every linked chat that wants it, once per chat. */
 export async function deliverChart(db: Db, key: string, png: Uint8Array): Promise<{ sent: number }> {
+  if (png.byteLength < 1000 || png.byteLength > 5_000_000 || png[0] !== 0x89 || png[1] !== 0x50) throw new Error("imagem inválida");
+  if (TEST_JOB.test(key)) return deliverTest(db, key, png);
   const mm = JOB.exec(key);
   if (!mm) throw new Error("chave inválida");
-  if (png.byteLength < 1000 || png.byteLength > 5_000_000 || png[0] !== 0x89 || png[1] !== 0x50) throw new Error("imagem inválida");
   const kind = mm[1] as "palpite" | "relatorio";
   const matchId = mm[2]!;
   const { FIX_BOT } = await import("./engine/fix-bot");
@@ -128,4 +134,74 @@ export async function deliverChart(db: Db, key: string, png: Uint8Array): Promis
     if (ok) n++;
   }
   return { sent: n };
+}
+
+const TEST_KEY = "chart-test-v1";
+
+/**
+ * Test of the bot pick (owner 2026-11-25, "manda um teste no Telegram"): with the real data of the most suspicious
+ * live (or about-to-start) match right now, builds the "bet now" text and card the bot would send and sends them to
+ * the owner's chat only, marked TESTE. Nothing goes to the ledger; the card goes through the Stockholm service.
+ */
+export async function sendBotPickTest(db: Db, now = Date.now()): Promise<{ ok: boolean; match?: string; detail: string }> {
+  const token = process.env["TELEGRAM_BOT_TOKEN"]?.trim();
+  const owner = process.env["TELEGRAM_CHAT_ID"]?.trim();
+  if (!token || !owner) return { ok: false, detail: "Telegram não configurado." };
+  const { listIntegrityMatches, loadIntegrityInput } = await import("./integrity-monitor.server");
+  const { fixScore, FIX_LEVEL_LABEL } = await import("./engine/fix-score");
+  const { botEntryNow, botPickText } = await import("./engine/fix-bot");
+  const rows = (await listIntegrityMatches(db, now)).filter((r) => r.status === "live" || (r.kickoffMs > now && r.kickoffMs - now < 3 * 3_600_000)).slice(0, 12);
+  let best: { row: (typeof rows)[number]; f: ReturnType<typeof fixScore>; e: NonNullable<ReturnType<typeof botEntryNow>> } | null = null;
+  for (const row of rows) {
+    const loaded = await loadIntegrityInput(db, row.matchId, now).catch(() => null);
+    if (!loaded) continue;
+    const f = fixScore(loaded.input, now, { tier: row.tier });
+    if (!f.side) continue;
+    const e = botEntryNow(loaded.input, f.side, now, [...f.reasons].sort((a, b) => b.points - a.points).map((r) => r.text));
+    if (e && (!best || f.score > best.f.score)) best = { row, f, e };
+  }
+  if (!best) return { ok: false, detail: "Nenhum jogo ao vivo ou começando em 3 h com dinheiro suficiente para um palpite." };
+  const name = `${best.row.teamA} x ${best.row.teamB}`;
+  const t = botPickText(name, { team: best.e.team, price: best.e.price, stakeUsd: best.e.stakeUsd, analysis: best.e.analysis }, best.f.score, best.row.status === "live" ? "live" : "pre");
+  const text = `🧪 TESTE · não é palpite registrado (índice agora: ${best.f.score}, ${FIX_LEVEL_LABEL[best.f.level]}; o bot só entra em Suspeita alta)\n\n${t.title}\n${t.detail}`;
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({ chat_id: owner, text, disable_web_page_preview: true }),
+  }).catch(() => null);
+  if (!res?.ok) return { ok: false, match: name, detail: `Telegram recusou (${res?.status ?? "sem resposta"}).` };
+  // The card goes through the Stockholm service like a real one (picked up within ~20 s).
+  await db.from("shared_cache").upsert({ key: TEST_KEY, computed_at: new Date(now).toISOString(), payload: {
+    matchId: best.row.matchId, side: best.e.side, team: best.e.team, price: best.e.price, stake_usd: best.e.stakeUsd, fee_usd: best.e.feeUsd,
+    entered_at: new Date(now).toISOString(), analysis: best.e.analysis, id: `${best.row.matchId}-${now}` } }, { onConflict: "key" });
+  return { ok: true, match: name, detail: "Texto enviado; a imagem chega em até 20 s pelo servidor de Estocolmo." };
+}
+
+async function testJob(db: Db, now: number, footer: string): Promise<{ key: string; svg: string } | null> {
+  const { data } = await db.from("shared_cache").select("payload,computed_at").eq("key", TEST_KEY).maybeSingle();
+  const p = data?.payload;
+  if (!p || now - Date.parse(data.computed_at) > 10 * 60_000) return null;
+  const key = `grafico:teste:${p.id}`;
+  if ((await sent(db, [key])).size) return null;
+  const { data: m } = await db.from("matches").select("id,status,format,team1_id,team2_id,team1_score,team2_score,winner_team_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name)").eq("id", p.matchId).maybeSingle();
+  if (!m) return null;
+  const svg = await cardSvg(db, "palpite", p, m, `TESTE · ${footer}`, now).catch(() => null);
+  return svg ? { key, svg } : null;
+}
+
+/** The test card goes to the owner's chat only, once. */
+async function deliverTest(db: Db, key: string, png: Uint8Array): Promise<{ sent: number }> {
+  const token = process.env["TELEGRAM_BOT_TOKEN"]?.trim();
+  const owner = process.env["TELEGRAM_CHAT_ID"]?.trim();
+  if (!token || !owner || (await sent(db, [key])).size) return { sent: 0 };
+  const form = new FormData();
+  form.append("chat_id", owner);
+  form.append("caption", "🧪 TESTE · imagem do palpite do bot (não registrado)");
+  form.append("photo", new Blob([png.slice().buffer as ArrayBuffer], { type: "image/png" }), "7x-teste.png");
+  let ok = false, detail = "";
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(15_000) });
+    ok = res.ok; detail = res.ok ? "" : `HTTP ${res.status}`;
+  } catch (e) { detail = e instanceof Error ? e.message.slice(0, 120) : "erro"; }
+  await db.from("alert_deliveries").insert({ alert_key: key, channel: "telegram", ok, detail });
+  return { sent: ok ? 1 : 0 };
 }
