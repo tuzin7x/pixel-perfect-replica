@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { usePageMatch } from "@/lib/bot-chat-target";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Bot, Minus, Pin, PinOff, X } from "lucide-react";
@@ -28,11 +28,13 @@ const odd = (p: number) => (1 / p).toFixed(2).replace(".", ",");
 
 export function BotChatDock() {
   const page = usePageMatch();
+  // Fixers only (owner 2026-11-25: "deixe o chat somente na aba Fixers"), pinned or not.
+  const inFixers = useRouterState({ select: (st) => st.location.pathname.startsWith("/pro-terminal") });
   const [pin, setPin] = useState<Pinned>(null);
   const [minimized, setMinimized] = useState(false);
   const [closed, setClosed] = useState<string | null>(null);
   useEffect(() => { const p = readPin(); setPin(p); if (p) setMinimized(p.minimized); }, []);
-  const matchId = pin?.matchId ?? (page && page !== closed ? page : null);
+  const matchId = inFixers ? pin?.matchId ?? (page && page !== closed ? page : null) : null;
   const read = useServerFn(getBotChat);
   const q = useQuery({
     queryKey: ["bot-chat", matchId], enabled: !!matchId, queryFn: () => read({ data: { matchId: matchId! } }),
@@ -87,7 +89,7 @@ export function BotChatDock() {
           </div>
         ))}
       </div>
-      {pinned && <Link to="/partidas/$matchId" params={{ matchId }} className="border-t px-3 py-1.5 text-center text-xs font-semibold text-primary hover:underline">Abrir a partida</Link>}
+      {pinned && <Link to="/pro-terminal/integridade/$matchId" params={{ matchId }} className="border-t px-3 py-1.5 text-center text-xs font-semibold text-primary hover:underline">Abrir a partida</Link>}
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { useBotChatTarget } from "@/lib/bot-chat-target";
 import { useState } from "react";
 import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
@@ -338,6 +339,8 @@ function Section({
 }
 
 export function IntegrityReportView({ matchId }: { matchId: string }) {
+  // Live chat of the bot lives in Fixers only (owner 2026-11-25).
+  useBotChatTarget(matchId);
   const { timezone } = useTerminalPreferences();
   const read = useServerFn(getIntegrityReport);
   const q = useQuery({
