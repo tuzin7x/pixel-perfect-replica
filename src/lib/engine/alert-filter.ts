@@ -1,14 +1,11 @@
 /**
- * Which wallet alerts reach the Fixers bell and Telegram (owner 2026-11-25): only elite wallets, genuinely suspicious
- * wallets (possible insider, marked by the team, repeat offender) and elite candidates. Pure.
+ * What reaches the Fixers bell and Telegram (owner 2026-11-25, "só carteira elite ou partidas suspeitas"): an elite
+ * wallet (the hand-picked list) entering a match, or a match whose fix index reached "Suspeita alta" (`fix:` alerts).
+ * Suspicious wallets and elite candidates stay in the match pages and Fixers › Alertas, not here. Pure.
  */
-export type BellKind = "elite" | "suspeita" | "candidata";
-export function bellKind(i: { wallet?: { kind: string; reasons: string[] } | undefined }): BellKind | null {
-  const w = i.wallet;
-  if (!w) return null;
-  if (w.kind === "elite") return "elite";
-  const r = new Set(w.reasons ?? []);
-  if (r.has("insider") || r.has("marcada") || r.has("reincidente")) return "suspeita";
-  if (r.has("candidata_elite")) return "candidata";
+export type BellKind = "elite" | "partida";
+export function bellKind(i: { key?: string; wallet?: { kind: string; reasons: string[] } | undefined }): BellKind | null {
+  if (i.wallet?.kind === "elite") return "elite";
+  if (!i.wallet && typeof i.key === "string" && i.key.startsWith("fix:")) return "partida";
   return null;
 }
