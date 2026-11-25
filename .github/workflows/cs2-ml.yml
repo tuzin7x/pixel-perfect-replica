@@ -1,4 +1,4 @@
-name: CS2 Intelligence ML (train / predict / evaluate)
+name: 7x · ML (train / predict / evaluate)
 # Continuous training on GitHub's free runners. The app is the only writer to
 # Supabase: every call is authenticated by a short-lived GitHub OIDC token
 # (audience cs2-intelligence-cron-v1, this workflow on main only).

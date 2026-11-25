@@ -66,7 +66,9 @@ describe("GitHub Actions budget", () => {
   });
   it("CI runs once per merge and no data workflow runs on push", () => {
     const ci = workflows.find((w) => w.file === "ci.yml")!.text;
-    expect(ci).toContain("branches: [refactor/7x-settlement-pages-stage3-20261122]");
+    // 2026-11-25: the stale pull_request trigger (an old refactor branch) is gone; CI runs only on pushes to main.
+    expect(ci).not.toMatch(/^\s*pull_request:/m);
+    expect(ci).toMatch(/push:\s*\n\s*branches: \[main\]/);
     for (const f of ["cs2-sync.yml", "cs2-ai-agents.yml"]) {
       const on = workflows.find((w) => w.file === f)!.text.split(/^permissions:/m)[0]!;
       expect(on).not.toMatch(/^\s*push:/m);

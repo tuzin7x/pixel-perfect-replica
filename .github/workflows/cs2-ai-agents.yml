@@ -1,4 +1,4 @@
-name: CS2 Intelligence AI evidence agents
+name: 7x · agentes de evidência
 on:
   # No schedule since 2026-11-10: the managed scheduler runs the model agents (/api/public/jobs/agents),
   # which costs no GitHub Actions minutes. Manual runs stay available.
