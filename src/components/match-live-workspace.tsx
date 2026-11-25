@@ -1,4 +1,3 @@
-import { useBotChatTarget } from "@/lib/bot-chat-target";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fallbackPickSampleOk } from "@/lib/engine/sample-gate";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -28,6 +27,8 @@ import { currentUserQuery } from "@/lib/queries";
 import { getMatchElo } from "@/lib/match-elo.functions";
 import { teamSeriesHistory, headToHeadSeries, historyAnchor } from "@/lib/engine/team-history";
 import { TeamHistory, type HistoricGame } from "@/components/match-live-team-history";
+import { TeamDuel } from "@/components/team-duel";
+import { PlayerFormPanel } from "@/components/player-form-panel";
 import { Placeholder, MapPool, HeadToHead } from "@/components/match-live-panels";
 import { BotPickBox, MatchSummary, ColdStartBox, type ClosedPickBox } from "@/components/match-live-summary";
 import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
@@ -38,11 +39,8 @@ import { MapOutlookPanel } from "@/components/map-outlook-panel";
 import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { PolymarketLink } from "@/components/polymarket-link";
-import { MatchBettorsPanel } from "@/features/terminal/components/match-bettors-panel";
 import { LiveOddsCard } from "@/components/live-odds-card";
 import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
-import { LiveTradesFeed } from "@/features/terminal/components/live-trades-feed";
-import { MatchMarketsPanel } from "@/features/terminal/components/match-markets-panel";
 import { MatchLiveStatus } from "@/components/match-live-status";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
@@ -128,8 +126,6 @@ function SectionCard({ title, eyebrow, children, icon }: {
 
 
 export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false, leftFooter }: { match: Match; tz: string; showCito?: boolean; staff?: boolean; leftFooter?: ReactNode }) {
-  // Live chat of the bot (owner 2026-11-25): opens on live / upcoming matches; pinned, it follows to other pages.
-  useBotChatTarget(match.status === "live" || match.status === "upcoming" ? match.id : null);
   const [citoStream,setCitoStream]=useState<string|null>(null);
   const [citoEvent,setCitoEvent]=useState<{matchId:string;name:string}|null>(null);
   const setLiveEvent=useCallback((name:string)=>setCitoEvent({matchId:match.id,name}),[match.id]);
@@ -448,7 +444,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
 
       {/* Live sports state of the linked Polymarket event (R52): display only, keyed by fixture so a
           different match starts from nothing; never the odds card and never a pick input. */}
-      {(effectiveStatus==="live"||awaitingLive)&&<MatchLiveStatus key={match.id} quote={quote} withLog
+      {(effectiveStatus==="live"||awaitingLive)&&<MatchLiveStatus key={match.id} quote={quote}
         team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"} tz={tz}/>}
 
       {pandaContext.isPending && isAdmin && match.source_id === "pandascore" && (
@@ -611,17 +607,18 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
           {/* Without a usable odd the book card goes below the summary so the pick stays above the fold (designer review 2026-11-09). */}
           {(match.status==="live"||match.status==="upcoming")&&!oddsUsable&&!quote&&oddsView}
           {/* Left column carries the on-demand panels so both columns end aligned (owner 2026-11-24: "alinhadinho"). */}
-          {staff && (match.status==="live"||match.status==="upcoming") && <MoreOnDemand label="Mercados do jogo e maiores holders" defaultOpen><MatchMarketsPanel matchId={match.id} /></MoreOnDemand>}
           {leftFooter}
         </div>
 
         <aside className="min-w-0 space-y-2.5">
           <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
+          {/* Watching the game (owner 2026-11-25): the two teams side by side and each player's FACEIT form. */}
+          <TeamDuel teamA={match.team1?.name ?? "Equipe 1"} teamB={match.team2?.name ?? "Equipe 2"} idA={match.team1_id} idB={match.team2_id}
+            games={finished} h2h={h2h} before={historyCutoff} />
+          {match.team1 && match.team2 && <PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} />}
           {/* Live data only from Polymarket (owner 2026-11-23): the CitoAPI live card left the page; staff see
               the bettors of this match from the on-chain collector. Past statistics stay PandaScore/Cito. */}
           {/* Simpler order (owner 2026-11-24): who is betting, the last operations, then the markets on demand. */}
-          {staff && (match.status==="live"||match.status==="upcoming") && <MatchBettorsPanel matchId={match.id} />}
-          {staff && (match.status==="live"||match.status==="upcoming"||match.status==="finished") && <LiveTradesFeed matchId={match.id} title="Últimas operações" max={match.status==="finished"?60:12} compact />}
           {fullView && <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>

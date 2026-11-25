@@ -386,3 +386,74 @@ async function deliverTest(db: Db, key: string, png: Uint8Array): Promise<{ sent
   await db.from("alert_deliveries").insert({ alert_key: key, channel: "telegram", ok: r.ok, detail: r.detail });
   return { sent: r.ok ? 1 : 0 };
 }
+
+/**
+ * The card of a bot pick for the Resultados page (owner 2026-11-25: "coloca isso na aba de resultados, uma coisa mais
+ * top"): the entry card while open (live state, money, who entered), the result card once the official winner is in.
+ */
+export async function pickCardSvg(db: Db, matchId: string, now = Date.now()): Promise<string | null> {
+  const { FIX_BOT } = await import("./engine/fix-bot");
+  const [{ data: picks }, { data: m }] = await Promise.all([
+    db.from("fix_paper_entries").select("match_id,side,team,price,stake_usd,fee_usd,entered_at,analysis,condition_id,score,stage").eq("match_id", matchId).eq("version", FIX_BOT.version).limit(1),
+    db.from("matches").select(MATCH_SEL).eq("id", matchId).maybeSingle(),
+  ]);
+  const p = picks?.[0];
+  if (!p || !m || (p.side !== "A" && p.side !== "B")) return null;
+  const done = m.status === "finished" && !!m.winner_team_id;
+  return cardSvg(db, done ? "relatorio" : "palpite", p, m, await footerLine(db, now), now);
+}
+
+/**
+ * Everything the interactive pick panel of Resultados needs (owner 2026-11-25: "algo em que eu possa mexer no gráfico,
+ * saber como o bot pensou, mexer nas estatísticas"): the pick and its moves, the match state, the chosen side's odds
+ * line with the money per hour, who entered, the money by phase, the why once finished and the bot's chat.
+ */
+export async function pickDetail(db: Db, matchId: string, now = Date.now()) {
+  const { FIX_BOT, oddsLine, matchPhases, whoEntered, outcomeWhy, botProfit } = await import("./engine/fix-bot");
+  const { BRAIN } = await import("./engine/bot-brain");
+  const { loadIntegrityInput } = await import("./integrity-monitor.server");
+  const { readEliteList } = await import("./elite-wallets.server");
+  const [{ data: picks }, { data: m }, { data: chat }] = await Promise.all([
+    db.from("fix_paper_entries").select("match_id,side,team,price,stake_usd,fee_usd,entered_at,analysis,condition_id,score,stage").eq("match_id", matchId).eq("version", FIX_BOT.version).limit(1),
+    db.from("matches").select(MATCH_SEL).eq("id", matchId).maybeSingle(),
+    db.from("bot_chat").select("key,kind,action,text,state,at").eq("match_id", matchId).eq("version", BRAIN.version).order("at", { ascending: true }).limit(300),
+  ]);
+  const p = picks?.[0];
+  if (!p || !m || (p.side !== "A" && p.side !== "B")) return null;
+  const side = p.side as Side;
+  const { a, b } = names(m);
+  const loaded = await loadIntegrityInput(db, matchId, now).catch(() => null);
+  const moves = await pickMoves(db, matchId);
+  const winner: Side | null = m.status === "finished" && m.winner_team_id ? (m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null) : null;
+  const alertMs = Date.parse(p.entered_at);
+  const info = await marketInfo(String(p.condition_id ?? ""));
+  const live = m.status === "live" ? await liveState(info?.eventId ?? null, a, b).catch(() => null) : null;
+  let chart: { line: { t: number; p: number }[]; bars: { t: number; usd: number }[]; kickoffMs: number; endMs: number } | null = null;
+  let phases: ReturnType<typeof matchPhases> = [];
+  let who: ReturnType<typeof whoEntered> = [];
+  let why: string[] = [];
+  if (loaded) {
+    const input = loaded.input;
+    const endMs = winner ? Math.min(now, Math.max(input.kickoffMs + 3_600_000, ...input.trades.map((t) => t.ts))) : now;
+    const from = Math.min(alertMs, input.kickoffMs) - 12 * 3_600_000;
+    const { hourlyBars } = await import("./engine/chart-card");
+    const lineA = oddsLine(input, endMs, from);
+    chart = { line: lineA.map((q) => ({ t: q.t, p: side === "A" ? q.p : 1 - q.p })),
+      bars: hourlyBars(input.trades.filter((t) => t.price > 0.02 && t.price < 0.98).map((t) => ({ ts: t.ts, usd: t.size * t.price })), from, endMs, 30 * 60_000),
+      kickoffMs: input.kickoffMs, endMs };
+    phases = matchPhases(input, alertMs, endMs);
+    const elite = new Map<string, string | null>((await readEliteList(db).catch(() => [])).map((e: any) => [e.address, e.username || e.note || null]));
+    who = whoEntered(input, side, alertMs, elite, 8);
+    if (winner) why = outcomeWhy(input, side, alertMs, endMs, winner === side);
+  }
+  const profit = botProfit({ side, price: Number(p.price), stakeUsd: Number(p.stake_usd), feeUsd: Number(p.fee_usd) || 0, winner, finished: m.status === "finished", moves });
+  return {
+    matchId, teamA: a, teamB: b, side, team: String(p.team), tournament: m.tournament?.name ?? null, format: m.format ?? null,
+    status: m.status as string, winner, score: m.team1_score != null && m.team2_score != null ? [Number(m.team1_score), Number(m.team2_score)] as [number, number] : null,
+    live: live ? { map: live.map, series: live.series, rounds: (() => { const c = live.maps.find((x) => !x.finished && x.seq === live.map); return c ? [c.a, c.b] as [number, number] : null; })() } : null,
+    url: info?.url ?? null, nowPrice: priceOf(info, String(p.team)),
+    entry: { at: alertMs, price: Number(p.price), stakeUsd: Number(p.stake_usd), score: Number(p.score) || 0, stage: String(p.stage), analysis: p.analysis ?? null },
+    moves, profit, chart, phases, who, why,
+    chat: (chat ?? []).map((c: any) => ({ key: c.key, kind: c.kind, action: c.action, text: c.text, state: c.state, at: Date.parse(c.at) })),
+  };
+}
