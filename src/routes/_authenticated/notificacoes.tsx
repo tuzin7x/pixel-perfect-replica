@@ -25,7 +25,7 @@ function NotificationsPage() {
       <PageHeader
         eyebrow="Sua conta"
         title="Notificações"
-        description="Resultados dos seus palpites na Arena e avisos da plataforma. Só você vê as suas."
+        description="Seus avisos."
         right={q.unread > 0 ? (
           <Button variant="outline" onClick={() => mark.mutate("all")} disabled={mark.isPending}>
             Marcar todas como lidas ({q.unread})

@@ -23,7 +23,7 @@ describe("bot pick fix-bot-v1 (owner 2026-11-25)", () => {
   it("enters one US$ 100 unit at the last price + 1¢, with the money of the 6 h before and the odds before", () => {
     const e = botEntryNow(input(trades), "A", now, ["r1", "r2", "r3", "r4"])!;
     expect(e.price).toBe(0.63);
-    expect(e.stakeUsd).toBe(100);
+    expect(e.stakeUsd).toBe(50);
     expect(e.feeUsd).toBeGreaterThan(0);
     expect(e.analysis.money6h.total).toBe(Math.round(630 + 300 + 4 + 62));
     expect(e.analysis.money6h.wallets).toBe(3);
@@ -41,7 +41,7 @@ describe("bot pick fix-bot-v1 (owner 2026-11-25)", () => {
   it("alert text is short: team, odd, money, odds move, index, unit", () => {
     const t = botPickText("Power Rangers x PuckChamp", { team: "Power Rangers", price: 0.63, stakeUsd: 100, analysis: { money6h: { total: 945, wallets: 3, sideShare: 0.98 }, priceBefore: 0.66, reasons: ["Uma carteira fez 86% do dinheiro"] } }, 72, "live", "mapa 2 (1–0)");
     expect(t.title).toBe("🎯 BETAR: Power Rangers @ 1,59");
-    expect(t.detail).toBe("Power Rangers x PuckChamp · 🔴 ao vivo · mapa 2 (1–0)\n\n💰 US$ 945 em 6 h · 98% em Power Rangers\n📈 Odd 1,52 → 1,59\n🚨 Índice 72 · Suspeita alta\n🎯 Unidade US$ 100");
+    expect(t.detail).toBe("Power Rangers x PuckChamp · 🔴 ao vivo · mapa 2 (1–0)\n\n💰 US$ 945 em 6 h · 98% em Power Rangers\n📈 Odd 1,52 → 1,59\n🚨 Índice 72 · Suspeita alta\n🎯 Entrada US$ 100 · banca de US$ 100 no jogo");
   });
   it("no entry below odd 1,30 (a decided match)", () => {
     expect(botEntryNow(input([tr({ ts: 1, price: 0.8 })]), "A", 2, [])).toBeNull();
@@ -58,7 +58,7 @@ describe("bot pick fix-bot-v1 (owner 2026-11-25)", () => {
     const s = botScore([row({}), row({ matchId: "y", winner: "B" }), row({ matchId: "z", finished: false, winner: null })]);
     expect(s).toMatchObject({ picks: 3, settled: 2, won: 1, staked: 200, profit: 0, roi: 0, implied: 0.5, edgePp: 0 });
     expect(botProfit(row({ price: 0.8 }))).toBeCloseTo(25);
-    expect(botScoreLine(s, "do dia")).toBe("🎯 Palpites do bot do dia: 3 (1 ✅ 1 ❌ · 1 em aberto) · +US$ 0 · ROI +0% (unidade US$ 100)");
+    expect(botScoreLine(s, "do dia")).toBe("🎯 Palpites do bot do dia: 3 (1 ✅ 1 ❌ · 1 em aberto) · +US$ 0 · ROI +0% (banca US$ 100 por jogo)");
   });
 });
 
@@ -83,5 +83,16 @@ describe("who entered and why it won or lost (owner 2026-11-25)", () => {
     ]), "A", K - H, K + 3 * H, false);
     expect(why[0]).toMatch(/^Ao vivo o dinheiro foi contra: US\$ 1\.800 em PuckChamp/);
     expect(why).toContain("1 carteira(s) do alerta trocaram de lado para PuckChamp.");
+  });
+});
+
+describe("position with moves (owner 2026-11-25: entry US$ 50, reinforcement US$ 50, sale)", () => {
+  const r = { side: "A" as const, price: 0.5, stakeUsd: 50, feeUsd: 0, winner: "A" as const, finished: true };
+  it("reinforced and won: every share pays US$ 1", () => {
+    expect(botProfit({ ...r, moves: [{ kind: "reforco", usd: 50, price: 0.4, shares: 125, feeUsd: 0, at: 0 }] })).toBeCloseTo(100 + 125 - 100);
+  });
+  it("sold: proceeds minus cost, whatever the winner", () => {
+    expect(botProfit({ ...r, winner: "B", moves: [{ kind: "venda", usd: 30, price: 0.3, shares: 100, feeUsd: 0, at: 0 }] })).toBeCloseTo(-20);
+    expect(botProfit({ ...r, finished: false, winner: null, moves: [{ kind: "venda", usd: 30, price: 0.3, shares: 100, feeUsd: 0, at: 0 }] })).toBeCloseTo(-20);
   });
 });

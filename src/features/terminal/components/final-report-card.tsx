@@ -17,7 +17,7 @@ export function FinalReportCard({ matchId }: { matchId: string }) {
       <ul className="mt-2 space-y-1 text-sm">
         {r.lines.map((l, i) => <li key={i} className="flex gap-2"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" /><span>{l}</span></li>)}
       </ul>
-      <p className="mt-2 text-[10px] text-muted-foreground">Gerado quando a partida acabou, com o que o 7x observou. O índice é um indício, não prova de manipulação.</p>
+      <p className="mt-2 text-[10px] text-muted-foreground">Indício, não prova.</p>
     </section>
   );
 }

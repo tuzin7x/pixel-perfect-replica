@@ -176,7 +176,7 @@ export function MarketFlowView() {
         icon={Activity}
         eyebrow="Como o dinheiro está circulando"
         title="Fluxo de Mercado"
-        description="Analise volume e carteiras por partida, lado e mercado/mapa antes ou durante o jogo. Os valores representam as operações observadas, não o mercado inteiro."
+        description="Volume e carteiras por partida, lado e mapa."
       />
       <TerminalExplain title="O que significa fluxo líquido?">
         É o valor comprado menos o valor vendido nas operações registradas. O fluxo ajuda a observar

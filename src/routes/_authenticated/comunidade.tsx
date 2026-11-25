@@ -64,7 +64,7 @@ function CommunityPage() {
       <PageHeader
         eyebrow="Arena de Palpites"
         title="Comunidade"
-        description="Converse sobre as partidas e veja quem está no topo da Arena. Seja respeitoso: posts ofensivos são ocultados pela moderação."
+        description="Converse sobre as partidas."
       />
       {d && !d.available && (
         <Card className="mb-5 p-5 text-sm text-muted-foreground">

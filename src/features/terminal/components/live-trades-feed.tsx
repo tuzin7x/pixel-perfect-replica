@@ -180,7 +180,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
           {trades.length > visible.length ? `Mostrar mais (${trades.length - visible.length}${q.data?.partial ? "+" : ""} restantes)` : "Mostrar o jogo inteiro"}
         </button>
         )}
-      <p className="px-3 py-2 text-[10px] text-muted-foreground">Fonte: blockchain (Polygon) via coletor em tempo real, com a API da Polymarket como reserva. Compras de {usd(150)}+ repetidas marcam a carteira como suspeita. Negócios a 99¢+ (resgate depois do resultado) não aparecem. Fato observado, não prova.</p>
+      <p className="px-3 py-2 text-[10px] text-muted-foreground">Fonte: blockchain (Polygon) e Polymarket.</p>
     </section>
   );
 }

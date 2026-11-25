@@ -40,7 +40,7 @@ export function MatchMarketsPanel({ matchId }: { matchId: string }) {
         : q.isError ? <p className="px-3 py-4 text-sm text-red-300">Não foi possível ler os mercados agora.</p>
         : !m ? <p className="px-3 py-4 text-sm text-muted-foreground">Ainda não vimos operações nos mercados deste jogo.</p>
         : <MarketBody m={m} />}
-      <p className="px-3 pb-2.5 text-[10px] text-muted-foreground">Total = compras observadas em cada lado. Entrada = uma carteira numa transação. Holders = quem ainda tem cotas daquele lado (compras − vendas), em US$ pagos. Fonte: blockchain + API da Polymarket; amostra observada pelo 7x.</p>
+      <p className="px-3 pb-2.5 text-[10px] text-muted-foreground">Holders = quem ainda tem cotas daquele lado.</p>
     </section>
   );
 }

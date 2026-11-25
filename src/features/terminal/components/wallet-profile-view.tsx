@@ -183,7 +183,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Perfil de uma carteira observada" title="Entenda a atividade desta carteira"
         icon={Wallet}
-        description="Explore cada compra e venda, os mercados negociados e as posições que conseguimos reconstruir. Operações observadas não são o saldo completo da conta."
+        description="Compras, vendas e posições desta carteira."
       />
       <FollowWalletActions address={address} />
       <WalletSuspicionHistory address={address} />

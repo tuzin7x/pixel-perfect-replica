@@ -52,7 +52,7 @@ export function WalletSuspicionHistory({ address }: { address: string }) {
             ))}
           </ol>
         )}
-      <p className="mt-2 text-[11px] text-muted-foreground">Reincidente = suspeita por conta própria em 2 ou mais partidas, ou numa partida que chegou a Suspeita alta no índice de fix (últimos 60 dias). Ela entra já marcada nos próximos jogos. Indício, não prova.</p>
+      <p className="mt-2 text-[11px] text-muted-foreground">Reincidente = suspeita em 2+ partidas nos últimos 60 dias.</p>
     </section>
   );
 }

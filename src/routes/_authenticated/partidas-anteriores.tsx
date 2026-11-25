@@ -106,7 +106,7 @@ function PastMatches2026(){
   const hasNext=(page+1)*PAGE_SIZE<total;
   return <AppShell>
     <PageHeader eyebrow="Partidas encerradas" title="Resultados de 2026"
-      description="Resultados oficiais de Counter-Strike disponíveis na PandaScore. Todas as equipes e campeonatos da fonte, sem corte por ranking ou tier."/>
+      description="Resultados oficiais (PandaScore)."/>
     {page===0&&!term&&<JustEnded/>}
     <Card className="mb-5 space-y-3 p-4">
       <form className="flex flex-col gap-2 sm:flex-row" onSubmit={e=>{

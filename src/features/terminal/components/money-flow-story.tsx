@@ -127,7 +127,7 @@ export function MoneyFlowBoard() {
   return (
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Fixers" title="Fluxo do dinheiro" icon={Activity}
-        description="Só partidas ao vivo: para qual time e mapa o dinheiro está indo agora, o que mudou nos últimos minutos e cada operação em tempo real." />
+        description="Para onde o dinheiro vai agora, nos jogos ao vivo." />
       <LatencyStrip screenUpdatedAt={q.dataUpdatedAt || undefined} />
       <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="as partidas" />
       {q.data && !rows.length && <TerminalEmpty title="Nenhuma partida ao vivo agora">Quando uma partida de CS2 com mercado na Polymarket começar, o fluxo dela aparece aqui em tempo real.</TerminalEmpty>}

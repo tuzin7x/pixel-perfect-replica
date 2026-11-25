@@ -141,7 +141,7 @@ export function chartCardSvg(c: ChartCardInput): string {
   const stats: [string, string][] = [
     ["DINHEIRO 6 H", `${usd(c.money6h.total)}${share}`],
     ["ODD", `${c.priceBefore ? odd(c.priceBefore) : "—"} → ${odd(c.entryPrice)}${c.priceStart && r ? ` → ${odd(c.priceStart)}` : ""}`],
-    ["UNIDADE", usd(c.stakeUsd)],
+    ["ENTRADA", `${usd(c.stakeUsd)} de US$ 100`],
   ];
   const head = r
     ? `<text x="${cx}" y="226" font-size="16" font-weight="bold" fill="#fff" opacity="0.85" text-anchor="middle" letter-spacing="4">${r.won ? "GANHOU" : "PERDEU"}</text>`

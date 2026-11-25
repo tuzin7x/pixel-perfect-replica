@@ -139,7 +139,7 @@ describe("live tracking panel (container)", () => {
   it("without a linked market there is no read at all and an honest message", () => {
     const h = harness([async () => ok(event())]);
     render(<MatchLiveStatus quote={undefined} team1="A" team2="B" tz="UTC" deps={h.deps} />);
-    expect(screen.getByText(/Sem mercado da Polymarket vinculado/)).toBeTruthy();
+    expect(screen.getByText(/Sem mercado da Polymarket para esta partida/)).toBeTruthy();
     expect(screen.getByText("Sem fonte")).toBeTruthy();
     expect(screen.queryByText(/placar esportivo público/)).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();

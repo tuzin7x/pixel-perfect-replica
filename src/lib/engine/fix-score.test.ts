@@ -57,7 +57,7 @@ describe("fix score v2", () => {
     expect(keys).toEqual(expect.arrayContaining(["elite", "contas_juntas", "contra_placar", "volume_tier", "historico_time"]));
     expect(r.reasons.find((x) => x.key === "elite")!.text).toMatch(/sharp/);
     expect(r.reasons.find((x) => x.key === "elite")!.points).toBeLessThan(0); // v5: proven bettors lower the suspicion
-    expect(r.version).toBe("fix-v8");
+    expect(r.version).toBe("fix-v9");
     // v6: accounts up to 4 months old on the money side are "contas novas", with their ages.
     const nova = r.reasons.find((x) => x.key === "carteiras_novas");
     expect(nova?.points).toBe(20);

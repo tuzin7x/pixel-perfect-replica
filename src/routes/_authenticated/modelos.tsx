@@ -40,7 +40,7 @@ function ModelLabPage() {
   return (
     <AppShell>
       <PageHeader eyebrow="Transparência" title="Laboratório de modelos"
-        description="Como o 7x é calibrado e quais modelos novos estão sendo provados com jogos reais antes de poderem decidir um palpite." />
+        description="Modelos em teste com jogos reais." />
       {/* The yardstick is the market close (designer + quant review 2026-11-09). */}
       <MarketRealityBanner className="mb-6" />
       {q.isPending && <Card className="p-6 text-sm text-muted-foreground">Carregando…</Card>}

@@ -35,7 +35,7 @@ export function MonitoredMatchesList() {
   return (
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Partidas" title="Partidas com mercado na Polymarket" icon={Activity}
-        description="Só jogos com mercado comprovadamente ligado à partida. Ao vivo primeiro, depois as de maior suspeita." />
+        description="Ao vivo primeiro, depois os mais suspeitos." />
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-0 flex-1 basis-56">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
