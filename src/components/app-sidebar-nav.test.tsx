@@ -27,7 +27,7 @@ describe("navigation by task (redesign 2026-11-23)", () => {
   it("the Fixers workspace keeps every old terminal page reachable as a sub-tab", () => {
     route.pathname = "/pro-terminal/wallets";
     render(<WorkspaceTabs isAdmin />);
-    for (const label of ["Ao vivo", "Alertas", "Resultados", "Radar", "Carteiras", "Para seguir"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    for (const label of ["Ao vivo", "Alertas", "Resultados", "Radar", "Carteiras", "Carteira elite"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
     // Secondary pages behind "Mais" (owner 2026-11-24: shorter tab bar), still one click away.
     expect(screen.queryByRole("link", { name: "Sinais" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mais" }));

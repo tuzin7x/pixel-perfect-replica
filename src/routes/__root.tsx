@@ -41,10 +41,27 @@ function NotFoundComponent() {
   );
 }
 
+/** A tab opened before the last publish asks for page files that no longer exist: reload once to get the new site. */
+export const STALE_BUILD = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk|ChunkLoadError|Unable to preload CSS/i;
+function reloadOnceForNewBuild(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem("7x-stale-reload") ?? 0);
+    if (Date.now() - last < 60_000) return false;
+    sessionStorage.setItem("7x-stale-reload", String(Date.now()));
+  } catch { /* no storage: still reload once */ }
+  window.location.reload();
+  return true;
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("vite:preloadError", (e) => { e.preventDefault(); reloadOnceForNewBuild(); });
+}
+
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
+    // Owner 2026-11-25 ("quando eu aperto quebra"): an old tab after a publish reloads itself instead of breaking.
+    if (STALE_BUILD.test(String((error as Error)?.message ?? error)) && reloadOnceForNewBuild()) return;
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 

@@ -18,7 +18,7 @@ const TAG: Record<string, { label: string; tone: string; hint: string }> = {
   timing: { label: "antecipou o mercado", tone: "border-zinc-400/50 text-zinc-200", hint: "Entrou na última hora antes do jogo e o lado subiu 5¢+ até o início. Sozinho não é suspeita." },
   coordenada: { label: "entrada coordenada", tone: "border-zinc-400/50 text-zinc-200", hint: "2+ outras carteiras entraram no mesmo resultado em até 10 min, com valores parecidos. Sozinho não é suspeita." },
   com_elite: { label: "andou junto com elite", tone: "border-yellow-400/50 text-yellow-200", hint: "Comprou o mesmo resultado (US$ 200+) até 10 min depois de uma carteira elite 👑. Sozinho não é suspeita." },
-  perfil_elite: { label: "perfil de elite", tone: "border-yellow-400/50 text-yellow-200", hint: "Aposta parecida com as carteiras elite 👑 (nota 70+ em Para seguir). Sozinho não é suspeita." },
+  perfil_elite: { label: "perfil de elite", tone: "border-yellow-400/50 text-yellow-200", hint: "Aposta parecida com as carteiras elite 👑 (nota 70+ em Carteira elite). Sozinho não é suspeita." },
   mercado_especifico: { label: "mercado específico", tone: "border-zinc-400/50 text-zinc-200", hint: "US$ 300+ pré-jogo em mapa, handicap ou total, metade ou mais do que apostou. Sozinho não é suspeita." },
   reincidente: { label: "reincidente", tone: "border-red-500 bg-red-500/20 text-red-200", hint: "Já foi suspeita em 2+ partidas, ou numa partida com Suspeita alta no índice de fix" },
   nova: { label: "conta nova", tone: "border-amber-500/50 text-amber-300", hint: "Conta criada na Polymarket há até 4 meses" },
