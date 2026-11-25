@@ -454,6 +454,6 @@ export async function pickDetail(db: Db, matchId: string, now = Date.now()) {
     url: info?.url ?? null, nowPrice: priceOf(info, String(p.team)),
     entry: { at: alertMs, price: Number(p.price), stakeUsd: Number(p.stake_usd), score: Number(p.score) || 0, stage: String(p.stage), analysis: p.analysis ?? null },
     moves, profit, chart, phases, who, why,
-    chat: (chat ?? []).map((c: any) => ({ key: c.key, kind: c.kind, action: c.action, text: c.text, state: c.state, at: Date.parse(c.at) })),
+    chat: (await import("./engine/bot-brain")).finishedChat<{ key: string; kind: string; action: string | null; text: string; state: string | null; at: number }>((chat ?? []).map((c: any) => ({ key: c.key as string, kind: c.kind, action: c.action, text: c.text as string, state: c.state, at: Date.parse(c.at) })), m.status === "finished"),
   };
 }

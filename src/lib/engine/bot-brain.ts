@@ -155,3 +155,13 @@ export function moveText(m: BrainMove, team: string, usdAmount: number, result: 
     ? `COLOQUEI MAIS: ${usd(usdAmount)} em ${team} a ${odd(m.price)}, porque ${m.reason}.`
     : `VENDI TUDO a ${odd(m.price)}, porque ${m.reason}.${result !== null ? ` Resultado: ${result >= 0 ? "+" : "−"}${usd(Math.abs(result))}.` : ""}`;
 }
+
+/**
+ * Reading of stored chat messages of a finished match (owner 2026-11-25: "partida acabou, sigo segurando?"): the last
+ * map's message, written before the end was known, no longer says "sigo segurando". Display only; rows stay as stored.
+ */
+export function finishedChat<T extends { key: string; text: string }>(rows: T[], finished: boolean): T[] {
+  if (!finished) return rows;
+  const last = rows.filter((r) => /^mapa:\d+:fim$/.test(r.key)).map((r) => Number(r.key.split(":")[1])).reduce((a, b) => Math.max(a, b), 0);
+  return rows.map((r) => (r.key === `mapa:${last}:fim` ? { ...r, text: r.text.replace(/ Bom para a minha posição; sigo segurando\.| Ruim para mim, mas uma série não acaba num mapa\./, " Fim da série.") } : r));
+}

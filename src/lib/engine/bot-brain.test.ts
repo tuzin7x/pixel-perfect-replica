@@ -52,3 +52,14 @@ describe("the deciding map (owner 2026-11-25: 'partida acabou, sigo segurando?')
     expect(t.find((x) => x.key === "mapa:1:fim")!.text).toMatch(/uma série não acaba num mapa/);
   });
 });
+
+describe("stored chat of a finished match", () => {
+  it("the last map no longer says 'sigo segurando'", async () => {
+    const { finishedChat } = await import("./bot-brain");
+    const rows = [{ key: "mapa:2:fim", text: "A fechou o mapa 2 (13–9). Bom para a minha posição; sigo segurando." }, { key: "mapa:3:fim", text: "A fechou o mapa 3 (13–4). Bom para a minha posição; sigo segurando." }];
+    const out = finishedChat(rows, true);
+    expect(out[0]!.text).toMatch(/sigo segurando/);
+    expect(out[1]!.text).toBe("A fechou o mapa 3 (13–4). Fim da série.");
+    expect(finishedChat(rows, false)).toBe(rows);
+  });
+});

@@ -20,11 +20,11 @@ export async function readEliteList(db: Db) {
   const { data, error } = await db.from("elite_wallets").select("address,note,created_at").order("created_at", { ascending: false });
   if (error) throw new Error("elite_wallets: " + error.message);
   // Name and realized profit from the same public profile the candidates use (12 h cache per wallet).
-  const { walletProfile } = await import("./elite-candidates.server");
+  const { walletPublic } = await import("./elite-candidates.server");
   return Promise.all((data ?? []).map(async (r: any) => {
     const a = String(r.address).toLowerCase();
-    const p = await walletProfile(a).catch(() => ({ profile: null, name: null }));
-    return { address: a, note: r.note ?? "", addedAt: Date.parse(r.created_at), username: p.name, pnl: p.profile?.pnl ?? null };
+    const p = await walletPublic(a).catch(() => ({ pnl: null, name: null }));
+    return { address: a, note: r.note ?? "", addedAt: Date.parse(r.created_at), username: p.name, pnl: p.pnl ?? null };
   }));
 }
 
