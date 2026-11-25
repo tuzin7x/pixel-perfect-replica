@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowDown, ExternalLink, Radio } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { divergence, marketChance, scoreWinProb } from "@/lib/engine/live-win-prob";
 import { liveFreshness, type LiveIdentity, type LiveReject } from "@/lib/polymarket/sports-live";
 import { SPORTS_POLL_MS, useSportsLive, type SportsLiveDeps, type SportsLiveView } from "@/lib/polymarket/use-sports-live";
+const LiveLogPanel = lazy(() => import("@/components/live-log-panel").then((m) => ({ default: m.LiveLogPanel })));
 
 /**
  * "Acompanhamento ao vivo": the official sports state (series in maps, current map, rounds when the
@@ -35,10 +36,12 @@ const PROBLEM: Record<LiveReject, string> = {
 };
 const iso = (ms: number) => new Date(ms).toISOString();
 
-export function MatchLiveStatus({ quote, team1, team2, tz, deps, preMatchA }: {
+export function MatchLiveStatus({ quote, team1, team2, tz, deps, preMatchA, withLog = false }: {
   quote: QuoteResult | undefined | null; team1: string; team2: string; tz: string; deps?: SportsLiveDeps;
   /** Opening market chance of team 1 (series), the starting strength of "chance pelo placar". */
   preMatchA?: number | null | undefined;
+  /** Owner 2026-11-25: the full Live Log panel (match page and Fixers analysis); the short list otherwise. */
+  withLog?: boolean;
 }) {
   const identity = liveIdentityFromQuote(quote);
   const live = useSportsLive(identity, { t1: team1, t2: team2 }, identity !== null, deps);
@@ -47,8 +50,10 @@ export function MatchLiveStatus({ quote, team1, team2, tz, deps, preMatchA }: {
   const s = live.state.snapshot;
   return (
     <>
-      <LiveStatusCard linked={identity !== null} view={live} now={now} team1={team1} team2={team2} tz={tz} sourceUrl={quote?.marketUrl ?? null} />
+      <LiveStatusCard linked={identity !== null} view={live} now={now} team1={team1} team2={team2} tz={tz} sourceUrl={quote?.marketUrl ?? null} showLog={!(withLog && identity && quote)} />
       {s && !s.ended && <ScoreVsPrice snapshot={s} askA={quote?.team1?.ask ?? null} askB={quote?.team2?.ask ?? null} preA={preMatchA ?? null} team1={team1} team2={team2} />}
+      {/* Owner 2026-11-25: the detailed Live Log (rounds, odds, money, wallets, with milliseconds). */}
+      {withLog && identity && quote && <Suspense fallback={null}><LiveLogPanel entries={live.state.entries} quote={quote} matchId={quote.matchId} team1={team1} team2={team2} tz={tz} /></Suspense>}
     </>
   );
 }
@@ -95,8 +100,10 @@ export function ScoreVsPrice({ snapshot, askA, askB, preA, team1, team2 }: {
 }
 
 /** Presentational (pure render of one view of the live state); tested at 360 px. */
-export function LiveStatusCard({ linked, view: live, now, team1, team2, tz, sourceUrl }: {
+export function LiveStatusCard({ linked, view: live, now, team1, team2, tz, sourceUrl, showLog = true }: {
   linked: boolean; view: SportsLiveView; now: number; team1: string; team2: string; tz: string; sourceUrl: string | null;
+  /** The short score list; hidden when the full Live Log panel is shown below. */
+  showLog?: boolean;
 }) {
   const s = live.state.snapshot;
   const fresh = liveFreshness({ restReadAt: live.rest.readAt, restFailing: live.rest.failing,
@@ -151,7 +158,7 @@ export function LiveStatusCard({ linked, view: live, now, team1, team2, tz, sour
             </p>
           </>
         )}
-        {linked && <LiveLog entries={live.state.entries} dropped={live.state.dropped} tz={tz} />}
+        {linked && showLog && <LiveLog entries={live.state.entries} dropped={live.state.dropped} tz={tz} />}
         <p className="text-[10px] leading-4 text-muted-foreground">
           {linked && <>Fonte: placar esportivo público da Polymarket ({fresh === "realtime" || live.ws.status === "open" ? "canal em tempo real" : "conectando ao canal em tempo real"}).{" "}</>}
           Abates, bomba e eventos dentro do round: sem fonte autorizada gratuita, nada é estimado. Só exibição: não muda palpite nem resultado.
