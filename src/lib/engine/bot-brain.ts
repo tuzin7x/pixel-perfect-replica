@@ -122,8 +122,11 @@ export function think(i: BrainInput): Thought[] {
       if (!m.finished && m.a + m.b >= 12) out.push({ key: `mapa:${m.seq}:metade`, kind: "placar", text: `Metade do mapa ${m.seq}: ${i.teamA} ${m.a}–${m.b} ${i.teamB}.` });
       if (m.finished) {
         const w: Side = m.a > m.b ? "A" : "B";
-        const mine = p && !p.observed ? (p.side === w ? " Bom para a minha posição; sigo segurando." : " Ruim para mim, mas uma série não acaba num mapa.") : "";
-        out.push({ key: `mapa:${m.seq}:fim`, kind: "placar", action: p && !p.observed ? "segurar" : undefined, text: `${name(w)} fechou o mapa ${m.seq} (${Math.max(m.a, m.b)}–${Math.min(m.a, m.b)}).${mine}` });
+        // The map that decides the series is not "sigo segurando" (owner 2026-11-25): the closing message follows.
+        const decides = l.finished && m.seq === Math.max(...l.maps.filter((x) => x.finished).map((x) => x.seq));
+        const mine = decides ? ` ${name(w)} venceu a série ${l.series[0]}–${l.series[1]}.`
+          : p && !p.observed ? (p.side === w ? " Bom para a minha posição; sigo segurando." : " Ruim para mim, mas uma série não acaba num mapa.") : "";
+        out.push({ key: `mapa:${m.seq}:fim`, kind: "placar", action: p && !p.observed && !decides ? "segurar" : undefined, text: `${name(w)} fechou o mapa ${m.seq} (${Math.max(m.a, m.b)}–${Math.min(m.a, m.b)}).${mine}` });
       }
     }
   }
