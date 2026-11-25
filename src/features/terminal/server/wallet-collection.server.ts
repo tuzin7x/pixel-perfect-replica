@@ -146,6 +146,13 @@ export async function handleWalletCollection(
         } catch {
           console.warn("External alert channel unavailable; collection retained.");
         }
+        // Daily report at midnight, Brasília (owner 2026-11-25); does nothing at any other hour.
+        try {
+          const { sendDailyTelegramReport } = await import("@/lib/alerts.server");
+          await sendDailyTelegramReport(supabaseAdmin);
+        } catch {
+          console.warn("Daily Telegram report unavailable; collection retained.");
+        }
       }
       return result;
     }

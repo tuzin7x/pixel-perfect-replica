@@ -368,34 +368,82 @@ export async function readLatency(db: Db, now = Date.now()) {
  */
 export async function sendTelegramAlerts(db: Db, now = Date.now()) {
   const token = process.env["TELEGRAM_BOT_TOKEN"]?.trim();
-  const chat = process.env["TELEGRAM_CHAT_ID"]?.trim();
-  if (!token || !chat) return { sent: 0, skipped: "sem_credenciais" };
+  const owner = process.env["TELEGRAM_CHAT_ID"]?.trim();
+  if (!token || !owner) return { sent: 0, skipped: "sem_credenciais" };
   const { readFlags } = await import("./ops-control.server");
   if (!(await readFlags(db)).alerts) return { sent: 0, skipped: "desligado" };
   const { items } = await readAlerts(db, "00000000-0000-0000-0000-000000000000", now, 2, true);
-  // The owner's choices in the bot menu (/start): categories, importance and pause.
-  const { readTgPrefs } = await import("./telegram-bot.server");
+  // Same filter as the Fixers bell (owner 2026-11-25): elite, genuinely suspicious and elite candidates, plus the final
+  // report of a match where one of them appeared.
+  const { bellKind } = await import("./engine/alert-filter");
+  const walletItems = items.filter((i) => bellKind(i) !== null);
+  const matchesWith = new Set(walletItems.map((i) => i.wallet?.matchId ?? i.link?.params?.matchId).filter(Boolean) as string[]);
+  const eligible = items.filter((i) => bellKind(i) !== null || (i.key.startsWith("relatorio:") && matchesWith.has(i.link?.params?.matchId ?? "")));
+  if (!eligible.length) return { sent: 0 };
+  const { readTgPrefs, telegramChats } = await import("./telegram-bot.server");
   const { wants } = await import("./engine/telegram-menu");
-  const prefs = await readTgPrefs(db).catch(() => null);
-  const due = items.filter((i) => (prefs ? wants(prefs, i, now) : i.priority <= 2));
-  if (!due.length) return { sent: 0 };
-  const { data: done } = await db.from("alert_deliveries").select("alert_key").eq("channel", "telegram").in("alert_key", due.map((i) => i.key));
-  const already = new Set((done ?? []).map((d: any) => d.alert_key as string));
+  const chats = await telegramChats(db);
   let sent = 0;
-  for (const i of due.filter((x) => !already.has(x.key)).slice(0, 10)) {
-    const text = `${i.priority === 1 ? "🚨" : "⚠️"} ${i.title}\n${i.detail}`;
-    let ok = false, detail = "";
-    try {
-      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(5000),
-        body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
-      });
-      ok = res.ok; detail = ok ? "" : `HTTP ${res.status}`;
-    } catch (e) {
-      detail = e instanceof Error ? e.message.slice(0, 120) : "erro";
+  for (const chat of chats) {
+    // Each chat has its own menu choices; the owner's chat keeps the original delivery keys.
+    const prefs = await readTgPrefs(db, chat).catch(() => null);
+    const due = eligible.filter((i) => (prefs ? wants(prefs, i, now) : i.priority <= 2));
+    if (!due.length) continue;
+    const keyOf = (k: string) => (chat === owner ? k : `${k}#${chat}`);
+    const { data: done } = await db.from("alert_deliveries").select("alert_key").eq("channel", "telegram").in("alert_key", due.map((i) => keyOf(i.key)));
+    const already = new Set((done ?? []).map((d: any) => d.alert_key as string));
+    for (const i of due.filter((x) => !already.has(keyOf(x.key))).slice(0, 10)) {
+      const text = `${i.priority === 1 ? "🚨" : "⚠️"} ${i.title}\n${i.detail}`;
+      const r = await sendTg(token, chat, text);
+      await db.from("alert_deliveries").insert({ alert_key: keyOf(i.key), channel: "telegram", ok: r.ok, detail: r.detail });
+      if (r.ok) sent++;
     }
-    await db.from("alert_deliveries").insert({ alert_key: i.key, channel: "telegram", ok, detail });
-    if (ok) sent++;
+  }
+  return { sent };
+}
+
+async function sendTg(token: string, chat: string, text: string, markdown = false): Promise<{ ok: boolean; detail: string }> {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true, ...(markdown ? { parse_mode: "Markdown" } : {}) }),
+    });
+    return { ok: res.ok, detail: res.ok ? "" : `HTTP ${res.status}` };
+  } catch (e) {
+    return { ok: false, detail: e instanceof Error ? e.message.slice(0, 120) : "erro" };
+  }
+}
+
+/**
+ * Daily report at midnight, Brasília time (owner 2026-11-25): once per chat per day, the summary of the day that just
+ * ended (same numbers as Fixers › Resultados do dia, pre-match reading only). Runs from the frequent job; does
+ * nothing outside 00:00-00:59 in Brasília.
+ */
+export async function sendDailyTelegramReport(db: Db, now = Date.now()) {
+  const token = process.env["TELEGRAM_BOT_TOKEN"]?.trim();
+  const owner = process.env["TELEGRAM_CHAT_ID"]?.trim();
+  if (!token || !owner) return { sent: 0, skipped: "sem_credenciais" };
+  const BRT = -3 * 3_600_000;
+  const local = new Date(now + BRT);
+  if (local.getUTCHours() !== 0) return { sent: 0, skipped: "fora_do_horario" };
+  const dayStartUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - 1) - BRT;
+  const day = new Date(dayStartUtc + BRT).toISOString().slice(0, 10);
+  const { telegramChats } = await import("./telegram-bot.server");
+  const chats = await telegramChats(db);
+  const keyOf = (chat: string) => (chat === owner ? `diario:${day}` : `diario:${day}#${chat}`);
+  const { data: done } = await db.from("alert_deliveries").select("alert_key").eq("channel", "telegram").in("alert_key", chats.map(keyOf));
+  const already = new Set((done ?? []).map((d: any) => d.alert_key as string));
+  const pending = chats.filter((c) => !already.has(keyOf(c)));
+  if (!pending.length) return { sent: 0 };
+  const { readDailyReport } = await import("./daily-report.server");
+  const { dailyTelegramText } = await import("./engine/daily-report");
+  const report = await readDailyReport(db, dayStartUtc, dayStartUtc + 86_400_000);
+  const text = dailyTelegramText(report, day.split("-").reverse().slice(0, 2).join("/"), "https://screenshot-to-story-504.lovable.app/pro-terminal/relatorio");
+  let sent = 0;
+  for (const chat of pending) {
+    const r = await sendTg(token, chat, text);
+    await db.from("alert_deliveries").insert({ alert_key: keyOf(chat), channel: "telegram", ok: r.ok, detail: r.detail });
+    if (r.ok) sent++;
   }
   return { sent };
 }

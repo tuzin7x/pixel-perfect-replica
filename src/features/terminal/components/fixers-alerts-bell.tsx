@@ -10,20 +10,8 @@ import { useAdminAlerts } from "./suspicious-notifier";
 const hhmm = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const TONE = { 1: "bg-red-500", 2: "bg-amber-400", 3: "bg-zinc-500" } as const;
 
-/**
- * What the Fixers bell shows (owner 2026-11-25): only elite wallets, genuinely suspicious wallets (possible insider,
- * marked by the team, repeat offender) and elite candidates. Pure.
- */
-export type BellKind = "elite" | "suspeita" | "candidata";
-export function bellKind(i: { wallet?: { kind: string; reasons: string[] } | undefined }): BellKind | null {
-  const w = i.wallet;
-  if (!w) return null;
-  if (w.kind === "elite") return "elite";
-  const r = new Set(w.reasons ?? []);
-  if (r.has("insider") || r.has("marcada") || r.has("reincidente")) return "suspeita";
-  if (r.has("candidata_elite")) return "candidata";
-  return null;
-}
+import { bellKind, type BellKind } from "@/lib/engine/alert-filter";
+export { bellKind };
 const LABEL: Record<BellKind, string> = { elite: "carteira elite 👑", suspeita: "carteira suspeita", candidata: "candidata a elite" };
 const KIND_TXT: Record<string, string> = { entrou: "entrou", aumentou: "aumentou", saiu: "saiu", trocou_de_lado: "trocou de lado", elite: "entrou" };
 
