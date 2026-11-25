@@ -241,3 +241,18 @@ export const getDailyReport = createServerFn({ method: "GET" })
     return sharedCached(`daily-report-v3:${data.fromMs}:${data.toMs}`, { ttlMs: past ? 3_600_000 : 120_000, staleMs: past ? 24 * 3_600_000 : 600_000 },
       () => readDailyReport(supabaseAdmin, data.fromMs, data.toMs));
   });
+
+/** GRID live score of the series via Polymarket (owner 2026-11-25): null when this event has no GRID coverage. */
+export const getGridLive = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { eventId: string }) => {
+    const id = String(i?.eventId ?? "");
+    if (!/^\d{1,12}$/.test(id)) throw new Error("Evento inválido.");
+    return { eventId: id };
+  })
+  .handler(async ({ data }) => {
+    const { gridSeriesIdOf, gridSeriesState } = await import("./grid-live.server");
+    const seriesId = await gridSeriesIdOf(data.eventId);
+    if (!seriesId) return { seriesId: null, state: null, at: Date.now() };
+    return { seriesId, state: await gridSeriesState(seriesId), at: Date.now() };
+  });

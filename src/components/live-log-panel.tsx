@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Copy, Pause, Play, ScrollText } from "lucide-react";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
-import { getLiveTrades } from "@/lib/integrity-monitor.functions";
+import { getGridLive, getLiveTrades } from "@/lib/integrity-monitor.functions";
+import { gridLines, type GridSeriesState } from "@/lib/engine/grid-score";
 import { currentUserQuery } from "@/lib/queries";
 import { useEliteSet } from "@/lib/use-elite-wallets";
 import { usePendingTrades } from "@/features/terminal/components/use-pending-trades";
@@ -43,6 +44,21 @@ export function LiveLogPanel({ entries, quote, matchId, team1, team2, tz }: {
     const row = oddsMoveRow(last.current, { p, at: now }, team1, team2);
     if (row) { last.current = { p, at: now }; setOddsRows((r) => [row, ...r].slice(0, 200)); }
   }, [bid, ask, team1, team2]);
+  // GRID score via Polymarket (owner 2026-11-25): round by round, read every 1,5 s while the series is on.
+  const readGrid = useServerFn(getGridLive);
+  const grid = useQuery({ queryKey: ["grid-live", quote?.eventId ?? ""], queryFn: () => readGrid({ data: { eventId: quote!.eventId } }), enabled: !!quote?.eventId,
+    refetchInterval: (q) => (q.state.data && !q.state.data.seriesId ? false : q.state.data?.state?.finished ? false : 1500), staleTime: 1000, meta: { persist: false } });
+  const [gridRows, setGridRows] = useState<LogRow[]>([]);
+  const lastGrid = useRef<GridSeriesState | null>(null);
+  useEffect(() => {
+    const st = grid.data?.state;
+    if (!st) return;
+    const now = Date.now();
+    const lines = gridLines(lastGrid.current, st, team1, team2);
+    lastGrid.current = st;
+    if (lines.length) setGridRows((r) => [...lines.map((l, k) => ({ id: `grid:${l.key}`, at: now + k / 1000, kind: "placar" as const, tone: l.side === 0 ? ("a" as const) : l.side === 1 ? ("b" as const) : null,
+      text: `${l.text} · GRID` })), ...r].slice(0, 300));
+  }, [grid.data, team1, team2]);
   // Confirmed fills (staff: the same read as "Operações ao vivo") and orders matched before the block.
   const read = useServerFn(getLiveTrades);
   const trades = useQuery({ queryKey: ["integrity", "trades", matchId], queryFn: () => read({ data: { matchId } }), enabled: staff, staleTime: 1000, refetchInterval: 15_000 });
@@ -59,8 +75,10 @@ export function LiveLogPanel({ entries, quote, matchId, team1, team2, tz }: {
       totalUsd: t.totalUsd, role: elite.has(t.wallet.toLowerCase()) ? "elite" : t.marked ? "suspeita" : null,
     }));
     const pend = pending.filter((p) => p.usd >= 100 && p.price > 0.02 && p.price < 0.98).map((p) => pendingRow({ ...p, market: marketChip(p.market) }));
-    return markBeforeScore(mergeLog(sports, oddsRows, pend, fills));
-  }, [entries, oddsRows, trades.data, pending, elite, team1, team2]);
+    // With GRID, its round-by-round score replaces the slower sports channel rounds.
+    const score = gridRows.length ? sports.filter((r) => !/round/i.test(r.text)) : sports;
+    return markBeforeScore(mergeLog(gridRows, score, oddsRows, pend, fills));
+  }, [entries, oddsRows, trades.data, pending, elite, team1, team2, gridRows]);
   const rows = (paused ?? live).filter((r) => filter === "tudo" || r.kind === filter);
   const copy = () => { void navigator.clipboard?.writeText(rows.slice().reverse().map((r) => `${clockMs(r.at, tz)}  ${r.text}`).join("\n")).catch(() => {}); };
   return (
@@ -101,7 +119,7 @@ export function LiveLogPanel({ entries, quote, matchId, team1, team2, tz }: {
         })}
       </ol>
       <p className="border-t px-3 py-1.5 text-[10px] text-muted-foreground">
-        Fontes: placar oficial da Polymarket, livro de ofertas (CLOB) e blockchain. Abates, bomba e economia ficam de fora: não há fonte gratuita autorizada.
+        Fontes: placar da Polymarket{grid.data?.seriesId ? " (GRID, round a round)" : ""}, livro de ofertas (CLOB) e blockchain. Em CS2 a Polymarket não publica abates, jogadores vivos nem economia (esse painel dela existe só para LoL).
         {!staff && " Apostas aparecem só para a equipe."}
       </p>
     </section>
