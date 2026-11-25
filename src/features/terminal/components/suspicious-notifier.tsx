@@ -59,9 +59,24 @@ export function useFixersRealtime(enabled: boolean) {
   }, [enabled, client]);
 }
 
+/** The page's own data first (owner 2026-11-25, "Ao vivo abaixo de 1 s"): the bell asks once the browser is idle after
+ * the first paint (at most 1,5 s later); later refreshes and realtime pushes are unchanged. */
+function useAfterFirstPaint(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const w = window as any;
+    if (typeof w.requestIdleCallback === "function") { const id = w.requestIdleCallback(() => setReady(true), { timeout: 1500 }); return () => w.cancelIdleCallback?.(id); }
+    const t = setTimeout(() => setReady(true), 800);
+    return () => clearTimeout(t);
+  }, []);
+  return ready;
+}
+
 export function useAdminAlerts(enabled: boolean) {
   const read = useServerFn(getAlerts);
-  return useQuery({ queryKey: ["alerts"], queryFn: () => read(), enabled, staleTime: 15_000, refetchInterval: 30_000, refetchIntervalInBackground: false, retry: 0, meta: { persist: false } });
+  const idle = useAfterFirstPaint();
+  return useQuery({ queryKey: ["alerts"], queryFn: () => read(), enabled: enabled && idle, staleTime: 15_000, refetchInterval: 30_000, refetchIntervalInBackground: false, retry: 0, meta: { persist: false } });
 }
 
 export const NOTICE_SECONDS = 8;

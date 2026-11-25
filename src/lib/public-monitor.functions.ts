@@ -20,8 +20,19 @@ export type PublicMonitorStats = {
 
 let cache: { at: number; data: PublicMonitorStats } | null = null;
 
+/**
+ * Landing numbers (owner 2026-11-25, "entro no site, tem um delay e depois aparecem as informações"): kept ready in the
+ * shared cache and served at once (refreshed in the background when older than 60 s), and rendered with the page.
+ */
 export const getPublicMonitorStats = createServerFn({ method: "GET" }).handler(async (): Promise<PublicMonitorStats> => {
   if (cache && Date.now() - cache.at < 60_000) return cache.data;
+  const { sharedCached } = await import("./shared-cache.server");
+  const data = await sharedCached("public-monitor-v2", { ttlMs: 60_000, staleMs: 6 * 3_600_000 }, computePublicMonitorStats);
+  cache = { at: Date.now(), data };
+  return data;
+});
+
+async function computePublicMonitorStats(): Promise<PublicMonitorStats> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db: any = supabaseAdmin;
   const now = Date.now();
@@ -65,6 +76,5 @@ export const getPublicMonitorStats = createServerFn({ method: "GET" }).handler(a
     ticker: [...live.map((m) => item(m, "live")), ...upcoming.slice(0, 14).map((m) => item(m, "upcoming"))].slice(0, 16),
     updatedAt: new Date().toISOString(),
   };
-  cache = { at: Date.now(), data };
   return data;
-});
+}

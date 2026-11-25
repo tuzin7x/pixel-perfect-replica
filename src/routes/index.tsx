@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { IntelLanding } from "@/components/landing/intel-landing";
+import { getPublicMonitorStats } from "@/lib/public-monitor.functions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -12,5 +13,11 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  // The numbers come with the page (ready in the shared cache), not after it; a failure leaves the client to read them.
+  loader: async ({ context }) => {
+    // At most 1,5 s: the page never waits longer than that for the numbers (the client finishes the read).
+    const read = (context as any).queryClient?.ensureQueryData({ queryKey: ["public_monitor_stats_v1"], queryFn: () => getPublicMonitorStats(), staleTime: 60_000 });
+    try { await Promise.race([read, new Promise((r) => setTimeout(r, 1500))]); } catch { /* client read */ }
+  },
   component: IntelLanding,
 });
