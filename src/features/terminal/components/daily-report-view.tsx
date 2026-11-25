@@ -135,7 +135,8 @@ function Trajectory({ bot }: { bot: BotBlock }) {
   }, [curve, start, end]);
   const W = 1200, H = 300, L = 8, R = 8, T = 30, B = 34;
   const last = pts.list.length ? pts.list[pts.list.length - 1]!.cum : pts.base;
-  const series = [{ t: start, v: pts.base }, ...pts.list.map((c) => ({ t: c.at, v: c.cum })), { t: Math.min(now, end), v: last }];
+  // Steps: flat until each pick, then the jump of its result (no fake gradual growth).
+  const series = [{ t: start, v: pts.base }, ...pts.list.flatMap((c, i) => [{ t: c.at, v: i ? pts.list[i - 1]!.cum : pts.base }, { t: c.at, v: c.cum }]), { t: Math.min(now, end), v: last }];
   const vals = series.map((p) => p.v).concat(0);
   const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || 100) * 0.18;
   const y0 = lo - pad, y1 = hi + pad;
