@@ -1,4 +1,4 @@
-name: Public repository security audit
+name: 7x · auditoria de segurança
 
 on:
   push:

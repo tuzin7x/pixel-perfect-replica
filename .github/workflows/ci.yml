@@ -1,13 +1,7 @@
-name: CS2 Intelligence checks
+name: 7x Intelligence checks
 
-# Public repository: hosted Linux CI, one run on each main update.
-# Run full TypeScript, frontend, ML and SQL guard tests before releasing.
+# One run on each main update (self-hosted runner, no hosted minutes): TypeScript, frontend, ML and SQL guard tests.
 on:
-  pull_request:
-    branches: [refactor/7x-settlement-pages-stage3-20261122]
-    paths:
-      - "src/**"
-      - ".github/workflows/ci.yml"
   push:
     branches: [main]
     paths:

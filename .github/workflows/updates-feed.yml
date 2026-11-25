@@ -1,4 +1,4 @@
-name: CS2 Intelligence release notes
+name: 7x · notas de versão
 
 # Runs on a schedule instead of on every push: an automatic commit right
 # after each Lovable sync raced the editor and caused sync conflicts.

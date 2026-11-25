@@ -1,4 +1,4 @@
-name: CS2 Intelligence full professional roster import
+name: 7x · importação de elencos
 
 on:
   # No schedule since 2026-11-10: the managed scheduler runs the roster backfill (/api/public/jobs/agents),

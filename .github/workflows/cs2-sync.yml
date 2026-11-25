@@ -1,4 +1,4 @@
-name: CS2 PandaScore sync
+name: 7x · sincronização PandaScore
 
 on:
   # GitHub Actions budget (2026-11-10): the managed scheduler is the primary feed
