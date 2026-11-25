@@ -158,6 +158,8 @@ export async function loadIntegrityInput(
   db: Db,
   matchId: string,
   now = Date.now(),
+  /** Only these wallets' trades (fast alert path, owner 2026-11-24): each wallet's tags depend on its own fills only. */
+  onlyWallets?: string[],
 ): Promise<LoadedIntegrity | null> {
   const { data: m, error } = await db
     .from("matches")
@@ -183,15 +185,22 @@ export async function loadIntegrityInput(
   const walletIds = new Map<string, string>();
   const PAGE = 1000,
     MAX = 500_000; // owner 2026-11-24: no practical cap (safety ceiling only)
-  if (conds.length) {
+  let walletIdFilter: string[] | null = null;
+  if (onlyWallets) {
+    const { data: wa } = onlyWallets.length ? await db.from("wallet_addresses").select("id").in("address", onlyWallets.map((w) => w.toLowerCase())) : { data: [] };
+    walletIdFilter = (wa ?? []).map((r: any) => r.id as string);
+  }
+  if (conds.length && (!walletIdFilter || walletIdFilter.length)) {
     for (let from = 0; from < MAX; from += PAGE) {
-      const { data, error: te } = await db
+      let wq = db
         .from("wallet_trades")
         .select(
           "id,wallet_id,condition_id,side,outcome,outcome_index,size,price,timestamp,received_at,transaction_hash,wallet:wallet_addresses(address,first_observed_at)",
         )
         .in("condition_id", conds)
-        .lte("received_at", new Date(now).toISOString())
+        .lte("received_at", new Date(now).toISOString());
+      if (walletIdFilter) wq = wq.in("wallet_id", walletIdFilter);
+      const { data, error: te } = await wq
         .order("timestamp", { ascending: true })
         .order("id", { ascending: true })
         .range(from, from + PAGE - 1);
@@ -224,14 +233,18 @@ export async function loadIntegrityInput(
     const seen = new Set(trades.map((t) => `${t.txHash ?? ""}|${t.wallet.toLowerCase()}|${t.conditionId.toLowerCase()}|${t.side}`));
     // Every on-chain fill of the match (a single request stopped at 1 000 rows; 21 matches had more).
     const { fetchAllRows } = await import("./db-pages.server");
-    const { data: live, error: lfe } = await fetchAllRows<any>((from, to) => db
+    const { data: live, error: lfe } = await fetchAllRows<any>((from, to) => {
+      let lq = db
       .from("live_fills")
       .select("tx_hash,log_index,wallet,condition_id,side,outcome_index,outcome,size,price,block_time,received_at")
       .in("condition_id", (conds as string[]).map((c) => c.toLowerCase()))
-      .lte("received_at", new Date(now).toISOString())
+      .lte("received_at", new Date(now).toISOString());
+      if (onlyWallets) lq = lq.in("wallet", onlyWallets.map((w) => w.toLowerCase()));
+      return lq
       .order("block_time", { ascending: true })
       .order("log_index", { ascending: true })
-      .range(from, to));
+      .range(from, to);
+    });
     if (!lfe) {
       for (const r of live ?? []) {
         const key = `${r.tx_hash}|${r.wallet}|${r.condition_id}|${r.side}`;
@@ -629,7 +642,7 @@ export async function setSuspiciousWallet(db: Db, userId: string, address: strin
  * suspicious wallet enters, adds, leaves or switches side. Each event once (event_key). Feeds the alert center
  * and Telegram.
  */
-export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline = now + 20_000, onlyMatches?: string[]) {
+export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline = now + 20_000, onlyMatches?: string[], walletsByMatch?: Map<string, string[]>) {
   const { matchBettors, isSuspicious } = await import("./engine/match-bettors");
   // Every minute (owner 2026-11-23: "tempo real"): only fixtures whose markets received new fills in the last 3 min.
   let freshMatches: Set<string>;
@@ -653,7 +666,9 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
   let recorded = 0, elite = 0;
   for (const row of rows) {
     if (Date.now() > deadline - 2_000) break;
-    const loaded = await loadIntegrityInput(db, row.matchId, now);
+    const only = walletsByMatch?.get(row.matchId);
+    if (walletsByMatch && !only?.length) continue;
+    const loaded = await loadIntegrityInput(db, row.matchId, now, only);
     if (!loaded) continue;
     const r = matchBettors(loaded.input, now, sets.marked, sets.repeat);
     const byWallet = new Map(r.bettors.map((b) => [b.wallet, b]));
@@ -681,7 +696,7 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
       if (!error) recorded += out.length;
     }
     // Smart money (owner 2026-11-23): buys of US$ 300+ by elite wallets (public Polymarket profit), recorded once.
-    elite += await recordEliteEntries(db, row.matchId, loaded, now).catch(() => 0);
+    if (!walletsByMatch) elite += await recordEliteEntries(db, row.matchId, loaded, now).catch(() => 0);
   }
   return { matches: rows.length, recorded, elite };
 }
