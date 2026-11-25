@@ -8,7 +8,7 @@ import { aggregateFills, type RawFill } from "./engine/live-trades";
 type Db = any;
 const WINDOW_MS = 3 * 3_600_000;
 
-export async function readLiveTrades(db: Db, matchId: string | null, now = Date.now()) {
+export async function readLiveTrades(db: Db, matchId: string | null, now = Date.now(), full = false) {
   const { listIntegrityMatches, readSuspiciousSets } = await import("./integrity-monitor.server");
   const rows = await listIntegrityMatches(db, now);
   const scope = matchId ? rows.filter((r) => r.matchId === matchId)
@@ -17,12 +17,12 @@ export async function readLiveTrades(db: Db, matchId: string | null, now = Date.
   const { readCollectorHeartbeat, COLLECTOR_STALE_MS } = await import("./live-fills.server");
   const beat = await readCollectorHeartbeat(db).catch(() => null);
   const collectorUp = beat === null ? null : now - beat < COLLECTOR_STALE_MS;
-  if (!ids.length) return { trades: [], asOf: now, collectorUp, markets: [] as { condition: string; ended: boolean; winnerName: string | null; volumeUsd: number }[] };
+  if (!ids.length) return { trades: [], asOf: now, collectorUp, markets: [] as { condition: string; ended: boolean; winnerName: string | null; volumeUsd: number | null }[], partial: false };
   // One match: every trade of the match, ended markets included (owner 2026-11-24: "deixar registrado").
   const since = new Date(matchId ? 0 : now - WINDOW_MS).toISOString();
   const [{ data: lf }, { data: links }] = await Promise.all([
     import("./db-pages.server").then(({ fetchAllRows }) => fetchAllRows<any>((from, to) => db.from("live_fills").select("tx_hash,wallet,side,token_id,condition_id,outcome,size,usd,block_time,received_at,match_id")
-      .in("match_id", ids).gte("received_at", since).order("received_at", { ascending: false }).order("log_index", { ascending: true }).range(from, to), matchId ? 500_000 : 4000)),
+      .in("match_id", ids).gte("received_at", since).order("received_at", { ascending: false }).order("log_index", { ascending: true }).range(from, to), matchId ? (full ? 500_000 : 3000) : 4000)),
     db.from("match_market_links").select("match_id,condition_id,market_name").in("match_id", ids).limit(500),
   ]);
   const condMatch = new Map<string, string>((links ?? []).map((l: any) => [String(l.condition_id).toLowerCase(), l.match_id]));
@@ -38,7 +38,7 @@ export async function readLiveTrades(db: Db, matchId: string | null, now = Date.
     const { fetchAllRows } = await import("./db-pages.server");
     const { data: wt } = await fetchAllRows<any>((from, to) => db.from("wallet_trades")
       .select("transaction_hash,side,outcome,size,price,value_usd,timestamp,token_id,condition_id,wallet:wallet_addresses(address)")
-      .in("condition_id", conds).gte("timestamp", since).order("timestamp", { ascending: false }).order("id", { ascending: true }).range(from, to), matchId ? 500_000 : 2000);
+      .in("condition_id", conds).gte("timestamp", since).order("timestamp", { ascending: false }).order("id", { ascending: true }).range(from, to), matchId ? (full ? 500_000 : 2000) : 2000);
     for (const r of wt ?? []) {
       const wallet = String(r.wallet?.address ?? "").toLowerCase();
       const tx = String(r.transaction_hash ?? "").toLowerCase();
@@ -50,15 +50,17 @@ export async function readLiveTrades(db: Db, matchId: string | null, now = Date.
     }
   }
   const valid = fills.filter((x) => Number.isFinite(x.ts) && x.usd > 0);
-  const trades = matchId ? aggregateFills(valid, undefined, Number.MAX_SAFE_INTEGER) : aggregateFills(valid);
+  // First read of a match: its latest fills only (≈0,5 s); the whole match when the viewer asks for more.
+  const trades = matchId ? aggregateFills(valid, undefined, full ? Number.MAX_SAFE_INTEGER : 300) : aggregateFills(valid);
+  const partial = !!matchId && !full;
   // Per market of one match: ended / winner (Gamma, shared 30 s) and the money that entered it (every buy, any size).
-  let markets: { condition: string; ended: boolean; winnerName: string | null; volumeUsd: number }[] = [];
+  let markets: { condition: string; ended: boolean; winnerName: string | null; volumeUsd: number | null }[] = [];
   if (matchId && conds.length) {
     const { marketStatuses } = await import("./integrity-monitor.server");
     const st = await marketStatuses(conds as string[]).catch(() => new Map());
     const vol = new Map<string, number>();
     for (const x of valid) if (x.side === "BUY") vol.set(x.condition, (vol.get(x.condition) ?? 0) + x.usd);
-    markets = (conds as string[]).map((c) => { const k = c.toLowerCase(); const s: any = st.get(k); return { condition: k, ended: !!s?.ended, winnerName: s?.winnerName ?? null, volumeUsd: vol.get(k) ?? 0 }; });
+    markets = (conds as string[]).map((c) => { const k = c.toLowerCase(); const s: any = st.get(k); return { condition: k, ended: !!s?.ended, winnerName: s?.winnerName ?? null, volumeUsd: partial ? null : vol.get(k) ?? 0 }; });
   }
   const addrs = [...new Set(trades.map((t) => t.wallet))];
   const [{ data: ws }, sets] = await Promise.all([
@@ -68,7 +70,7 @@ export async function readLiveTrades(db: Db, matchId: string | null, now = Date.
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
   const label = new Map(rows.map((r) => [r.matchId, `${r.teamA} x ${r.teamB}`]));
   return {
-    asOf: now, collectorUp, markets,
+    asOf: now, collectorUp, markets, partial,
     trades: trades.map((t) => ({
       ...t, alias: alias.get(t.wallet) ?? null, market: marketName.get(t.condition) || null,
       match: t.matchId ? label.get(t.matchId) ?? null : null,

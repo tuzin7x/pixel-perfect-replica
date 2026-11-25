@@ -56,7 +56,9 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
   const [shown, setShown] = useState(max);
   const read = useServerFn(getLiveTrades);
   const key = ["integrity", "trades", matchId ?? "all"] as const;
-  const q = useQuery({ queryKey: key, queryFn: () => read({ data: { matchId } }), staleTime: 1000, refetchInterval: 15_000, refetchIntervalInBackground: false });
+  // Whole match only once the viewer asks past the first page (owner 2026-11-25: fast first view, nothing left out).
+  const [full, setFull] = useState(false);
+  const q = useQuery({ queryKey: full ? [...key, "full"] : key, queryFn: () => read({ data: { matchId, full } }), placeholderData: (prev) => prev, staleTime: 1000, refetchInterval: 15_000, refetchIntervalInBackground: false });
   const client = useQueryClient();
   const [min, setMin] = useState<number>(20);
   const [now, setNow] = useState(() => Date.now());
@@ -97,7 +99,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
   // Ended markets stay with their history (owner 2026-11-24): status per market key, from the match's markets.
   const status = useMemo(() => {
     const byCond = new Map((q.data?.markets ?? []).map((m) => [m.condition, m]));
-    const out = new Map<string, { ended: boolean; winnerName: string | null; volumeUsd: number }>();
+    const out = new Map<string, { ended: boolean; winnerName: string | null; volumeUsd: number | null }>();
     for (const t of q.data?.trades ?? []) {
       const k = marketKey(t.market), m = byCond.get(t.condition);
       if (m && !out.has(k)) out.set(k, m);
@@ -156,7 +158,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
         <p className="mx-3 mt-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm" data-market-ended="">
           <b>{market.startsWith("MAPA") ? `Mapa ${market.slice(5)} encerrado` : `${marketLabel(market)} · encerrado`}</b>
           {picked.winnerName ? <> · vencedor <b className="text-emerald-300">{picked.winnerName}</b></> : " · aguardando o resultado oficial"}
-          <span className="block text-[11px] text-muted-foreground">Dinheiro que entrou neste mercado: <b className="text-foreground">{usd(picked.volumeUsd)}</b> · histórico de quem comprou abaixo</span>
+          <span className="block text-[11px] text-muted-foreground">{picked.volumeUsd != null ? <>Dinheiro que entrou neste mercado: <b className="text-foreground">{usd(picked.volumeUsd)}</b> · </> : null}histórico de quem comprou abaixo</span>
         </p>
       )}
       {q.isLoading ? <p className="px-3 py-4 text-sm text-muted-foreground">Carregando operações…</p>
@@ -168,9 +170,9 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
             {visible.map((t) => <TradeRow key={t.id} t={t} now={now} isNew={fresh.has(t.id)} showMatch={!matchId} ended={!!status.get(marketKey(t.market))?.ended} />)}
           </ol>
         )}
-      {trades.length > visible.length && (
-        <button type="button" onClick={() => setShown((n) => n + 100)} className="mx-3 mt-1 min-h-8 w-[calc(100%-1.5rem)] rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground">
-          Mostrar mais ({trades.length - visible.length} restantes)
+      {(trades.length > visible.length || q.data?.partial) && (
+        <button type="button" onClick={() => { setShown((n) => n + 100); if (q.data?.partial) setFull(true); }} className="mx-3 mt-1 min-h-8 w-[calc(100%-1.5rem)] rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground">
+          {trades.length > visible.length ? `Mostrar mais (${trades.length - visible.length}${q.data?.partial ? "+" : ""} restantes)` : "Mostrar o jogo inteiro"}
         </button>
         )}
       <p className="px-3 py-2 text-[10px] text-muted-foreground">Fonte: blockchain (Polygon) via coletor em tempo real, com a API da Polymarket como reserva. Compras de {usd(150)}+ repetidas marcam a carteira como suspeita. Negócios a 99¢+ (resgate depois do resultado) não aparecem. Fato observado, não prova.</p>

@@ -133,10 +133,10 @@ export const getWalletSuspicionHistory = createServerFn({ method: "GET" })
 // at once (stale-while-revalidate, recomputed in the background); new fills still reach the screen by Realtime.
 export const getLiveTrades = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .validator((i: { matchId?: string | null }) => {
+  .validator((i: { matchId?: string | null; full?: boolean }) => {
     const id = i?.matchId ?? null;
     if (id !== null && !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Partida inválida.");
-    return { matchId: id };
+    return { matchId: id, full: i?.full === true };
   })
   .handler(async ({ context, data }) => {
     const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
@@ -145,7 +145,7 @@ export const getLiveTrades = createServerFn({ method: "GET" })
     const { readLiveTrades } = await import("./live-trades.server");
     const { sharedCached } = await import("./shared-cache.server");
     // Memory only, 1,5 s: absorbs a burst of viewers refreshing on the same insert without delaying the feed.
-    return sharedCached(`live-trades-v2:${data.matchId ?? "all"}`, { ttlMs: 1500, staleMs: 60_000 }, () => readLiveTrades(supabaseAdmin, data.matchId));
+    return sharedCached(`live-trades-v3:${data.matchId ?? "all"}${data.full ? ":full" : ""}`, { ttlMs: 1500, staleMs: 60_000 }, () => readLiveTrades(supabaseAdmin, data.matchId, Date.now(), data.full));
   });
 
 /** Marcar ou desmarcar uma carteira como suspeita (gera avisos quando ela entrar ou sair de um jogo). */
