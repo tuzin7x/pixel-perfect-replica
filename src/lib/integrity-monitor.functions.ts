@@ -274,7 +274,7 @@ export const getMatchPhases = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
     const { sharedCached } = await import("./shared-cache.server");
-    return sharedCached(`match-phases-v1:${data.matchId}`, { ttlMs: 5 * 60_000, staleMs: 3_600_000 }, async () => {
+    return sharedCached(`match-phases-v2:${data.matchId}`, { ttlMs: 5 * 60_000, staleMs: 3_600_000 }, async () => {
       const { FIX_BOT, matchPhases, oddsLine, seriesPriceAt } = await import("./engine/fix-bot");
       const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
       const { loadIntegrityInput } = await import("./integrity-monitor.server");
@@ -291,7 +291,7 @@ export const getMatchPhases = createServerFn({ method: "GET" })
       const input = loaded.input;
       return {
         teamA: input.teamA, teamB: input.teamB, kickoffMs: input.kickoffMs, alertMs, endMs,
-        phases: matchPhases(input, alertMs, endMs), line: oddsLine(input, endMs),
+        phases: matchPhases(input, alertMs, endMs), line: oddsLine(input, endMs, Math.min(alertMs ?? input.kickoffMs, input.kickoffMs) - 8 * 3_600_000),
         priceA: { before: alertMs ? seriesPriceAt(input, "A", alertMs - 6 * 3_600_000) : null, alert: alertMs ? seriesPriceAt(input, "A", alertMs) : null, start: seriesPriceAt(input, "A", input.kickoffMs) },
       };
     });
