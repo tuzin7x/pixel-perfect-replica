@@ -61,7 +61,7 @@ export const getMatchBettors = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readMatchBettors } = await import("./integrity-monitor.server");
     const { sharedCached } = await import("./shared-cache.server");
-    return sharedCached(`integrity-bettors-v1:${data}`, { ttlMs: 5000, staleMs: 0 }, () => readMatchBettors(supabaseAdmin, data));
+    return sharedCached(`integrity-bettors-v1:${data}`, { ttlMs: 5000, staleMs: 60_000 }, () => readMatchBettors(supabaseAdmin, data));
   });
 
 /** Mercados do jogo: dinheiro e % de carteiras por lado e maiores holders, em cada mercado (dona 2026-11-23). */
@@ -74,7 +74,7 @@ export const getMatchMarkets = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readMatchMarkets } = await import("./integrity-monitor.server");
     const { sharedCached } = await import("./shared-cache.server");
-    return sharedCached(`integrity-markets-v1:${data}`, { ttlMs: 4000, memoryOnly: true }, () => readMatchMarkets(supabaseAdmin, data));
+    return sharedCached(`integrity-markets-v2:${data}`, { ttlMs: 4000, staleMs: 60_000 }, () => readMatchMarkets(supabaseAdmin, data));
   });
 
 /** Validação do índice de fix: nível máximo de cada partida encerrada x resultado oficial (dona 2026-11-23). */
@@ -129,6 +129,8 @@ export const getWalletSuspicionHistory = createServerFn({ method: "GET" })
   });
 
 /** Feed ao vivo de operações de US$ 20+ (um jogo ou todos os jogos ao vivo/próximos), dona 2026-11-23. */
+// Speed (owner 2026-11-25): bettors, markets and the trades feed are kept in the shared cache across servers and served
+// at once (stale-while-revalidate, recomputed in the background); new fills still reach the screen by Realtime.
 export const getLiveTrades = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((i: { matchId?: string | null }) => {
@@ -143,7 +145,7 @@ export const getLiveTrades = createServerFn({ method: "GET" })
     const { readLiveTrades } = await import("./live-trades.server");
     const { sharedCached } = await import("./shared-cache.server");
     // Memory only, 1,5 s: absorbs a burst of viewers refreshing on the same insert without delaying the feed.
-    return sharedCached(`live-trades-v1:${data.matchId ?? "all"}`, { ttlMs: 1500, memoryOnly: true }, () => readLiveTrades(supabaseAdmin, data.matchId));
+    return sharedCached(`live-trades-v2:${data.matchId ?? "all"}`, { ttlMs: 1500, staleMs: 60_000 }, () => readLiveTrades(supabaseAdmin, data.matchId));
   });
 
 /** Marcar ou desmarcar uma carteira como suspeita (gera avisos quando ela entrar ou sair de um jogo). */

@@ -13,9 +13,11 @@ const n = (x: number) => Math.round(x).toLocaleString("pt-BR");
 const usdShort = (x: number) => (x >= 1_000_000 ? `US$ ${(x / 1_000_000).toFixed(1).replace(".", ",")} mi` : x >= 1000 ? `US$ ${Math.round(x / 1000)} mil` : `US$ ${n(x)}`);
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
-export function usePublicMonitorStats() {
+export function usePublicMonitorStats(initial?: PublicMonitorStats | null) {
   const read = useServerFn(getPublicMonitorStats);
-  return useQuery({ queryKey: ["public_monitor_stats_v1"], queryFn: () => read(), staleTime: 60_000, refetchInterval: 90_000, retry: 1 });
+  // `initial` = the numbers the server put in the page itself (owner 2026-11-25: no wait after the page shows).
+  return useQuery({ queryKey: ["public_monitor_stats_v1"], queryFn: () => read(), staleTime: 60_000, refetchInterval: 90_000, retry: 1,
+    ...(initial ? { initialData: initial, initialDataUpdatedAt: Date.parse(initial.updatedAt) || Date.now() } : {}) });
 }
 
 /** Terminal lines built only from real numbers (R10: nothing simulated). */
@@ -69,8 +71,8 @@ const FEATURES = [
   { icon: Wallet, title: "Copytrade com limites", text: "Siga uma carteira e copie dentro dos seus limites. Sua chave fica cifrada no seu navegador, nunca no servidor." },
 ];
 
-export function IntelLanding() {
-  const q = usePublicMonitorStats();
+export function IntelLanding({ initialStats = null }: { initialStats?: PublicMonitorStats | null } = {}) {
+  const q = usePublicMonitorStats(initialStats);
   const s = q.data;
   const signedIn = useHasLocalSession();
   const cta = signedIn
