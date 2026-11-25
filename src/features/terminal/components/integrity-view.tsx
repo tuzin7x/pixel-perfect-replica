@@ -20,6 +20,7 @@ import {
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { OrderTicketPanel } from "@/features/operations/order-ticket-panel";
 import { LiveTradesFeed } from "./live-trades-feed";
+import { FixersLiveLog } from "./fixers-live-log";
 import { FixValidationPanel } from "./fix-validation-panel";
 import { MatchMarketsPanel } from "./match-markets-panel";
 import { MoneyFlowStory } from "./money-flow-story";
@@ -405,6 +406,7 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
               );
             })()}
           </section>
+          {data.match.status === "live" && <FixersLiveLog matchId={data.match.matchId} teamA={data.match.teamA} teamB={data.match.teamB} timezone={timezone} />}
           <MatchMarketsPanel matchId={data.match.matchId} />
           <LiveTradesFeed matchId={data.match.matchId} max={40} />
           <MatchBettorsPanel matchId={data.match.matchId} />
