@@ -98,7 +98,7 @@ function shortLabel(name: string, kind: MarketKind, mapNumber: number | null): s
 /** Join dates already read from the public Polymarket profile (`wallet-intel-v1:*` rows), keyed by address. */
 export async function joinedFromCache(db: Db, addresses: string[]): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
-  const list = [...new Set(addresses.map((a) => a.toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a)))].slice(0, 1200);
+  const list = [...new Set(addresses.map((a) => a.toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a)))];
   for (let i = 0; i < list.length; i += 200) {
     const { data } = await db.from("shared_cache").select("key,payload").in("key", list.slice(i, i + 200).map((a) => `wallet-intel-v1:${a}`));
     for (const r of data ?? []) {
@@ -111,10 +111,12 @@ export async function joinedFromCache(db: Db, addresses: string[]): Promise<Reco
 }
 
 export async function listIntegrityMatches(db: Db, now = Date.now()): Promise<IntegrityMatchRow[]> {
-  const { data: links, error } = await db
+  const { fetchAllRows } = await import("./db-pages.server");
+  const { data: links, error } = await fetchAllRows<any>((from, to) => db
     .from("match_market_links")
     .select("match_id,condition_id")
-    .limit(2000);
+    .order("id", { ascending: true })
+    .range(from, to));
   if (error) throw new Error("match_market_links: " + error.message);
   const byMatch = new Map<string, number>();
   for (const l of links ?? []) byMatch.set(l.match_id, (byMatch.get(l.match_id) ?? 0) + 1);
@@ -180,7 +182,7 @@ export async function loadIntegrityInput(
   const outcomes = new Map<string, Map<number, string>>();
   const walletIds = new Map<string, string>();
   const PAGE = 1000,
-    MAX = 20_000;
+    MAX = 500_000; // owner 2026-11-24: no practical cap (safety ceiling only)
   if (conds.length) {
     for (let from = 0; from < MAX; from += PAGE) {
       const { data, error: te } = await db
@@ -220,13 +222,16 @@ export async function loadIntegrityInput(
   // Real-time on-chain fills (live_fills, migration 0193) not yet in wallet_trades: same wallet, tx and side = same fill.
   if (conds.length) {
     const seen = new Set(trades.map((t) => `${t.txHash ?? ""}|${t.wallet.toLowerCase()}|${t.conditionId.toLowerCase()}|${t.side}`));
-    const { data: live, error: lfe } = await db
+    // Every on-chain fill of the match (a single request stopped at 1 000 rows; 21 matches had more).
+    const { fetchAllRows } = await import("./db-pages.server");
+    const { data: live, error: lfe } = await fetchAllRows<any>((from, to) => db
       .from("live_fills")
       .select("tx_hash,log_index,wallet,condition_id,side,outcome_index,outcome,size,price,block_time,received_at")
       .in("condition_id", (conds as string[]).map((c) => c.toLowerCase()))
       .lte("received_at", new Date(now).toISOString())
       .order("block_time", { ascending: true })
-      .limit(10_000);
+      .order("log_index", { ascending: true })
+      .range(from, to));
     if (!lfe) {
       for (const r of live ?? []) {
         const key = `${r.tx_hash}|${r.wallet}|${r.condition_id}|${r.side}`;
@@ -523,7 +528,7 @@ export async function readRepeatOffenders(db: Db, now = Date.now()): Promise<Set
     const since = new Date(now - 60 * 86_400_000).toISOString();
     const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
     const [{ data: ev, error }, { data: hi }] = await Promise.all([
-      db.from("wallet_match_events").select("wallet,match_id,reasons,side").gte("event_at", since).limit(20000),
+      import("./db-pages.server").then(({ fetchAllRows }) => fetchAllRows<any>((from, to) => db.from("wallet_match_events").select("wallet,match_id,reasons,side").gte("event_at", since).order("event_at", { ascending: true }).order("id", { ascending: true }).range(from, to))),
       // Only the current index version counts (the v3 rows over-fired, owner 2026-11-24), on the side it pointed to.
       db.from("fix_snapshots").select("match_id,side,as_of").eq("level", "alta").eq("model_version", FIX_MODEL_VERSION).gte("as_of", since).order("as_of", { ascending: true }).limit(5000),
     ]);
@@ -594,10 +599,14 @@ export async function readMatchBettors(db: Db, matchId: string, now = Date.now()
     for (const w of missing) { const j = intel.get(w.toLowerCase())?.joinedAt; if (j) { joined[w] = j; joined[w.toLowerCase()] = j; } }
     r = matchBettors({ ...loaded.input, walletJoined: joined }, now, sets.marked, sets.repeat);
   }
-  const addrs = r.bettors.slice(0, 200).map((b) => b.wallet);
-  const { data: ws } = addrs.length ? await db.from("wallet_addresses").select("address,alias").in("address", addrs) : { data: [] };
+  const addrs = r.bettors.map((b) => b.wallet);
+  const ws: any[] = [];
+  for (let i = 0; i < addrs.length; i += 300) {
+    const { data } = await db.from("wallet_addresses").select("address,alias").in("address", addrs.slice(i, i + 300));
+    ws.push(...(data ?? []));
+  }
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
-  const bettors = r.bettors.slice(0, 200).map((b) => ({ ...b, alias: alias.get(b.wallet) ?? null, suspicious: isSuspicious(b, sets.followed), note: sets.notes.get(b.wallet.toLowerCase()) ?? null, followed: sets.followed.has(b.wallet.toLowerCase()) }));
+  const bettors = r.bettors.map((b) => ({ ...b, alias: alias.get(b.wallet) ?? null, suspicious: isSuspicious(b, sets.followed), note: sets.notes.get(b.wallet.toLowerCase()) ?? null, followed: sets.followed.has(b.wallet.toLowerCase()) }));
   const susp = new Set(bettors.filter((b) => b.suspicious).map((b) => b.wallet));
   return {
     match: loaded.match, leader: r.leader, total: r.bettors.length, bettors,
@@ -634,7 +643,7 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
     const freshConds = new Set((fresh ?? []).map((t: any) => String(t.condition_id).toLowerCase()));
     freshMatches = new Set((freshLive ?? []).map((r: any) => r.match_id as string).filter(Boolean));
     if (freshConds.size) {
-      const { data: links } = await db.from("match_market_links").select("match_id,condition_id").limit(3000);
+      const { data: links } = await (await import("@/lib/db-pages.server")).fetchAllRows<any>((from, to) => db.from("match_market_links").select("match_id,condition_id").order("id", { ascending: true }).range(from, to));
       for (const l of links ?? []) if (freshConds.has(String(l.condition_id).toLowerCase())) freshMatches.add(l.match_id as string);
     }
     if (!freshMatches.size) return { matches: 0, recorded: 0, elite: 0 };
@@ -642,7 +651,7 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
   const rows = (await listIntegrityMatches(db, now)).filter((r) => freshMatches.has(r.matchId) && (r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now < 6 * 3_600_000)));
   const sets = await readSuspiciousSets(db);
   let recorded = 0, elite = 0;
-  for (const row of rows.slice(0, 25)) {
+  for (const row of rows) {
     if (Date.now() > deadline - 2_000) break;
     const loaded = await loadIntegrityInput(db, row.matchId, now);
     if (!loaded) continue;
@@ -787,12 +796,14 @@ export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()
   const { marketHolders } = await import("./engine/market-holders");
   const loaded = await loadIntegrityInput(db, matchId, now);
   if (!loaded) return null;
-  const markets = marketHolders(loaded.input, now, 5);
-  const addrs = [...new Set(markets.flatMap((m) => m.sides.flatMap((s) => [...s.top.map((h) => h.wallet), ...s.entries.map((e) => e.wallet)])))].slice(0, 400);
-  const [{ data: ws }, sets] = await Promise.all([
-    addrs.length ? db.from("wallet_addresses").select("address,alias").in("address", addrs) : Promise.resolve({ data: [] }),
-    readSuspiciousSets(db),
-  ]);
+  const markets = marketHolders(loaded.input, now, 100);
+  const addrs = [...new Set(markets.flatMap((m) => m.sides.flatMap((s) => [...s.top.map((h) => h.wallet), ...s.entries.map((e) => e.wallet)])))];
+  const aliasRows = (async () => {
+    const out: any[] = [];
+    for (let i = 0; i < addrs.length; i += 300) { const { data } = await db.from("wallet_addresses").select("address,alias").in("address", addrs.slice(i, i + 300)); out.push(...(data ?? [])); }
+    return { data: out };
+  })();
+  const [{ data: ws }, sets] = await Promise.all([aliasRows, readSuspiciousSets(db)]);
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
   const status = await marketStatuses(markets.map((m) => m.conditionId)).catch(() => new Map<string, import("./polymarket/event-markets").MarketStatus>());
   return {
@@ -838,7 +849,8 @@ export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loaded
 export async function readFixValidation(db: Db) {
   const { validateFix } = await import("./engine/fix-validation");
   const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
-  const { data: snaps, error } = await db.from("fix_snapshots").select("match_id,score,level,side,open_price_a").eq("model_version", FIX_MODEL_VERSION).limit(20000);
+  const { fetchAllRows } = await import("./db-pages.server");
+  const { data: snaps, error } = await fetchAllRows<any>((from, to) => db.from("fix_snapshots").select("match_id,score,level,side,open_price_a").eq("model_version", FIX_MODEL_VERSION).order("id", { ascending: true }).range(from, to));
   if (error) throw new Error("Histórico do índice indisponível.");
   const peak = new Map<string, any>();
   for (const s of snaps ?? []) { const p = peak.get(s.match_id); if (!p || s.score > p.score) peak.set(s.match_id, s); }

@@ -47,6 +47,9 @@ export function MatchMarketsPanel({ matchId }: { matchId: string }) {
 
 function MarketBody({ m }: { m: Market }) {
   const [view, setView] = useState<"entradas" | "holders">("entradas");
+  // Top 5 first; "Ver todos" shows every entry / holder the server sent (owner 2026-11-24, no fixed cap).
+  const [all, setAll] = useState(false);
+  const cut = <T,>(xs: T[]) => (all ? xs : xs.slice(0, 5));
   const a = m.sides[0]!, b = m.sides[1]!;
   const winner = m.winnerIndex === null ? null : m.sides[m.winnerIndex] ?? null;
   return (
@@ -79,13 +82,13 @@ function MarketBody({ m }: { m: Market }) {
         {m.sides.map((s, i) => (
           <div key={s.index} className="min-w-0">
             <p className="flex items-center justify-between border-b border-border/60 pb-1 text-xs font-bold">
-              <span className={"truncate " + tone(s.side, i)}>{view === "entradas" ? "Top 5 entradas" : "Top 5 holders"} · {s.name}</span>
+              <span className={"truncate " + tone(s.side, i)}>{view === "entradas" ? (all ? "Entradas" : "Top 5 entradas") : (all ? "Holders" : "Top 5 holders")} · {s.name}</span>
               <span className="shrink-0 text-[11px] text-muted-foreground">total {usd(s.buyUsd)}</span>
             </p>
             {view === "entradas" ? (
               s.entries.length ? (
                 <ol className="mt-1 space-y-0.5">
-                  {s.entries.map((e, r) => (
+                  {cut(s.entries).map((e, r) => (
                     <li key={e.wallet + e.ts} className={"rounded px-1 py-1 text-sm " + (e.marked ? "bg-red-500/10" : "")}>
                       <p className="flex items-center gap-2">
                         <span className="w-4 shrink-0 text-center font-mono text-[11px] font-black text-muted-foreground">{r + 1}</span>
@@ -101,7 +104,7 @@ function MarketBody({ m }: { m: Market }) {
               ) : <p className="mt-1 text-xs text-muted-foreground">Nenhuma entrada observada neste lado.</p>
             ) : s.top.length ? (
               <ol className="mt-1 space-y-0.5">
-                {s.top.map((h, r) => (
+                {cut(s.top).map((h, r) => (
                   <li key={h.wallet} className={"flex items-center gap-2 rounded px-1 py-1 text-sm " + (h.marked ? "bg-red-500/10" : "")}>
                     <span className="w-4 shrink-0 text-center font-mono text-[11px] font-black text-muted-foreground">{r + 1}</span>
                     <span className="min-w-0 flex-1 truncate"><WalletChip address={h.wallet} label={h.alias} /></span>
@@ -116,6 +119,11 @@ function MarketBody({ m }: { m: Market }) {
           </div>
         ))}
       </div>
+      {(m.sides.some((x) => x.entries.length > 5) || m.sides.some((x) => x.top.length > 5)) && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="min-h-8 w-full rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground">
+          {all ? "Mostrar só os 5 maiores" : "Ver todos"}
+        </button>
+      )}
     </div>
   );
 }

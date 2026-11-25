@@ -26,7 +26,7 @@ function makeDb() {
         in(k: string, v: unknown) { call.filters.push([k, v]); return q; },
         not(k: string, _o: string, v: unknown) { call.filters.push([k, v]); return q; },
         is(k: string, v: unknown) { call.filters.push([k, v]); return q; },
-        order() { return q; }, limit() { return q; }, single() { return q; }, maybeSingle() { return q; },
+        order() { return q; }, limit() { return q; }, range() { return q; }, single() { return q; }, maybeSingle() { return q; },
         then(ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
           calls.push(call);
           let res: unknown = { data: [], error: null };

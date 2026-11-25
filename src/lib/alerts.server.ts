@@ -148,7 +148,7 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
   const { sharedCached } = await import("./shared-cache.server");
   const [shared, reads] = await Promise.all([
     fresh ? alertItems(db, now, hours) : sharedCached(`alerts-shared-v2:${hours}`, { ttlMs: 4_000, memoryOnly: true }, () => alertItems(db, Date.now(), hours)),
-    db.from("alert_reads").select("alert_key").eq("user_id", userId).limit(5000),
+    import("./db-pages.server").then(({ fetchAllRows }) => fetchAllRows<any>((from, to) => db.from("alert_reads").select("alert_key").eq("user_id", userId).order("alert_key", { ascending: true }).range(from, to))),
   ]);
   const read = new Set((reads.data ?? []).map((r: any) => r.alert_key as string));
   const list = shared.items.map((i) => ({ ...i, read: read.has(i.key) }))
@@ -173,8 +173,8 @@ async function alertItems(db: Db, now: number, hours: number): Promise<{ items: 
     readFinalReports(db, now, { hours: Math.min(hours, 24) }).then((r) => ({ ok: true as const, r }), (e) => ({ ok: false as const, e })),
     db.from("account_approvals").select("user_id,email,requested_at").eq("status", "pending").limit(20).then((r: any) => r, () => ({ data: [] })),
     readCollectorHeartbeat(db).catch(() => null),
-    db.from("wallet_match_events").select("id,match_id,wallet,kind,side,team,market,usd,reasons,event_at")
-      .gte("detected_at", since).order("detected_at", { ascending: false }).limit(200),
+    import("./db-pages.server").then(({ fetchAllRows }) => fetchAllRows<any>((from, to) => db.from("wallet_match_events").select("id,match_id,wallet,kind,side,team,market,usd,reasons,event_at")
+      .gte("detected_at", since).order("detected_at", { ascending: false }).order("id", { ascending: true }).range(from, to))),
     db.from("real_orders").select("id,created_at,status,outcome,amount_cents,limit_price,reason,source")
       .gte("created_at", since).in("status", ["detected", "rejected", "failed", "filled"]).order("created_at", { ascending: false }).limit(50),
   ]);

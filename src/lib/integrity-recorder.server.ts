@@ -34,7 +34,7 @@ export async function recordIntegrity(db: Db, now = Date.now(), deadline = now +
     out.settled = await settleIntegrityEntries(db, now, deadline).catch(() => 0);
     return out;
   }
-  const { data: links, error } = await db.from("match_market_links").select("match_id").limit(3000);
+  const { data: links, error } = await (await import("@/lib/db-pages.server")).fetchAllRows<any>((from, to) => db.from("match_market_links").select("match_id").order("id", { ascending: true }).range(from, to));
   if (error) throw new Error("match_market_links: " + error.message);
   const ids = [...new Set((links ?? []).map((l: any) => l.match_id as string))];
   if (!ids.length) return out;
