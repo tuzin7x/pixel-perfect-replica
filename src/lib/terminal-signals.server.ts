@@ -260,7 +260,7 @@ export async function readTerminalMoneyMove(db: Db, admin: Db, condition: string
 /** Scheduled capture: the first prospective signal of every linked fixture starting in the next 48 h. */
 export async function captureUpcomingInitialSignals(admin: Db, deadline: number) {
   const now = Date.now();
-  const { data: links } = await admin.from("match_market_links").select("match_id").limit(3000);
+  const { data: links } = await (await import("@/lib/db-pages.server")).fetchAllRows<any>((from, to) => admin.from("match_market_links").select("match_id").order("id", { ascending: true }).range(from, to));
   const ids = [...new Set(((links ?? []) as { match_id: string }[]).map((l) => l.match_id))];
   if (!ids.length) return { checked: 0, recorded: 0 };
   const { data: ms } = await admin.from("matches").select("id").in("id", ids.slice(0, 500)).eq("status", "upcoming")

@@ -21,8 +21,8 @@ export async function readLiveTrades(db: Db, matchId: string | null, now = Date.
   // One match: every trade of the match, ended markets included (owner 2026-11-24: "deixar registrado").
   const since = new Date(matchId ? 0 : now - WINDOW_MS).toISOString();
   const [{ data: lf }, { data: links }] = await Promise.all([
-    db.from("live_fills").select("tx_hash,wallet,side,token_id,condition_id,outcome,size,usd,block_time,received_at,match_id")
-      .in("match_id", ids).gte("received_at", since).order("received_at", { ascending: false }).limit(4000),
+    import("./db-pages.server").then(({ fetchAllRows }) => fetchAllRows<any>((from, to) => db.from("live_fills").select("tx_hash,wallet,side,token_id,condition_id,outcome,size,usd,block_time,received_at,match_id")
+      .in("match_id", ids).gte("received_at", since).order("received_at", { ascending: false }).order("log_index", { ascending: true }).range(from, to), matchId ? 500_000 : 4000)),
     db.from("match_market_links").select("match_id,condition_id,market_name").in("match_id", ids).limit(500),
   ]);
   const condMatch = new Map<string, string>((links ?? []).map((l: any) => [String(l.condition_id).toLowerCase(), l.match_id]));
@@ -35,9 +35,10 @@ export async function readLiveTrades(db: Db, matchId: string | null, now = Date.
   const seen = new Set(fills.map((x) => `${x.tx}|${x.wallet}`));
   const conds = [...new Set((links ?? []).map((l: any) => String(l.condition_id)))];
   if (conds.length) {
-    const { data: wt } = await db.from("wallet_trades")
+    const { fetchAllRows } = await import("./db-pages.server");
+    const { data: wt } = await fetchAllRows<any>((from, to) => db.from("wallet_trades")
       .select("transaction_hash,side,outcome,size,price,value_usd,timestamp,token_id,condition_id,wallet:wallet_addresses(address)")
-      .in("condition_id", conds.slice(0, 200)).gte("timestamp", since).order("timestamp", { ascending: false }).limit(2000);
+      .in("condition_id", conds).gte("timestamp", since).order("timestamp", { ascending: false }).order("id", { ascending: true }).range(from, to), matchId ? 500_000 : 2000);
     for (const r of wt ?? []) {
       const wallet = String(r.wallet?.address ?? "").toLowerCase();
       const tx = String(r.transaction_hash ?? "").toLowerCase();
@@ -49,7 +50,7 @@ export async function readLiveTrades(db: Db, matchId: string | null, now = Date.
     }
   }
   const valid = fills.filter((x) => Number.isFinite(x.ts) && x.usd > 0);
-  const trades = matchId ? aggregateFills(valid, undefined, 600) : aggregateFills(valid);
+  const trades = matchId ? aggregateFills(valid, undefined, Number.MAX_SAFE_INTEGER) : aggregateFills(valid);
   // Per market of one match: ended / winner (Gamma, shared 30 s) and the money that entered it (every buy, any size).
   let markets: { condition: string; ended: boolean; winnerName: string | null; volumeUsd: number }[] = [];
   if (matchId && conds.length) {

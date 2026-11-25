@@ -20,7 +20,7 @@ export async function readFinalReports(db: Db, now = Date.now(), opts: { hours?:
   const [pm, seen, linksRes] = await Promise.all([
     readPolymarketEnded(db).catch(() => ({ ended: {} as Record<string, { leader: string | null; stale?: true; at?: number }> })),
     endedFirstSeen(db),
-    db.from("match_market_links").select("match_id").limit(3000),
+    (await import("@/lib/db-pages.server")).fetchAllRows<any>((from, to) => db.from("match_market_links").select("match_id").order("id", { ascending: true }).range(from, to)),
   ]);
   const linked = [...new Set<string>((linksRes.data ?? []).map((l: any) => l.match_id as string))];
   const wanted = opts.matchIds ? linked.filter((id) => opts.matchIds!.includes(id)) : linked;

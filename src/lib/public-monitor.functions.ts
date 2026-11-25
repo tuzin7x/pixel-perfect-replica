@@ -26,7 +26,7 @@ export const getPublicMonitorStats = createServerFn({ method: "GET" }).handler(a
   const db: any = supabaseAdmin;
   const now = Date.now();
   const since24 = new Date(now - 86_400_000).toISOString();
-  const { data: links } = await db.from("match_market_links").select("match_id").limit(3000);
+  const { data: links } = await (await import("@/lib/db-pages.server")).fetchAllRows<any>((from, to) => db.from("match_market_links").select("match_id").order("id", { ascending: true }).range(from, to));
   const ids = [...new Set<string>((links ?? []).map((l: any) => l.match_id))];
   const { data: ms } = ids.length
     ? await db.from("matches")
@@ -46,7 +46,8 @@ export const getPublicMonitorStats = createServerFn({ method: "GET" }).handler(a
     db.from("integrity_snapshots").select("match_id").in("verdict", ["alta", "extremamente_alta"])
       .gte("as_of", new Date(now - 7 * 86_400_000).toISOString()).limit(5000),
     db.from("wallet_trades").select("timestamp").order("timestamp", { ascending: false }).limit(1),
-    db.from("wallet_trades").select("value_usd").gte("timestamp", since24).limit(20_000),
+    // Every trade of 24 h (the single request stopped at 1 000 of ~25 000 rows; shared 60 s).
+    import("./db-pages.server").then(({ fetchAllRows }) => fetchAllRows<any>((from, to) => db.from("wallet_trades").select("value_usd").gte("timestamp", since24).order("id", { ascending: true }).range(from, to))),
   ]);
   const usd = (vol.data ?? []).reduce((s: number, r: any) => s + (Number(r.value_usd) || 0), 0);
   const item = (m: any, status: "live" | "upcoming") => ({
