@@ -37,3 +37,15 @@ describe("daily results report", () => {
     expect(rep.opinion.join(" ")).toMatch(/Amostra pequena/);
   });
 });
+
+describe("no hindsight (owner 2026-11-25)", () => {
+  it("money side, alerts and simulation come from the pre-match reading, never the live peak", () => {
+    const r = dailyRow(m({ winner: "B", pre: { score: 10, level: "normal", side: "B", openA: 0.6 },
+      peak: { score: 80, level: "alta", side: "A", openA: 0.6, totalUsd: 1000, reasons: [] } }));
+    expect(r.moneySide).toBe("B");
+    expect(r.moneySideWon).toBe(true);
+    expect(r.throwSuspect).toBeNull();
+    expect(r.simProfit).toBeCloseTo(10 / 0.4 - 10);
+    expect(dailyRow(m({ pre: null })).moneySide).toBeNull();
+  });
+});
