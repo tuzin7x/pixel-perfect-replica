@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_authenticated/operacoes")({
       .catch(() => null);
     if (member?.id !== context.user.id || member.isAdmin !== true) {
       context.queryClient.removeQueries({ queryKey: ["operations"] });
-      throw redirect({ to: "/painel", replace: true });
+      throw redirect({ to: "/inicio", replace: true });
     }
   },
   component: Outlet,
