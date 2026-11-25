@@ -56,7 +56,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
   const [shown, setShown] = useState(max);
   const read = useServerFn(getLiveTrades);
   const key = ["integrity", "trades", matchId ?? "all"] as const;
-  const q = useQuery({ queryKey: key, queryFn: () => read({ data: { matchId } }), staleTime: 1000, refetchInterval: 15_000, refetchIntervalInBackground: false, meta: { persist: false } });
+  const q = useQuery({ queryKey: key, queryFn: () => read({ data: { matchId } }), staleTime: 1000, refetchInterval: 15_000, refetchIntervalInBackground: false });
   const client = useQueryClient();
   const [min, setMin] = useState<number>(20);
   const [now, setNow] = useState(() => Date.now());

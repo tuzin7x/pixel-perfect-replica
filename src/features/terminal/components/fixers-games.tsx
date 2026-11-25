@@ -414,7 +414,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
 
 function NoticesFeed({ timezone }: { timezone: string }) {
   const read = useServerFn(getAlerts);
-  const q = useQuery({ queryKey: ["alerts"], queryFn: () => read(), staleTime: 30_000, refetchInterval: 60_000, meta: { persist: false } });
+  const q = useQuery({ queryKey: ["alerts"], queryFn: () => read(), staleTime: 30_000, refetchInterval: 60_000 });
   const items = (q.data?.items ?? []).filter((i) => i.kind !== "coleta").slice(0, 25);
   const TONE = { 1: "border-l-red-500", 2: "border-l-amber-500", 3: "border-l-zinc-600" } as const;
   return (
