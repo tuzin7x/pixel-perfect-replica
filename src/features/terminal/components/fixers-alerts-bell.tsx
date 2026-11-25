@@ -10,6 +10,23 @@ import { useAdminAlerts } from "./suspicious-notifier";
 const hhmm = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const TONE = { 1: "bg-red-500", 2: "bg-amber-400", 3: "bg-zinc-500" } as const;
 
+/**
+ * What the Fixers bell shows (owner 2026-11-25): only elite wallets, genuinely suspicious wallets (possible insider,
+ * marked by the team, repeat offender) and elite candidates. Pure.
+ */
+export type BellKind = "elite" | "suspeita" | "candidata";
+export function bellKind(i: { wallet?: { kind: string; reasons: string[] } | undefined }): BellKind | null {
+  const w = i.wallet;
+  if (!w) return null;
+  if (w.kind === "elite") return "elite";
+  const r = new Set(w.reasons ?? []);
+  if (r.has("insider") || r.has("marcada") || r.has("reincidente")) return "suspeita";
+  if (r.has("candidata_elite")) return "candidata";
+  return null;
+}
+const LABEL: Record<BellKind, string> = { elite: "carteira elite 👑", suspeita: "carteira suspeita", candidata: "candidata a elite" };
+const KIND_TXT: Record<string, string> = { entrou: "entrou", aumentou: "aumentou", saiu: "saiu", trocou_de_lado: "trocou de lado", elite: "entrou" };
+
 /** Header bell of the Fixers alerts (admins): every closed on-screen notice stays here. */
 export function FixersAlertsBell() {
   const q = useAdminAlerts(true);
@@ -17,8 +34,9 @@ export function FixersAlertsBell() {
   const mark = useServerFn(markAlerts);
   const m = useMutation({ mutationFn: (keys: string[]) => mark({ data: { keys } }), onSuccess: () => void client.invalidateQueries({ queryKey: ["alerts"] }) });
   if (q.isError) return null;
-  const items = (q.data?.items ?? []).filter((i) => i.kind !== "coleta").slice(0, 20);
-  const unread = (q.data?.items ?? []).filter((i) => !i.read && i.kind !== "coleta");
+  const all = (q.data?.items ?? []).filter((i) => bellKind(i) !== null);
+  const items = all.slice(0, 20);
+  const unread = all.filter((i) => !i.read);
   return (
     <Popover>
       <PopoverTrigger className="relative flex size-11 items-center justify-center rounded-xl border border-red-500/40 bg-red-500/[0.06] outline-none transition-colors hover:border-red-500/80 focus-visible:ring-2 focus-visible:ring-ring sm:size-10">
@@ -46,7 +64,7 @@ export function FixersAlertsBell() {
                   <span className="block text-[11px] text-muted-foreground" title={hhmm(i.wallet?.at ?? i.at)}>{relativeTime(i.wallet?.at ?? i.at)}</span>
                   {i.wallet ? (
                     <span className="block text-sm font-semibold leading-snug">
-                      {i.wallet.match}: carteira suspeita {i.wallet.kind.replace(/_/g, " ")} · <b>{i.wallet.team ?? "?"}</b> · {i.wallet.market ?? "mercado"} · US$ {i.wallet.usd.toLocaleString("pt-BR")}
+                      {i.wallet.match}: {LABEL[bellKind(i)!]} {KIND_TXT[i.wallet.kind] ?? i.wallet.kind.replace(/_/g, " ")} · <b>{i.wallet.team ?? "?"}</b> · {i.wallet.market ?? "mercado"} · US$ {i.wallet.usd.toLocaleString("pt-BR")}
                     </span>
                   ) : <span className="block text-sm font-semibold leading-snug">{i.title}</span>}
                 </span>
