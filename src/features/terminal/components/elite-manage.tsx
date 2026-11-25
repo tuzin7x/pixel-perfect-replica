@@ -8,7 +8,7 @@ import { WalletChip } from "@/components/wallet-chip";
 import { relativeTime } from "@/lib/relative-time";
 
 const usd = (x: number | null | undefined) => (x == null ? "—" : "US$ " + Math.round(x).toLocaleString("pt-BR"));
-const LIST_KEY = ["elite-list"] as const;
+const LIST_KEY = ["elite-list-v2"] as const;
 
 /**
  * The shared elite list (owner 2026-11-25): anyone approved adds a wallet (address, Polymarket profile link or name)
@@ -28,10 +28,10 @@ export function EliteListCard() {
       const r = await mark({ data: { wallet, on } });
       setMsg({ ok: true, text: on ? `Carteira ${r.address.slice(0, 6)}…${r.address.slice(-4)} adicionada à elite para todos.` : "Carteira removida da elite para todos." });
       if (on) setInput("");
-      await Promise.all([client.invalidateQueries({ queryKey: LIST_KEY }), client.invalidateQueries({ queryKey: ELITE_KEY }), client.invalidateQueries({ queryKey: ["integrity", "elite"] })]);
+      await Promise.all([client.invalidateQueries({ queryKey: LIST_KEY }), client.invalidateQueries({ queryKey: ELITE_KEY }), client.invalidateQueries({ queryKey: ["integrity", "elite-ranking-v2"] })]);
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Não deu para salvar." }); } finally { setBusy(null); }
   };
-  const list = q.data ?? [];
+  const list = Array.isArray(q.data) ? q.data : [];
   return (
     <section className="rounded-2xl border border-yellow-400/40 bg-card p-4" aria-label="Carteiras elite">
       <h2 className="flex items-center gap-2 text-lg font-black"><Crown className="size-5 text-yellow-300" aria-hidden="true" />Carteiras elite <span className="text-sm font-semibold text-muted-foreground">({list.length})</span></h2>
@@ -70,9 +70,9 @@ export function EliteCandidatesCard() {
   const read = useServerFn(getEliteCandidates);
   const mark = useServerFn(markEliteWallet);
   const client = useQueryClient();
-  const q = useQuery({ queryKey: ["elite-candidates"], queryFn: () => read(), staleTime: 10 * 60_000 });
+  const q = useQuery({ queryKey: ["elite-candidates-v2"], queryFn: () => read(), staleTime: 10 * 60_000 });
   const [added, setAdded] = useState<Set<string>>(new Set());
-  const d = q.data;
+  const d = q.data ? { ...q.data, candidates: Array.isArray((q.data as any).candidates) ? (q.data as any).candidates : [] } : undefined;
   const add = async (a: string) => {
     try { await mark({ data: { wallet: a, on: true } }); setAdded((s) => new Set(s).add(a)); await Promise.all([client.invalidateQueries({ queryKey: LIST_KEY }), client.invalidateQueries({ queryKey: ELITE_KEY })]); } catch { /* shown by the list */ }
   };

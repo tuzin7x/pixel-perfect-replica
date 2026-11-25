@@ -13,8 +13,10 @@ const usd = (x: number | null) => (x === null ? "—" : "US$ " + Math.round(x).t
 /** "Para seguir": the shared elite list (add / remove), candidates that bet like it, and the elite entries in CS2. */
 export function EliteWalletsView() {
   const read = useServerFn(getEliteWallets);
-  const q = useQuery({ queryKey: ["integrity", "elite"], queryFn: () => read(), staleTime: 10_000, refetchInterval: 30_000 });
-  const d = q.data;
+  // New key (2026-11-25): an older payload saved in the browser had another shape and broke the page.
+  const q = useQuery({ queryKey: ["integrity", "elite-ranking-v2"], queryFn: () => read(), staleTime: 10_000, refetchInterval: 30_000 });
+  const raw = q.data as { wallets?: unknown; recent?: unknown } | undefined;
+  const d = raw ? { wallets: Array.isArray(raw.wallets) ? raw.wallets : [], recent: Array.isArray(raw.recent) ? raw.recent : [] } : undefined;
   return (
     <div className="space-y-5">
       <TerminalPageIntro icon={Crown} eyebrow="Dinheiro esperto" title="Carteira elite"
