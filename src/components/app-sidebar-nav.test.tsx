@@ -17,7 +17,9 @@ describe("navigation by task (redesign 2026-11-23)", () => {
   it("five destinations plus Ajustes, one active at a time", () => {
     route.pathname = "/pro-terminal/wallets";
     render(<SidebarNav isAdmin />);
-    for (const label of ["Ao vivo", "Histórico", "Fixers", "Operações", "Ajustes"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    for (const label of ["Ao vivo", "Resultados", "Fixers", "Operações", "Ajustes"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    // Owner 2026-11-25: for staff "Resultados" replaces "Histórico" (still a tab inside it and in non-staff menus).
+    expect(screen.queryByRole("link", { name: "Histórico" })).not.toBeInTheDocument();
     // Owner 2026-11-25: 7x Predict left the menu (bot paused); its pages stay reachable by link.
     expect(screen.queryByRole("link", { name: "7x Predict" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("link")).toHaveLength(5);

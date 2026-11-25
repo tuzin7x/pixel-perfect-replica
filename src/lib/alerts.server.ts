@@ -78,6 +78,16 @@ export function fixAlerts(rows: { match_id: string; as_of: string; score: number
   return out;
 }
 
+/** Bot pick (owner 2026-11-25, `fix-bot-v1`): "bet now" with the why, once per match (bell + Telegram). */
+export function botPickAlerts(rows: { match_id: string; team: string; price: number | string; stake_usd: number | string; score: number; stage: string; entered_at: string; analysis: unknown }[],
+  names: Map<string, string>, text: typeof import("./engine/fix-bot").botPickText): Omit<AlertItem, "read">[] {
+  return rows.map((r) => {
+    const t = text(names.get(r.match_id) ?? "Partida", { team: r.team, price: Number(r.price), stakeUsd: Number(r.stake_usd), analysis: (r.analysis as any) ?? null }, r.score, r.stage);
+    return { key: `palpite:${r.match_id}`, kind: "entrada" as const, at: Date.parse(r.entered_at), priority: 1 as const, title: t.title, detail: t.detail,
+      link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: r.match_id } } };
+  });
+}
+
 /** Integrity alerts: each time a fixture's recorded verdict climbs to "alta" or above (first time per level). */
 export function suspicionAlerts(rows: { match_id: string; as_of: string; verdict: string; score: number }[], names: Map<string, string>): Omit<AlertItem, "read">[] {
   const out: Omit<AlertItem, "read">[] = [];
@@ -180,9 +190,12 @@ async function alertItems(db: Db, now: number, hours: number): Promise<{ items: 
     db.from("real_orders").select("id,created_at,status,outcome,amount_cents,limit_price,reason,source")
       .gte("created_at", since).in("status", ["detected", "rejected", "failed", "filled"]).order("created_at", { ascending: false }).limit(50),
   ]);
+  const { FIX_BOT, botPickText } = await import("./engine/fix-bot");
+  const bots = await db.from("fix_paper_entries").select("match_id,team,price,stake_usd,score,stage,entered_at,analysis").eq("version", FIX_BOT.version).gte("entered_at", since).limit(500);
+  if (bots.error) gaps.push(`palpites: ${bots.error.message}`);
   for (const [name, r] of [["carteiras", anom], ["entradas", entries], ["coleta", runs]] as const) if (r.error) gaps.push(`${name}: ${r.error.message}`);
   const wev = wevRes.data ?? [];
-  const matchIds = [...new Set([...(elites.data ?? []).map((r: any) => r.match_id), ...(fixes.data ?? []).map((r: any) => r.match_id), ...(entries.data ?? []).map((r: any) => r.match_id), ...(anom.data ?? []).map((r: any) => r.match_id).filter(Boolean), ...wev.map((e: any) => e.match_id)])];
+  const matchIds = [...new Set([...(elites.data ?? []).map((r: any) => r.match_id), ...(fixes.data ?? []).map((r: any) => r.match_id), ...(entries.data ?? []).map((r: any) => r.match_id), ...(anom.data ?? []).map((r: any) => r.match_id).filter(Boolean), ...wev.map((e: any) => e.match_id), ...(bots.data ?? []).map((r: any) => r.match_id)])];
   const names = new Map<string, string>();
   const tiers = new Map<string, string | null>();
   if (matchIds.length) {
@@ -214,6 +227,7 @@ async function alertItems(db: Db, now: number, hours: number): Promise<{ items: 
     });
   }
   items.push(...fixAlerts(fixes.data ?? [], names));
+  items.push(...botPickAlerts(bots.data ?? [], names, botPickText));
   items.push(...eliteAlerts(elites.data ?? [], names));
   // One index everywhere (owner 2026-11-24): the old 3-phase index keeps being recorded (integrity_snapshots) but no
   // longer raises bell/Telegram alerts, which contradicted the fix index shown on the same screens.
@@ -373,8 +387,8 @@ export async function sendTelegramAlerts(db: Db, now = Date.now()) {
   const { readFlags } = await import("./ops-control.server");
   if (!(await readFlags(db)).alerts) return { sent: 0, skipped: "desligado" };
   const { items } = await readAlerts(db, "00000000-0000-0000-0000-000000000000", now, 2, true);
-  // Same filter as the Fixers bell (owner 2026-11-25): elite, genuinely suspicious and elite candidates, plus the final
-  // report of a match where one of them appeared.
+  // Same filter as the Fixers bell (owner 2026-11-25): elite wallets, matches at "Suspeita alta" and the bot picks, plus
+  // the final report of a match where one of them appeared.
   const { bellKind } = await import("./engine/alert-filter");
   const walletItems = items.filter((i) => bellKind(i) !== null);
   const matchesWith = new Set(walletItems.map((i) => i.wallet?.matchId ?? i.link?.params?.matchId).filter(Boolean) as string[]);
@@ -393,7 +407,7 @@ export async function sendTelegramAlerts(db: Db, now = Date.now()) {
     const { data: done } = await db.from("alert_deliveries").select("alert_key").eq("channel", "telegram").in("alert_key", due.map((i) => keyOf(i.key)));
     const already = new Set((done ?? []).map((d: any) => d.alert_key as string));
     for (const i of due.filter((x) => !already.has(keyOf(x.key))).slice(0, 10)) {
-      const text = `${i.priority === 1 ? "🚨" : "⚠️"} ${i.title}\n${i.detail}`;
+      const text = i.key.startsWith("palpite:") || i.key.startsWith("relatorio:") ? `${i.title}\n${i.detail}` : `${i.priority === 1 ? "🚨" : "⚠️"} ${i.title}\n${i.detail}`;
       const r = await sendTg(token, chat, text);
       await db.from("alert_deliveries").insert({ alert_key: keyOf(i.key), channel: "telegram", ok: r.ok, detail: r.detail });
       if (r.ok) sent++;
@@ -438,7 +452,9 @@ export async function sendDailyTelegramReport(db: Db, now = Date.now()) {
   const { readDailyReport } = await import("./daily-report.server");
   const { dailyTelegramText } = await import("./engine/daily-report");
   const report = await readDailyReport(db, dayStartUtc, dayStartUtc + 86_400_000);
-  const text = dailyTelegramText(report, day.split("-").reverse().slice(0, 2).join("/"), "https://screenshot-to-story-504.lovable.app/pro-terminal/relatorio");
+  const { botScoreLine } = await import("./engine/fix-bot");
+  const text = dailyTelegramText(report, day.split("-").reverse().slice(0, 2).join("/"), "https://screenshot-to-story-504.lovable.app/pro-terminal/relatorio",
+    [botScoreLine(report.bot.day, "do dia"), botScoreLine(report.bot.d30, "em 30 dias")]);
   let sent = 0;
   for (const chat of pending) {
     const r = await sendTg(token, chat, text);

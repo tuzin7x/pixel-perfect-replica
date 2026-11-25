@@ -10,7 +10,7 @@ const usePath = () => useRouterState({ select: (state) => state.location.pathnam
 export function SidebarNav({ isAdmin }: { unread?: number; isAdmin: boolean }) {
   const path = usePath();
   const active = destinationFor(path);
-  const cats = NAV_CATEGORIES.filter((c) => !c.adminOnly || isAdmin);
+  const cats = NAV_CATEGORIES.filter((c) => (!c.adminOnly || isAdmin) && !(c.hideForAdmin && isAdmin));
   const render = (list: typeof cats) =>
     list.map((cat) => {
       const item = cat.items[0]!;

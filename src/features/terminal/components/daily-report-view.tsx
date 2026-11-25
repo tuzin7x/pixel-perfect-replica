@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, Crown, FileBarChart2, ShieldAlert, Sparkles, UserPlus, XCircle } from "lucide-react";
-import { getDailyReport } from "@/lib/integrity-monitor.functions";
+import { CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleDashed, Crown, FileBarChart2, ShieldAlert, Sparkles, Target, UserPlus, XCircle } from "lucide-react";
+import { getDailyReport, getMatchPhases } from "@/lib/integrity-monitor.functions";
+import { botProfit, type BotPickRow, type BotScore } from "@/lib/engine/fix-bot";
 import { FIX_LEVEL_LABEL, type FixLevel } from "@/lib/engine/fix-score";
 import type { DailyMatchRow, DailyReport } from "@/lib/engine/daily-report";
 import { TerminalPageIntro, TerminalEmpty, friendlyCard } from "./terminal-friendly";
@@ -33,12 +34,16 @@ export function DailyReportView() {
     queryFn: () => read({ data: { fromMs: day.getTime(), toMs: next.getTime() } }),
     staleTime: offset === 0 ? 60_000 : 30 * 60_000, refetchInterval: offset === 0 ? 120_000 : false, placeholderData: (p) => p,
   });
-  const r = q.data as (DailyReport & { fromMs: number }) | undefined;
+  const r = q.data as (DailyReport & { fromMs: number; bot?: BotBlock }) | undefined;
+  const [order, setOrder] = useState<"suspeita" | "horario">("suspeita");
+  const ranked = useMemo(() => !r ? [] : order === "horario" ? r.rows
+    : [...r.rows].sort((a, b) => (b.pre?.score ?? -1) - (a.pre?.score ?? -1) || (b.peak?.score ?? -1) - (a.peak?.score ?? -1)), [r, order]);
+  const botBy = useMemo(() => new Map((r?.bot?.picks ?? []).map((p) => [p.matchId, p])), [r]);
   const title = offset === 0 ? `Resultados de hoje · ${ddmm(day)}` : offset === 1 ? `Resultados de ontem · ${ddmm(day)}` : `Resultados de ${day.toLocaleDateString("pt-BR", { weekday: "long" })} · ${ddmm(day)}`;
   return (
     <div className="space-y-4">
-      <TerminalPageIntro eyebrow="Fixers · relatório do dia" title={title} icon={FileBarChart2}
-        description="Cada jogo que terminou no dia: para onde foi o dinheiro antes do resultado, quem estava por trás e se ele acertou.">
+      <TerminalPageIntro eyebrow="Resultados · relatório do dia" title={title} icon={FileBarChart2}
+        description="Os palpites do bot, o ranking de suspeita do dia e, em cada jogo, o que o 7x viu antes do início comparado com o que aconteceu depois.">
         <nav className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Escolher o dia">
           <button type="button" onClick={() => setOffset((o) => o + 1)} className="inline-flex size-9 items-center justify-center rounded-lg border border-border hover:bg-muted" aria-label="Dia anterior"><ChevronLeft className="size-4" /></button>
           {Array.from({ length: 7 }, (_, i) => 6 - i).map((o) => {
@@ -55,6 +60,7 @@ export function DailyReportView() {
         </nav>
       </TerminalPageIntro>
 
+      {r?.bot && <BotPanel bot={r.bot} />}
       {q.isLoading && !r ? <p className="text-sm text-muted-foreground">Montando o relatório…</p>
         : q.isError ? <p className="text-sm text-red-300">Relatório indisponível agora. Tente de novo em instantes.</p>
         : !r || !r.totals.matches ? (
@@ -75,8 +81,16 @@ export function DailyReportView() {
               <SimChart curve={r.curve} />
             </section>
             <section className="space-y-2" aria-label="Jogos do dia">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">{r.totals.matches} jogo(s) encerrado(s){r.pending ? ` · ${r.pending} ainda em andamento ou por começar` : ""}</h2>
-              {r.rows.map((m) => <MatchRow key={m.matchId} m={m} />)}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Ranking de suspeita · {r.totals.matches} jogo(s) encerrado(s){r.pending ? ` · ${r.pending} ainda em andamento ou por começar` : ""}</h2>
+                <div className="flex gap-1" role="group" aria-label="Ordenar">
+                  {([["suspeita", "Mais suspeitas"], ["horario", "Horário"]] as const).map(([k, l]) => (
+                    <button key={k} type="button" aria-pressed={order === k} onClick={() => setOrder(k)}
+                      className={"min-h-8 rounded-full border px-3 text-xs font-semibold " + (order === k ? "border-primary/60 bg-primary/15" : "border-border text-muted-foreground")}>{l}</button>
+                  ))}
+                </div>
+              </div>
+              {ranked.map((m, i) => <MatchRow key={m.matchId} m={m} rank={order === "suspeita" ? i + 1 : null} bot={botBy.get(m.matchId) ?? null} />)}
             </section>
             <p className="text-xs text-muted-foreground">
               Lado do dinheiro = o lado para onde o índice de fix viu o dinheiro ir ANTES do início (nada visto durante ou depois do jogo entra
@@ -167,7 +181,61 @@ function SimChart({ curve }: { curve: DailyReport["curve"] }) {
   );
 }
 
-function MatchRow({ m }: { m: DailyMatchRow }) {
+type BotBlock = { picks: BotPickRow[]; day: BotScore; d7: BotScore; d30: BotScore };
+const oddTxt = (p: number) => (1 / p).toFixed(2).replace(".", ",");
+const roiTxt = (x: number | null) => (x === null ? "—" : (x >= 0 ? "+" : "−") + Math.abs(Math.round(x * 100)) + "%");
+
+/** The bot picks (fix-bot-v1): unit US$ 100, score of the day / 7 / 30 days and each pick of the day with its why. */
+function BotPanel({ bot }: { bot: BotBlock }) {
+  const cards: [string, BotScore][] = [["Hoje", bot.day], ["7 dias", bot.d7], ["30 dias", bot.d30]];
+  return (
+    <section className={friendlyCard + " space-y-3"} aria-label="Palpites do bot">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-base font-black"><Target className="size-4 text-primary" aria-hidden="true" />Palpites do bot</h2>
+        <p className="text-xs text-muted-foreground">Entra quando a partida chega a Suspeita alta (antes ou durante o jogo), no lado do dinheiro · unidade US$ 100 · simulado com a taxa da Polymarket</p>
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {cards.map(([label, sc]) => (
+          <div key={label} className="rounded-xl border border-border/70 bg-muted/10 p-3">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
+            <p className={"mt-0.5 font-mono text-xl font-black tabular-nums " + (sc.profit > 0 ? "text-emerald-300" : sc.profit < 0 ? "text-red-300" : "")}>{sc.settled ? signed(sc.profit) : "—"}</p>
+            <p className="text-xs text-muted-foreground">
+              {sc.picks ? <>ROI <b className="text-foreground">{roiTxt(sc.roi)}</b> · {sc.won}/{sc.settled} acertos{sc.picks > sc.settled ? ` · ${sc.picks - sc.settled} em aberto` : ""}</> : "nenhum palpite"}
+            </p>
+            {sc.implied !== null && sc.edgePp !== null && <p className="text-[11px] text-muted-foreground">mercado dava {Math.round(sc.implied * 100)}% · vantagem {sc.edgePp >= 0 ? "+" : ""}{sc.edgePp.toLocaleString("pt-BR")} pp</p>}
+          </div>
+        ))}
+      </div>
+      {bot.picks.length > 0 && (
+        <ul className="space-y-2">
+          {bot.picks.map((p) => {
+            const pr = botProfit(p);
+            const a = p.analysis;
+            return (
+              <li key={p.matchId} className={"rounded-xl border p-3 " + (pr === null ? "border-border/70" : pr >= 0 ? "border-emerald-500/50" : "border-red-500/50")}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: p.matchId }} className="font-black hover:underline">{p.match}</Link>
+                  <span className={"font-mono text-sm font-black " + (pr === null ? "text-muted-foreground" : pr >= 0 ? "text-emerald-300" : "text-red-300")}>
+                    {pr === null ? "em aberto" : `${pr >= 0 ? "✅" : "❌"} ${signed(pr)}`}
+                  </span>
+                </div>
+                <p className="text-sm">🎯 {usd(p.stakeUsd)} em <b>{p.team}</b> a {oddTxt(p.price)} · {new Date(p.enteredAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {p.stage === "live" ? "ao vivo" : "antes do jogo"}</p>
+                <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                  {a?.money6h.total ? <li>• Dinheiro nas 6 h antes: {usd(a.money6h.total)} de {a.money6h.wallets} carteira(s){a.money6h.sideShare !== null ? `, ${Math.round(a.money6h.sideShare * 100)}% em ${p.team}` : ""}</li> : null}
+                  {a?.priceBefore != null && <li>• Odd de {p.team}: {oddTxt(a.priceBefore)} 6 h antes → {oddTxt(p.price)} na entrada</li>}
+                  {(a?.reasons ?? []).map((t) => <li key={t}>• {t}</li>)}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function MatchRow({ m, rank, bot }: { m: DailyMatchRow; rank: number | null; bot: BotPickRow | null }) {
+  const [open, setOpen] = useState(false);
   const name = (s: "A" | "B") => (s === "A" ? m.teamA : m.teamB);
   const win = m.winner ? name(m.winner) : null;
   const ok = m.moneySideWon;
@@ -181,6 +249,7 @@ function MatchRow({ m }: { m: DailyMatchRow }) {
   if (m.throwSuspect) chips.push({ text: `suspeita de entrega: ${name(m.throwSuspect)}`, tone: "border-orange-500/60 text-orange-300" });
   return (
     <article className={"flex gap-3 rounded-2xl border bg-card/90 p-3.5 " + (ok === true ? "border-l-4 border-l-emerald-500 border-border/70" : ok === false ? "border-l-4 border-l-red-500 border-border/70" : "border-border/70")}>
+      {rank !== null && <span className="mt-0.5 w-6 shrink-0 text-center font-mono text-sm font-black text-muted-foreground">#{rank}</span>}
       <span className="mt-0.5 shrink-0" aria-label={ok === true ? "Lado do dinheiro venceu" : ok === false ? "Lado do dinheiro perdeu" : "Sem lado do dinheiro"}>
         {ok === true ? <CheckCircle2 className="size-6 text-emerald-400" /> : ok === false ? <XCircle className="size-6 text-red-400" /> : <CircleDashed className="size-6 text-muted-foreground" />}
       </span>
@@ -194,8 +263,27 @@ function MatchRow({ m }: { m: DailyMatchRow }) {
           {m.pre && <span className={"ml-2 inline-flex rounded-full border px-2 py-0.5 align-middle text-[11px] font-bold " + LEVEL_TONE[m.pre.level]}>antes do jogo {m.pre.score} · {FIX_LEVEL_LABEL[m.pre.level]}</span>}
           {m.peak && (!m.pre || m.peak.score > m.pre.score) && <span className={"ml-1.5 inline-flex rounded-full border px-2 py-0.5 align-middle text-[11px] font-bold " + LEVEL_TONE[m.peak.level]}>pico ao vivo {m.peak.score}</span>}
         </p>
+        <div className="grid gap-2 pt-1 sm:grid-cols-2">
+          <div className="rounded-lg border border-border/60 bg-muted/10 p-2 text-xs">
+            <p className="font-bold uppercase tracking-wide text-muted-foreground">Antes do jogo</p>
+            <p>{m.pre ? <>Índice {m.pre.score} ({FIX_LEVEL_LABEL[m.pre.level]}){m.moneySide ? <> · dinheiro em <b>{name(m.moneySide)}</b></> : null}{m.pre.openA != null && m.moneySide ? ` · odd ${oddTxt(m.moneySide === "A" ? m.pre.openA : 1 - m.pre.openA)} na abertura` : ""}</> : "Sem leitura antes do início"}</p>
+            {bot && <p className="font-semibold text-primary">🎯 Bot: {usd(bot.stakeUsd)} em {bot.team} a {oddTxt(bot.price)} ({bot.stage === "live" ? "ao vivo" : "antes"})</p>}
+          </div>
+          <div className="rounded-lg border border-border/60 bg-muted/10 p-2 text-xs">
+            <p className="font-bold uppercase tracking-wide text-muted-foreground">Depois</p>
+            <p>{m.peak ? <>Pico {m.peak.score} ({FIX_LEVEL_LABEL[m.peak.level]}){m.peak.side ? <> · dinheiro em <b>{name(m.peak.side)}</b></> : null}</> : "Índice não calculado"}{win ? <> · <b>{win}</b> venceu</> : null}</p>
+            <p className={ok === true ? "text-emerald-300" : ok === false ? "text-red-300" : "text-muted-foreground"}>
+              {ok === true ? "A leitura de antes do jogo acertou." : ok === false ? "A leitura de antes do jogo errou." : "Sem lado para comparar."}
+              {m.pre?.side && m.peak?.side && m.pre.side !== m.peak.side ? " O dinheiro mudou de lado durante o jogo." : ""}
+            </p>
+          </div>
+        </div>
         <p className="text-xs text-muted-foreground">Por quê: {m.why}</p>
         {chips.length > 0 && <div className="flex flex-wrap gap-1.5 pt-0.5">{chips.map((c) => <span key={c.text} className={"rounded-full border px-2 py-0.5 text-[11px] font-semibold " + c.tone}>{c.text}</span>)}</div>}
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-primary hover:underline">
+          <ChevronDown className={"size-3.5 transition-transform " + (open ? "rotate-180" : "")} aria-hidden="true" />{open ? "Fechar fases" : "Dinheiro por fase e gráfico da odd"}
+        </button>
+        {open && <Phases matchId={m.matchId} />}
       </div>
       <div className="shrink-0 text-right">
         <p className={"text-sm font-black " + (ok === true ? "text-emerald-300" : ok === false ? "text-red-300" : "")}>{win ? `${win} venceu` : "—"}</p>
@@ -204,5 +292,68 @@ function MatchRow({ m }: { m: DailyMatchRow }) {
         <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: m.matchId }} className="mt-1 inline-block text-xs font-semibold text-primary hover:underline">Análise</Link>
       </div>
     </article>
+  );
+}
+
+type PhasesData = { teamA: string; teamB: string; kickoffMs: number; alertMs: number | null; endMs: number;
+  phases: { label: string; A: number; B: number; top: Record<"A" | "B", { wallet: string; usd: number }[]> }[];
+  line: { t: number; p: number }[]; priceA: { before: number | null; alert: number | null; start: number | null } } | null;
+
+/** Money by phase (6 h before the alert, alert → start, live) with the biggest wallets, and team A's odds line. */
+function Phases({ matchId }: { matchId: string }) {
+  const read = useServerFn(getMatchPhases);
+  const q = useQuery({ queryKey: ["integrity", "match-phases-v1", matchId], queryFn: () => read({ data: { matchId } }), staleTime: 5 * 60_000 });
+  const d = q.data as PhasesData | undefined;
+  if (q.isLoading) return <p className="text-xs text-muted-foreground">Carregando as fases…</p>;
+  if (q.isError || !d) return <p className="text-xs text-muted-foreground">Sem operações suficientes para montar as fases deste jogo.</p>;
+  const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+  return (
+    <div className="space-y-2 pt-1">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] text-xs">
+          <thead className="text-left text-muted-foreground">
+            <tr><th className="py-1 pr-2 font-semibold">Fase</th><th className="py-1 pr-2 font-semibold">{d.teamA}</th><th className="py-1 pr-2 font-semibold">{d.teamB}</th><th className="py-1 font-semibold">Maiores carteiras ({d.teamA} | {d.teamB})</th></tr>
+          </thead>
+          <tbody className="divide-y divide-border/50">
+            {d.phases.map((ph) => (
+              <tr key={ph.label}>
+                <td className="py-1.5 pr-2 font-semibold">{ph.label}</td>
+                <td className={"py-1.5 pr-2 font-mono " + (ph.A > ph.B ? "text-emerald-300" : "")}>{usd(ph.A)}</td>
+                <td className={"py-1.5 pr-2 font-mono " + (ph.B > ph.A ? "text-emerald-300" : "")}>{usd(ph.B)}</td>
+                <td className="py-1.5 text-muted-foreground">{(["A", "B"] as const).map((s) => ph.top[s].map((t) => `${short(t.wallet)} ${usd(t.usd)}`).join(", ") || "—").join(" | ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <OddsChart d={d} />
+    </div>
+  );
+}
+
+function OddsChart({ d }: { d: NonNullable<PhasesData> }) {
+  const W = 560, H = 140, P = 14;
+  if (d.line.length < 2) return null;
+  const t0 = d.line[0]!.t, t1 = Math.max(d.endMs, d.line[d.line.length - 1]!.t), span = t1 - t0 || 1;
+  const x = (t: number) => P + ((t - t0) / span) * (W - 2 * P);
+  const y = (p: number) => P + (1 - p) * (H - 2 * P);
+  const path = d.line.map((q, i) => `${i ? "L" : "M"}${x(q.t).toFixed(1)},${y(q.p).toFixed(1)}`).join(" ");
+  const hhmm = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const mark = (t: number, label: string, cls: string) => t >= t0 && t <= t1 ? (
+    <g><line x1={x(t)} x2={x(t)} y1={P} y2={H - P} strokeDasharray="4 3" className={cls} /><text x={x(t) + 3} y={P + 9} className={"text-[10px] " + cls.replace("stroke", "fill")}>{label}</text></g>) : null;
+  const pa = d.priceA;
+  return (
+    <figure>
+      <figcaption className="mb-1 text-[11px] text-muted-foreground">
+        Chance de {d.teamA} na série ao longo do tempo{pa.alert != null ? ` · alerta ${Math.round(pa.alert * 100)}%` : ""}{pa.start != null ? ` · início ${Math.round(pa.start * 100)}%` : ""}
+      </figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Odds de ${d.teamA} ao longo da partida`}>
+        <line x1={P} x2={W - P} y1={y(0.5)} y2={y(0.5)} className="stroke-border" strokeDasharray="2 4" />
+        <path d={path} fill="none" strokeWidth={2} className="stroke-team-a" strokeLinejoin="round" />
+        {d.alertMs != null && mark(d.alertMs, "alerta", "stroke-red-400")}
+        {mark(d.kickoffMs, "início", "stroke-sky-400")}
+      </svg>
+      <p className="flex justify-between text-[10px] text-muted-foreground"><span>{hhmm(t0)}</span><span>{hhmm(t1)}</span></p>
+    </figure>
   );
 }

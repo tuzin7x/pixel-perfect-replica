@@ -238,7 +238,7 @@ export const getDailyReport = createServerFn({ method: "GET" })
     const { readDailyReport } = await import("./daily-report.server");
     const { sharedCached } = await import("./shared-cache.server");
     const past = data.toMs < Date.now() - 6 * 3_600_000;
-    return sharedCached(`daily-report-v3:${data.fromMs}:${data.toMs}`, { ttlMs: past ? 3_600_000 : 120_000, staleMs: past ? 24 * 3_600_000 : 600_000 },
+    return sharedCached(`daily-report-v4:${data.fromMs}:${data.toMs}`, { ttlMs: past ? 3_600_000 : 120_000, staleMs: past ? 24 * 3_600_000 : 600_000 },
       () => readDailyReport(supabaseAdmin, data.fromMs, data.toMs));
   });
 
@@ -255,4 +255,44 @@ export const getGridLive = createServerFn({ method: "GET" })
     const seriesId = await gridSeriesIdOf(data.eventId);
     if (!seriesId) return { seriesId: null, state: null, at: Date.now() };
     return { seriesId, state: await gridSeriesState(seriesId), at: Date.now() };
+  });
+
+/**
+ * Money by phase and the odds line of one match (owner 2026-11-25, Resultados): 6 h before the alert, alert → start,
+ * live; the alert is the bot pick (fix-bot-v1) or the first "Suspeita alta", otherwise the start is the anchor.
+ */
+export const getMatchPhases = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { matchId: string }) => {
+    const id = String(i?.matchId ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Partida inválida.");
+    return { matchId: id };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached(`match-phases-v1:${data.matchId}`, { ttlMs: 5 * 60_000, staleMs: 3_600_000 }, async () => {
+      const { FIX_BOT, matchPhases, oddsLine, seriesPriceAt } = await import("./engine/fix-bot");
+      const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
+      const { loadIntegrityInput } = await import("./integrity-monitor.server");
+      const now = Date.now();
+      const [bot, alta, match] = await Promise.all([
+        db.from("fix_paper_entries").select("entered_at,side,price").eq("match_id", data.matchId).eq("version", FIX_BOT.version).limit(1),
+        db.from("fix_snapshots").select("as_of").eq("match_id", data.matchId).eq("model_version", FIX_MODEL_VERSION).eq("level", "alta").order("as_of", { ascending: true }).limit(1),
+        db.from("matches").select("status,updated_at").eq("id", data.matchId).maybeSingle(),
+      ]);
+      const alertMs = bot.data?.[0] ? Date.parse(bot.data[0].entered_at) : alta.data?.[0] ? Date.parse(alta.data[0].as_of) : null;
+      const loaded = await loadIntegrityInput(db, data.matchId, now);
+      if (!loaded) return null;
+      const endMs = match.data?.status === "finished" ? Math.min(now, Date.parse(match.data.updated_at)) : now;
+      const input = loaded.input;
+      return {
+        teamA: input.teamA, teamB: input.teamB, kickoffMs: input.kickoffMs, alertMs, endMs,
+        phases: matchPhases(input, alertMs, endMs), line: oddsLine(input, endMs),
+        priceA: { before: alertMs ? seriesPriceAt(input, "A", alertMs - 6 * 3_600_000) : null, alert: alertMs ? seriesPriceAt(input, "A", alertMs) : null, start: seriesPriceAt(input, "A", input.kickoffMs) },
+      };
+    });
   });
