@@ -37,6 +37,7 @@ import {
   Ticket,
   Trophy,
   WalletCards,
+  FileBarChart2,
 } from "lucide-react";
 import { History } from "lucide-react";
 import { LiveDotIcon } from "@/components/live-dot-icon";
@@ -109,14 +110,15 @@ export const WORKSPACES: Workspace[] = [
   {
     label: "Polymarket Fixers",
     adminOnly: true,
-    match: ["/pro-terminal/jogos", "/pro-terminal/alertas", "/pro-terminal/integridade", "/pro-terminal/anomaly", "/pro-terminal/market-flow", "/pro-terminal/wallets", "/pro-terminal/signals", "/pro-terminal/elite", "/pro-terminal"],
+    match: ["/pro-terminal/jogos", "/pro-terminal/alertas", "/pro-terminal/relatorio", "/pro-terminal/integridade", "/pro-terminal/anomaly", "/pro-terminal/market-flow", "/pro-terminal/wallets", "/pro-terminal/signals", "/pro-terminal/elite", "/pro-terminal"],
     tabs: [
       { to: "/pro-terminal/jogos", label: "Ao vivo", icon: Gamepad2, hint: "Jogos, leitura do dinheiro e avisos numa tela só" },
       { to: "/pro-terminal/alertas", label: "Alertas", icon: BellRing, hint: "Tudo o que merece atenção, com lido e não lido" },
+      { to: "/pro-terminal/relatorio", label: "Resultados do dia", icon: FileBarChart2, hint: "Relatório de cada dia: lado do dinheiro, quem apostou e se acertou" },
       { to: "/pro-terminal/integridade", label: "Resultados", icon: Siren, hint: "O índice acerta? Placar, simulação e partidas analisadas" },
       { to: "/pro-terminal/anomaly", label: "Radar", icon: AlertCircle, hint: "Partidas com as maiores apostas e mais gente no mesmo lado" },
       { to: "/pro-terminal/wallets", label: "Carteiras", icon: Rocket, hint: "Quem movimentou valores relevantes" },
-      { to: "/pro-terminal/elite", label: "Para seguir", icon: Crown, hint: "Carteiras com lucro comprovado entrando em CS2" },
+      { to: "/pro-terminal/elite", label: "Para seguir", icon: Crown, hint: "Entradas das carteiras elite 👑 escolhidas pela dona" },
       { to: "/pro-terminal/market-flow", label: "Fluxo do dinheiro", icon: Activity, hint: "Para qual lado e mapa o dinheiro foi", more: true },
       { to: "/pro-terminal/signals", label: "Sinais", icon: Bell, hint: "Primeiro sinal e mudanças posteriores", more: true },
     ],

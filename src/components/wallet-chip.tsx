@@ -3,6 +3,7 @@ import { ExternalLink, MoreHorizontal } from "lucide-react";
 import { polymarketProfileUrl } from "@/lib/polymarket-links";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useEliteSet } from "@/lib/use-elite-wallets";
 
 const WalletActionsMenu = lazy(() => import("./wallet-actions-menu").then((m) => ({ default: m.WalletActionsMenu })));
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -15,9 +16,13 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 export function WalletChip({ address, label, className, internal = true }: { address: string; label?: string | null; className?: string; internal?: boolean }) {
   const url = polymarketProfileUrl(address);
   const name = label?.trim() || short(address);
-  if (!url) return <span className={cn("font-mono", className)}>{name}</span>;
+  // Owner 2026-11-25: a crown wherever a wallet she marked as elite appears.
+  const elite = useEliteSet().has(address.toLowerCase());
+  const crown = elite ? <span role="img" aria-label="Carteira elite" title="Carteira elite (escolhida pela dona)" className="shrink-0">👑</span> : null;
+  if (!url) return <span className={cn("font-mono", className)}>{crown}{name}</span>;
   return (
     <span className={cn("inline-flex max-w-full items-center gap-1 align-middle", className)}>
+      {crown}
       <a href={url} target="_blank" rel="noopener noreferrer" title="Abrir o perfil desta carteira na Polymarket (apostas e posições)"
         className="inline-flex min-w-0 items-center gap-1 truncate font-mono font-semibold text-sky-300 underline-offset-2 hover:underline">
         <span className="truncate">{name}</span><ExternalLink className="size-3 shrink-0" aria-hidden="true" />

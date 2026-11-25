@@ -85,6 +85,8 @@ export interface IntegrityInput {
   walletJoined?: Record<string, number>;
   /** Optional: money the source reports for the linked markets, to state coverage honestly. */
   sourceVolumeUsd?: number | null;
+  /** Tournament tier (PandaScore s/a/b/c/d), for the niche-match signal of the insider rule (owner 2026-11-25). */
+  tier?: string | null;
 }
 
 export interface SideMoney {

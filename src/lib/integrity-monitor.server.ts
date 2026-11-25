@@ -328,7 +328,7 @@ export async function loadIntegrityInput(
         : null
     : null;
   return {
-    input: { matchId, teamA, teamB, kickoffMs, markets, trades, walletHistory, walletJoined },
+    input: { matchId, teamA, teamB, kickoffMs, markets, trades, walletHistory, walletJoined, tier: m.tournament?.tier ?? null },
     match: {
       matchId,
       teamA,
@@ -703,16 +703,17 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
   return { matches: rows.length, recorded, elite };
 }
 
-/** Elite entries of one match (migration 0196): big recent buys whose wallet has proven profit on Polymarket. */
+/** Elite entries of one match (migration 0196): big recent buys by a wallet the owner marked as elite (2026-11-25). */
 export async function recordEliteEntries(db: Db, matchId: string, loaded: LoadedIntegrity, now = Date.now()): Promise<number> {
   const { recentBigBuys } = await import("./engine/elite-entries");
-  const { isElite } = await import("./engine/fix-score");
+  const { readEliteSet } = await import("./elite-wallets.server");
   const { walletIntelMany } = await import("./fix-context.server");
-  const buys = recentBigBuys(loaded.input, now).slice(0, 15);
+  const eliteSet = await readEliteSet(db);
+  const buys = recentBigBuys(loaded.input, now).filter((b) => eliteSet.has(b.wallet.toLowerCase())).slice(0, 15);
   if (!buys.length) return 0;
-  const intel = await walletIntelMany(buys.map((b) => b.wallet), 5);
-  const rows = buys.filter((b) => isElite(intel.get(b.wallet))).map((b) => {
-    const i = intel.get(b.wallet)!;
+  const intel = await walletIntelMany(buys.map((b) => b.wallet), 5).catch(() => new Map());
+  const rows = buys.map((b) => {
+    const i = intel.get(b.wallet) ?? { username: null, pnl: null, rankPnl: null };
     const team = b.side === "A" ? loaded.match.teamA : b.side === "B" ? loaded.match.teamB : null;
     return {
       entry_key: b.key, match_id: matchId, wallet: b.wallet, username: i.username, pnl: i.pnl, rank_pnl: i.rankPnl === null ? null : Math.round(i.rankPnl),
@@ -847,7 +848,10 @@ export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loaded
     const near = r.status === "live" || (r.kickoffMs >= now - 3 * 3_600_000 && r.kickoffMs <= now + 12 * 3_600_000);
     if (near && loadedAll[k]) wanted.set(r.matchId, intelCandidates(matchBettors(loadedAll[k]!.input, now).bettors));
   });
-  const intel = await walletIntelMany([...wanted.values()].flat()).catch(() => new Map());
+  const [intel, eliteSet] = await Promise.all([
+    walletIntelMany([...wanted.values()].flat()).catch(() => new Map()),
+    import("./elite-wallets.server").then(({ readEliteSet }) => readEliteSet(db)),
+  ]);
   const out = new Map<string, import("./engine/fix-score").FixContext>();
   for (const [k, r] of rows.entries()) {
     const c: import("./engine/fix-score").FixContext = {
@@ -855,6 +859,7 @@ export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loaded
       winner: loadedAll[k]?.match.winner ?? null,
       baselineUsd: tierBaseline(totals, r.matchId, r.tier),
       teamHistory: teamHistoryOf(byTeam, r.matchId, r.team1Id ?? null, r.team2Id ?? null),
+      elite: eliteSet,
     };
     if (wanted.has(r.matchId)) c.intel = new Map(wanted.get(r.matchId)!.map((w) => [w.toLowerCase(), intel.get(w.toLowerCase())]).filter((e): e is [string, any] => !!e[1]));
     out.set(r.matchId, c);

@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { currentUserQuery } from "@/lib/queries";
+import { markEliteWallet } from "@/lib/elite-wallets.functions";
+import { ELITE_KEY, useEliteSet } from "@/lib/use-elite-wallets";
 import { useServerFn } from "@tanstack/react-start";
 import { Eye, ExternalLink, ScanSearch, ShieldAlert } from "lucide-react";
 import { markSuspiciousWallet } from "@/lib/integrity-monitor.functions";
@@ -17,8 +20,17 @@ export function WalletActionsMenu({ address }: { address: string }) {
   const client = useQueryClient();
   const follow = useServerFn(addWatchedTerminalWallet);
   const mark = useServerFn(markSuspiciousWallet);
-  const [done, setDone] = useState<{ follow?: "ok" | "err"; mark?: "ok" | "err" }>({});
-  const [busy, setBusy] = useState<"follow" | "mark" | null>(null);
+  const [done, setDone] = useState<{ follow?: "ok" | "err"; mark?: "ok" | "err"; elite?: "ok" | "err" }>({});
+  const [busy, setBusy] = useState<"follow" | "mark" | "elite" | null>(null);
+  // Elite is the owner's hand-picked list (2026-11-25): only she sees this item.
+  const { data: me } = useQuery(currentUserQuery);
+  const isElite = useEliteSet().has(a);
+  const setElite = useServerFn(markEliteWallet);
+  const toggleElite = async () => {
+    setBusy("elite");
+    try { await setElite({ data: { address: a, on: !isElite } }); setDone((d) => ({ ...d, elite: "ok" })); await client.invalidateQueries({ queryKey: ELITE_KEY }); }
+    catch { setDone((d) => ({ ...d, elite: "err" })); } finally { setBusy(null); }
+  };
   const run = async (k: "follow" | "mark") => {
     setBusy(k);
     try {
@@ -42,6 +54,12 @@ export function WalletActionsMenu({ address }: { address: string }) {
         <ShieldAlert className="size-4 text-red-400" aria-hidden="true" />
         {done.mark === "ok" ? "Marcada como suspeita" : done.mark === "err" ? "Não deu, tente de novo" : busy === "mark" ? "Salvando…" : "Marcar como suspeita"}
       </button>
+      {(me as { isOwner?: boolean } | null | undefined)?.isOwner && (
+        <button type="button" role="menuitem" className={item} disabled={busy !== null} onClick={() => void toggleElite()}>
+          <span aria-hidden="true" className="w-4 text-center">👑</span>
+          {done.elite === "err" ? "Não deu, tente de novo" : busy === "elite" ? "Salvando…" : isElite ? "Tirar da elite" : "Marcar como elite"}
+        </button>
+      )}
       <Link to="/pro-terminal/wallets/$address" params={{ address: a }} role="menuitem" className={item}>
         <ScanSearch className="size-4" aria-hidden="true" /> Ver análise no 7x
       </Link>
