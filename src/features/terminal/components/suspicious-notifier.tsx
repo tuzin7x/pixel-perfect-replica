@@ -76,7 +76,7 @@ function useAfterFirstPaint(): boolean {
 export function useAdminAlerts(enabled: boolean) {
   const read = useServerFn(getAlerts);
   const idle = useAfterFirstPaint();
-  return useQuery({ queryKey: ["alerts"], queryFn: () => read(), enabled: enabled && idle, staleTime: 15_000, refetchInterval: 30_000, refetchIntervalInBackground: false, retry: 0, meta: { persist: false } });
+  return useQuery({ queryKey: ["alerts"], queryFn: () => read(), enabled: enabled && idle, staleTime: 15_000, refetchInterval: 30_000, refetchIntervalInBackground: false, retry: 0 });
 }
 
 export const NOTICE_SECONDS = 8;

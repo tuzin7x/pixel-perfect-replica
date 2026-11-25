@@ -21,7 +21,7 @@ const bar = (s: "A" | "B" | null, i: number) => (s === "A" ? "bg-team-a" : s ===
  */
 export function MatchMarketsPanel({ matchId }: { matchId: string }) {
   const read = useServerFn(getMatchMarkets);
-  const q = useQuery({ queryKey: ["integrity", "markets", matchId], queryFn: () => read({ data: { matchId } }), staleTime: 3000, refetchInterval: 20_000, meta: { persist: false } });
+  const q = useQuery({ queryKey: ["integrity", "markets", matchId], queryFn: () => read({ data: { matchId } }), staleTime: 3000, refetchInterval: 20_000 });
   const [pick, setPick] = useState<string | null>(null);
   const markets = q.data?.markets ?? [];
   const m: Market | null = markets.find((x) => x.conditionId === pick) ?? markets[0] ?? null;

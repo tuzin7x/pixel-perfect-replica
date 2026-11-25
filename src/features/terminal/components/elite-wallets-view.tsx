@@ -12,7 +12,7 @@ const usd = (x: number | null) => (x === null ? "—" : "US$ " + Math.round(x).t
 /** "Para seguir" (owner 2026-11-23): elite wallets (public Polymarket profit) seen in CS2 and their latest entries. */
 export function EliteWalletsView() {
   const read = useServerFn(getEliteWallets);
-  const q = useQuery({ queryKey: ["integrity", "elite"], queryFn: () => read(), staleTime: 10_000, refetchInterval: 30_000, meta: { persist: false } });
+  const q = useQuery({ queryKey: ["integrity", "elite"], queryFn: () => read(), staleTime: 10_000, refetchInterval: 30_000 });
   const d = q.data;
   return (
     <div className="space-y-5">
