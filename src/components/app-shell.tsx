@@ -1,6 +1,7 @@
 import { lazy, Suspense, useContext, useEffect, useRef, type ReactNode } from "react";
 import { WalletBalanceChip } from "@/components/wallet-balance-chip";
 const PositionDock = lazy(() => import("@/features/operations/position-dock").then((m) => ({ default: m.PositionDock })));
+const BotChatDock = lazy(() => import("@/components/bot-chat-dock").then((m) => ({ default: m.BotChatDock })));
 import { WelcomeNotice } from "@/components/welcome-notice";
 import { usePageViewCount, usePresenceHeartbeat } from "@/lib/use-presence";
 import { useBrowserAlerts } from "@/lib/use-browser-alerts";
@@ -123,6 +124,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
       <WelcomeNotice />
       <SuspiciousWalletNotifier enabled={!!me?.isAdmin} />
       {me && <Suspense fallback={null}><PositionDock /></Suspense>}
+      {me && <Suspense fallback={null}><BotChatDock /></Suspense>}
       {/* Top bar */}
       <header className="intel-topbar sticky top-0 z-40 border-b backdrop-blur-md">
         <div className="flex h-16 items-center gap-2 pr-2 sm:gap-4 sm:pr-3 md:pr-5">

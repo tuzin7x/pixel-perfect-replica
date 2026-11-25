@@ -52,7 +52,7 @@ function priceOf(info: { outcomes: string[]; prices: number[] } | null, team: st
 interface LiveState { started: boolean; finished: boolean; map: number | null; series: [number, number];
   maps: { seq: number; a: number; b: number; finished: boolean }[] }
 /** Live state of the series (GRID via Polymarket, R52), in our team order; null without coverage. */
-async function liveState(eventId: string | null, teamA: string, teamB: string): Promise<LiveState | null> {
+export async function liveState(eventId: string | null, teamA: string, teamB: string): Promise<LiveState | null> {
   if (!eventId) return null;
   const { gridSeriesIdOf, gridSeriesState } = await import("./grid-live.server");
   const { sideOf } = await import("./engine/grid-score");
@@ -107,6 +107,12 @@ export async function pickMessage(p: any, m: any): Promise<{ text: string; marku
 }
 
 /** Caption of the result card. */
+/** The bot's moves on a pick (bot-brain-v1). */
+async function pickMoves(db: Db, matchId: string): Promise<{ kind: "reforco" | "venda"; usd: number; price: number; shares: number; feeUsd: number; at: number }[]> {
+  const { data } = await db.from("bot_moves").select("kind,usd,price,shares,fee_usd,at").eq("match_id", matchId).eq("version", "bot-brain-v1");
+  return (data ?? []).map((x: any) => ({ kind: x.kind as "reforco" | "venda", usd: Number(x.usd), price: Number(x.price), shares: Number(x.shares), feeUsd: Number(x.fee_usd) || 0, at: Date.parse(x.at) }));
+}
+
 /** The learning line of a settled pick: the weakest of its groups (aprendizado-v1). */
 async function learningLine(db: Db, p: any, m: any): Promise<string | null> {
   const { readBotLearning } = await import("./daily-report.server");
@@ -124,8 +130,9 @@ async function resultMessage(db: Db, p: any, m: any): Promise<{ text: string; ma
   const { a, b } = names(m);
   const side = p.side as Side;
   const winner: Side | null = m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null;
-  const profit = botProfit({ side, price: Number(p.price), stakeUsd: Number(p.stake_usd), feeUsd: Number(p.fee_usd) || 0, winner, finished: true }) ?? 0;
-  const won = winner === side;
+  const moves = await pickMoves(db, m?.id ?? p.match_id);
+  const profit = botProfit({ side, price: Number(p.price), stakeUsd: Number(p.stake_usd), feeUsd: Number(p.fee_usd) || 0, winner, finished: true, moves }) ?? 0;
+  const won = moves.some((x) => x.kind === "venda") ? profit > 0 : winner === side;
   const pct = Math.round((profit / Number(p.stake_usd)) * 100);
   const score = m.team1_score != null && m.team2_score != null ? ` · ${m.team1_score}–${m.team2_score}` : "";
   const info = await marketInfo(String(p.condition_id ?? ""));
@@ -191,7 +198,8 @@ async function cardSvg(db: Db, kind: "palpite" | "relatorio", p: any, m: any, fo
   const trades = input.trades.filter((t) => t.price > 0.02 && t.price < 0.98).map((t) => ({ ts: t.ts, usd: t.size * t.price }));
   const winner: Side | null = m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null;
   const price = Number(p.price);
-  const profit = kind === "relatorio" ? botProfit({ side, price, stakeUsd: Number(p.stake_usd), feeUsd: Number(p.fee_usd) || 0, winner, finished: true }) : null;
+  const moves = await pickMoves(db, m.id);
+  const profit = kind === "relatorio" ? botProfit({ side, price, stakeUsd: Number(p.stake_usd), feeUsd: Number(p.fee_usd) || 0, winner, finished: true, moves }) : null;
   const info = kind === "palpite" ? await marketInfo(String(p.condition_id ?? "")) : null;
   const live = kind === "palpite" ? await liveState(info?.eventId ?? null, a, b).catch(() => null) : null;
   const an = p.analysis ?? {};
@@ -206,7 +214,7 @@ async function cardSvg(db: Db, kind: "palpite" | "relatorio", p: any, m: any, fo
     priceStart: input.kickoffMs <= now ? seriesPriceAt(input, side, input.kickoffMs) : null,
     money6h: { total: Number(an.money6h?.total) || 0, wallets: Number(an.money6h?.wallets) || 0, sideShare: an.money6h?.sideShare ?? null },
     stakeUsd: Number(p.stake_usd),
-    result: profit === null ? null : { won: winner === side, profit, score: m.team1_score != null && m.team2_score != null ? `${m.team1_score}–${m.team2_score}` : null },
+    result: profit === null ? null : { won: moves.some((x) => x.kind === "venda") ? profit > 0 : winner === side, profit, score: m.team1_score != null && m.team2_score != null ? `${m.team1_score}–${m.team2_score}` : null },
     footer,
     who: whoEntered(input, side, alertMs, elite),
     why: profit === null ? [] : [...outcomeWhy(input, side, alertMs, endMs, winner === side).slice(0, 2), ...(await learningLine(db, p, m).then((l) => (l ? [l] : []), () => []))],

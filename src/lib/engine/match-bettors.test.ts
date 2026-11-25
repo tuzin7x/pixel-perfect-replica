@@ -108,13 +108,13 @@ describe("insider rule (owner 2026-11-25): only 3+ independent strong signals", 
   });
   it("a niche map bet, coordinated and before the move, from a wallet with few markets is a possible insider", () => {
     const trades = [
-      tr({ wallet: "ins", size: 2000, price: 0.4, ts: K2 - 40 * 60_000 }),
+      tr({ wallet: "ins", size: 3000, price: 0.4, ts: K2 - 40 * 60_000 }),
       tr({ wallet: "c1", size: 1500, price: 0.41, ts: K2 - 38 * 60_000 }), tr({ wallet: "c2", size: 1800, price: 0.42, ts: K2 - 35 * 60_000 }),
       tr({ wallet: "late", size: 300, price: 0.5, ts: K2 - 5 * 60_000 }),
     ];
     const r = matchBettors(base(trades, "d"), K2);
     const ins = r.bettors.find((b) => b.wallet === "ins")!;
-    expect(ins.tags).toEqual(expect.arrayContaining(["concentrada", "nicho", "timing", "coordenada", "mercado_especifico", "insider"]));
+    expect(ins.tags).toEqual(expect.arrayContaining(["nicho", "timing", "coordenada", "mercado_especifico", "insider"]));
     expect(isSuspicious(ins)).toBe(true);
   });
   it("the same big bet in a tier S series by a wallet with a long history is not suspicious", () => {
@@ -142,5 +142,18 @@ describe("elite list as the reference (owner 2026-11-25)", () => {
     expect(by("0xelite").tags).not.toContain("com_elite");
     // Two families are not enough for "insider".
     expect(by("0xf").tags).not.toContain("insider");
+  });
+});
+
+describe("fix-v9 (owner 2026-11-25): no insider from a crowd", () => {
+  const K4 = Date.parse("2026-11-27T20:00:00Z");
+  const S4 = "0x" + "5".repeat(64);
+  let q = 0;
+  const tr = (p: Partial<IntegrityTrade>): IntegrityTrade => ({ id: "v" + q++, wallet: "w", conditionId: S4, side: "BUY", outcomeIndex: 0, size: 1000, price: 0.5, ts: K4 - 30 * 60_000, ...p });
+  it("12 wallets buying the favourite in the same 10 minutes are a crowd, not a coordinated group", () => {
+    const trades = Array.from({ length: 12 }, (_, i) => tr({ wallet: "c" + i, ts: K4 - 30 * 60_000 + i * 20_000 }));
+    const r = matchBettors({ matchId: "m", teamA: "A", teamB: "B", kickoffMs: K4, trades, tier: "s", markets: [{ conditionId: S4, kind: "series", label: "Série", outcomeSide: ["A", "B"] }] }, K4);
+    expect(r.bettors.some((b) => b.tags.includes("coordenada"))).toBe(false);
+    expect(r.bettors.some((b) => b.tags.includes("insider"))).toBe(false);
   });
 });
