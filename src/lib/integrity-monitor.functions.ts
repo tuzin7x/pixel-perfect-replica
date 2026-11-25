@@ -98,7 +98,7 @@ export const getEliteWallets = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readEliteWallets } = await import("./integrity-monitor.server");
     const { sharedCached } = await import("./shared-cache.server");
-    return sharedCached("elite-wallets-v1", { ttlMs: 15_000, staleMs: 120_000 }, () => readEliteWallets(supabaseAdmin));
+    return sharedCached("elite-ranking-v2", { ttlMs: 15_000, staleMs: 120_000 }, () => readEliteWallets(supabaseAdmin));
   });
 
 /** Simulação "seguir o índice de fix" (dona 2026-11-23). */
