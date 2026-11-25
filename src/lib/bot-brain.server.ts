@@ -23,9 +23,15 @@ export async function runBotBrain(db: Db, now = Date.now()): Promise<{ matches: 
   const { data: closedRows } = pickIds.size ? await db.from("bot_chat").select("match_id").eq("version", BRAIN.version).eq("key", "fim").in("match_id", [...pickIds]) : { data: [] };
   const closed = new Set((closedRows ?? []).map((x: any) => x.match_id as string));
   const all = await listIntegrityMatches(db, now);
-  const rows = all
-    .filter((r) => r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now <= 3 * 3_600_000) || (r.status === "finished" && pickIds.has(r.matchId) && !closed.has(r.matchId)))
-    .sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.kickoffMs - b.kickoffMs).slice(0, 10);
+  const rows: { matchId: string; status: string; kickoffMs: number }[] = all
+    .filter((r) => r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now <= 3 * 3_600_000))
+    .sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.kickoffMs - b.kickoffMs).slice(0, 8);
+  // Finished matches with a pick still without its closing message (they are not in the live list).
+  const pending = [...pickIds].filter((id) => !closed.has(id) && !rows.some((r) => r.matchId === id));
+  if (pending.length) {
+    const { data: fin } = await db.from("matches").select("id,status,scheduled_at").in("id", pending).eq("status", "finished");
+    for (const m of fin ?? []) rows.push({ matchId: m.id, status: "finished", kickoffMs: Date.parse(m.scheduled_at) });
+  }
   if (!rows.length) return out;
   const BRT = 3 * 3_600_000;
   const dayStart = Math.floor((now - BRT) / 86_400_000) * 86_400_000 + BRT;
@@ -120,7 +126,7 @@ export async function readBotChat(db: Db, matchId: string) {
   const p = (pick.data ?? []).find((x: any) => x.version === FIX_BOT.version) ?? null;
   return {
     match: m.data ? `${m.data.team1?.name ?? "?"} x ${m.data.team2?.name ?? "?"}` : "Partida", status: m.data?.status ?? null,
-    messages: (chat.data ?? []).map((c: any) => ({ key: c.key, kind: c.kind, action: c.action, text: c.text, state: c.state, price: c.price == null ? null : Number(c.price), at: Date.parse(c.at) })),
+    messages: (await import("./engine/bot-brain")).finishedChat<{ key: string; kind: string; action: string | null; text: string; state: string | null; price: number | null; at: number }>((chat.data ?? []).map((c: any) => ({ key: c.key as string, kind: c.kind, action: c.action, text: c.text as string, state: c.state, price: c.price == null ? null : Number(c.price), at: Date.parse(c.at) })), m.data?.status === "finished"),
     position: p ? { side: p.side, team: p.team, price: Number(p.price), stakeUsd: Number(p.stake_usd),
       moves: (moves.data ?? []).map((x: any) => ({ kind: x.kind, usd: Number(x.usd), price: Number(x.price) })) } : null,
   };

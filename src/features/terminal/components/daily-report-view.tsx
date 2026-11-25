@@ -57,7 +57,7 @@ export function DailyReportView() {
     </nav>
   );
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-4xl space-y-5">
       {q.isLoading && !bot ? <div className="h-80 animate-pulse rounded-3xl border border-border/60 bg-muted/10" />
         : q.isError ? <p className="text-sm text-red-300">Indisponível agora. Tente de novo em instantes.</p>
         : bot && (
@@ -133,7 +133,7 @@ function Trajectory({ bot }: { bot: BotBlock }) {
     const base = before.length ? before[before.length - 1]!.cum : 0;
     return { base, list: curve.filter((c) => c.at >= start && c.at < end) };
   }, [curve, start, end]);
-  const W = 1200, H = 300, L = 8, R = 8, T = 30, B = 34;
+  const W = 1200, H = 260, L = 8, R = 8, T = 30, B = 34;
   const last = pts.list.length ? pts.list[pts.list.length - 1]!.cum : pts.base;
   // Steps: flat until each pick, then the jump of its result (no fake gradual growth).
   const series = [{ t: start, v: pts.base }, ...pts.list.flatMap((c, i) => [{ t: c.at, v: i ? pts.list[i - 1]!.cum : pts.base }, { t: c.at, v: c.cum }]), { t: Math.min(now, end), v: last }];
