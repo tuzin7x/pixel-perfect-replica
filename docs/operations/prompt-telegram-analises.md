@@ -17,7 +17,6 @@ O estilo é de "esports fix monitor": curto, visual, com números e um gráfico.
 ## Regras que não mudam (AGENTS.md)
 
 - **R00:** custo zero. Só fontes e bibliotecas gratuitas, sem plano pago, sem serviço externo que cobre por imagem.
-- **R63, R64, R68, R69:** é exibição e alerta, nunca palpite, resultado ou liquidação. Toda imagem e mensagem leva no rodapé: "Não é prova de manipulação · sinais observados".
 - **Honestidade:** acerto e simulação usam só a leitura **antes do início** (`preMatchReading` em `src/lib/daily-report.server.ts`). Nunca o pico ao vivo, que inflava o acerto: 83% contra 53% reais em 24/11.
 - **Elite:** só a lista manual (`elite_wallets`). Candidatas a elite aparecem como "candidata", nunca como elite. "Possível insider" só com 3+ famílias fortes (R69).
 - **Sem dado pessoal:** só endereço público e o nome do perfil da Polymarket.
@@ -28,6 +27,8 @@ O estilo é de "esports fix monitor": curto, visual, com números e um gráfico.
 ### 1. Dinheiro incomum (antes do jogo)
 
 **Quando sai:** a leitura pré-jogo do índice chega a **Suspeita** (40+) **ou** entra US$ 300+ de uma carteira **elite 👑**, de um **possível insider** ou de uma **candidata a elite**.
+
+**Filtro das carteiras (pedido da dona, 25/11):** é o mesmo filtro do sino do Fixers (`bellKind` em `fixers-alerts-bell.tsx`). Só entra no Telegram carteira **elite 👑**, carteira **suspeita** (possível insider, marcada ou reincidente) ou **candidata a elite**. Aposta grande, conta nova ou troca de lado sozinha não manda mensagem.
 
 - Uma mensagem por jogo e por motivo.
 - No máximo 1 por jogo a cada 30 min.
@@ -131,6 +132,8 @@ Junto, a linha da odd com o momento do alerta e do início.
 - Cada imagem é gerada uma vez e guardada para não repetir o trabalho.
 
 ## Controle
+
+- Todas as mensagens com carteira (1, 2 e 3) passam pelo mesmo filtro do sino: elite 👑, suspeita ou candidata a elite.
 
 - No menu do robô (`/start`), um interruptor por tipo: dinheiro incomum, ao vivo, resultado, relatório do dia.
 - Filtros: tier mínimo e valor mínimo.
