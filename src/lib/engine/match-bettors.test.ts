@@ -15,9 +15,10 @@ describe("matchBettors", () => {
   it("repeat offenders: genuine suspicion in 2+ matches or 1 high-fix match; 'reincidente' alone never feeds itself", () => {
     const ev = (wallet: string, match_id: string, reasons: string[]) => ({ wallet, match_id, reasons });
     const r = repeatOffenders([
-      ev("0xA", "m1", ["grande", "trocou_de_lado"]), ev("0xa", "m2", ["marcada"]),
+      ev("0xA", "m1", ["insider"]), ev("0xa", "m2", ["marcada"]),
+      ev("0xF", "m1", ["grande", "trocou_de_lado"]), ev("0xf", "m2", ["grande", "nova"]),
       ev("0xB", "m1", ["compras_altas_repetidas"]),
-      ev("0xC", "m3", ["grande", "nova"]),
+      ev("0xC", "m3", ["insider"]),
       ev("0xD", "m1", ["reincidente"]), ev("0xD", "m2", ["reincidente", "seguida"]),
     ], new Set(["m3"]));
     expect([...r].sort()).toEqual(["0xa", "0xc"]);
@@ -28,6 +29,8 @@ describe("matchBettors", () => {
     const b = matchBettors(input([t({ wallet: "0xa", size: 400, price: 0.5 })]), K, new Set(), r).bettors[0]!;
     expect(b.tags).toContain("reincidente");
     expect(isSuspicious(b)).toBe(true);
+    // 2026-11-25: big money with a side switch or a new account is a weak signal, never suspicion on its own.
+    expect(genuineSuspicion(["grande", "trocou_de_lado"])).toBe(false);
   });
 
   it("the 'compras altas repetidas' classification is gone and wallets under US$ 100 are ignored (owner 2026-11-25)", () => {
@@ -47,7 +50,8 @@ describe("matchBettors", () => {
     expect(b.status).toBe("saiu");
     expect(b.tags).toEqual(expect.arrayContaining(["nova", "grande", "saiu_antes_do_jogo"]));
     expect(r.events.map((e) => e.kind)).toEqual(["saiu", "entrou"]);
-    expect(isSuspicious(b)).toBe(true);
+    // Weak signals only (owner 2026-11-25): recorded, not a suspicion.
+    expect(isSuspicious(b)).toBe(false);
   });
   it("detects a side switch and money against the flow", () => {
     const r = matchBettors(input([
@@ -89,5 +93,34 @@ describe("real account age (owner 2026-11-24)", () => {
     expect(accountAge(K - 12 * D, K)).toBe("12 dias");
     expect(accountAge(K - 100 * D, K)).toBe("3 meses");
     expect(accountAge(K - 800 * D, K)).toBe("2 anos");
+  });
+});
+
+describe("insider rule (owner 2026-11-25): only 3+ independent strong signals", () => {
+  const K2 = Date.parse("2026-11-25T20:00:00Z");
+  const S2 = "0x" + "2".repeat(64), M2 = "0x" + "3".repeat(64);
+  let k = 0;
+  const tr = (p: Partial<IntegrityTrade>): IntegrityTrade => ({ id: "i" + k++, wallet: "w", conditionId: M2, side: "BUY", outcomeIndex: 0, size: 1000, price: 0.4, ts: K2 - 30 * 60_000, ...p });
+  const base = (trades: IntegrityTrade[], tier: string | null, prior = 1): IntegrityInput => ({
+    matchId: "m", teamA: "A", teamB: "B", kickoffMs: K2, trades, tier,
+    walletHistory: Object.fromEntries([...new Set(trades.map((t) => t.wallet))].map((w) => [w, { firstSeenMs: K2 - 86_400_000, priorMatches: prior }])),
+    markets: [{ conditionId: S2, kind: "series", label: "Série", outcomeSide: ["A", "B"] }, { conditionId: M2, kind: "map", mapNumber: 1, label: "Mapa 1", outcomeSide: ["A", "B"] }],
+  });
+  it("a niche map bet, coordinated and before the move, from a wallet with few markets is a possible insider", () => {
+    const trades = [
+      tr({ wallet: "ins", size: 2000, price: 0.4, ts: K2 - 40 * 60_000 }),
+      tr({ wallet: "c1", size: 1500, price: 0.41, ts: K2 - 38 * 60_000 }), tr({ wallet: "c2", size: 1800, price: 0.42, ts: K2 - 35 * 60_000 }),
+      tr({ wallet: "late", size: 300, price: 0.5, ts: K2 - 5 * 60_000 }),
+    ];
+    const r = matchBettors(base(trades, "d"), K2);
+    const ins = r.bettors.find((b) => b.wallet === "ins")!;
+    expect(ins.tags).toEqual(expect.arrayContaining(["concentrada", "nicho", "timing", "coordenada", "mercado_especifico", "insider"]));
+    expect(isSuspicious(ins)).toBe(true);
+  });
+  it("the same big bet in a tier S series by a wallet with a long history is not suspicious", () => {
+    const trades = [tr({ wallet: "pro", conditionId: S2, size: 20_000, price: 0.4, ts: K2 - 40 * 60_000 }), tr({ wallet: "x", conditionId: S2, size: 200, price: 0.5, ts: K2 - 5 * 60_000 })];
+    const pro = matchBettors(base(trades, "s", 40), K2).bettors.find((b) => b.wallet === "pro")!;
+    expect(pro.tags).not.toContain("insider");
+    expect(isSuspicious(pro)).toBe(false);
   });
 });

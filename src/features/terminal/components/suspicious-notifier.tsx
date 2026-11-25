@@ -21,6 +21,8 @@ const KIND: Record<string, { label: string; tone: string }> = {
   elite: { label: "CARTEIRA ELITE ENTROU", tone: "bg-amber-400 text-black" },
 };
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
+/** PandaScore tier "s" = Tier S. */
+export const isTierS = (tier: string | null | undefined) => String(tier ?? "").toLowerCase() === "s";
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 function readShown(): Set<string> | null {
@@ -172,7 +174,8 @@ export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
       shown.current = stored ?? new Set(q.data.items.filter((i) => i.wallet).sort((a, b) => b.at - a.at).slice(1).map((i) => i.key));
     }
     const now = Date.now();
-    const fresh = q.data.items.filter((i) => i.wallet && !i.read && !shown.current!.has(i.key) && now - i.wallet.at < NOTICE_MAX_AGE_MS);
+    // Owner 2026-11-25: tier S matches never pop up here (they stay in the bell, Alertas and everywhere else).
+    const fresh = q.data.items.filter((i) => i.wallet && !i.read && !shown.current!.has(i.key) && now - i.wallet.at < NOTICE_MAX_AGE_MS && !isTierS(i.wallet.tier));
     for (const i of fresh) shown.current.add(i.key);
     saveShown(shown.current);
     const moves = fresh.map((i) => ({ key: i.key, matchKey: matchKeyOf(i), kind: i.wallet!.kind, usd: i.wallet!.usd, at: i.wallet!.at, item: i }));

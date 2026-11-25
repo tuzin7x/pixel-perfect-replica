@@ -58,6 +58,7 @@ import { Route as AuthenticatedProTerminalIntegridadeMatchIdRouteImport } from '
 import { Route as AuthenticatedProTerminalMarketFlowIndexRouteImport } from './routes/_authenticated/pro-terminal/market-flow/index'
 import { Route as AuthenticatedProTerminalMatchesIndexRouteImport } from './routes/_authenticated/pro-terminal/matches/index'
 import { Route as AuthenticatedProTerminalMatchesMatchIdRouteImport } from './routes/_authenticated/pro-terminal/matches/$matchId'
+import { Route as AuthenticatedProTerminalRelatorioIndexRouteImport } from './routes/_authenticated/pro-terminal/relatorio/index'
 import { Route as AuthenticatedProTerminalSettingsIndexRouteImport } from './routes/_authenticated/pro-terminal/settings/index'
 import { Route as AuthenticatedProTerminalSignalsIndexRouteImport } from './routes/_authenticated/pro-terminal/signals/index'
 import { Route as AuthenticatedProTerminalSignalsValidationRouteImport } from './routes/_authenticated/pro-terminal/signals/validation'
@@ -348,6 +349,12 @@ const AuthenticatedProTerminalMatchesMatchIdRoute =
     path: '/matches/$matchId',
     getParentRoute: () => AuthenticatedProTerminalRouteRoute,
   } as any)
+const AuthenticatedProTerminalRelatorioIndexRoute =
+  AuthenticatedProTerminalRelatorioIndexRouteImport.update({
+    id: '/relatorio/',
+    path: '/relatorio/',
+    getParentRoute: () => AuthenticatedProTerminalRouteRoute,
+  } as any)
 const AuthenticatedProTerminalSettingsIndexRoute =
   AuthenticatedProTerminalSettingsIndexRouteImport.update({
     id: '/settings/',
@@ -546,6 +553,7 @@ export interface FileRoutesByFullPath {
   '/pro-terminal/integridade/': typeof AuthenticatedProTerminalIntegridadeIndexRoute
   '/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
   '/pro-terminal/matches/': typeof AuthenticatedProTerminalMatchesIndexRoute
+  '/pro-terminal/relatorio/': typeof AuthenticatedProTerminalRelatorioIndexRoute
   '/pro-terminal/settings/': typeof AuthenticatedProTerminalSettingsIndexRoute
   '/pro-terminal/signals/': typeof AuthenticatedProTerminalSignalsIndexRoute
   '/pro-terminal/wallets/': typeof AuthenticatedProTerminalWalletsIndexRoute
@@ -618,6 +626,7 @@ export interface FileRoutesByTo {
   '/pro-terminal/integridade': typeof AuthenticatedProTerminalIntegridadeIndexRoute
   '/pro-terminal/market-flow': typeof AuthenticatedProTerminalMarketFlowIndexRoute
   '/pro-terminal/matches': typeof AuthenticatedProTerminalMatchesIndexRoute
+  '/pro-terminal/relatorio': typeof AuthenticatedProTerminalRelatorioIndexRoute
   '/pro-terminal/settings': typeof AuthenticatedProTerminalSettingsIndexRoute
   '/pro-terminal/signals': typeof AuthenticatedProTerminalSignalsIndexRoute
   '/pro-terminal/wallets': typeof AuthenticatedProTerminalWalletsIndexRoute
@@ -694,6 +703,7 @@ export interface FileRoutesById {
   '/_authenticated/pro-terminal/integridade/': typeof AuthenticatedProTerminalIntegridadeIndexRoute
   '/_authenticated/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
   '/_authenticated/pro-terminal/matches/': typeof AuthenticatedProTerminalMatchesIndexRoute
+  '/_authenticated/pro-terminal/relatorio/': typeof AuthenticatedProTerminalRelatorioIndexRoute
   '/_authenticated/pro-terminal/settings/': typeof AuthenticatedProTerminalSettingsIndexRoute
   '/_authenticated/pro-terminal/signals/': typeof AuthenticatedProTerminalSignalsIndexRoute
   '/_authenticated/pro-terminal/wallets/': typeof AuthenticatedProTerminalWalletsIndexRoute
@@ -770,6 +780,7 @@ export interface FileRouteTypes {
     | '/pro-terminal/integridade/'
     | '/pro-terminal/market-flow/'
     | '/pro-terminal/matches/'
+    | '/pro-terminal/relatorio/'
     | '/pro-terminal/settings/'
     | '/pro-terminal/signals/'
     | '/pro-terminal/wallets/'
@@ -842,6 +853,7 @@ export interface FileRouteTypes {
     | '/pro-terminal/integridade'
     | '/pro-terminal/market-flow'
     | '/pro-terminal/matches'
+    | '/pro-terminal/relatorio'
     | '/pro-terminal/settings'
     | '/pro-terminal/signals'
     | '/pro-terminal/wallets'
@@ -917,6 +929,7 @@ export interface FileRouteTypes {
     | '/_authenticated/pro-terminal/integridade/'
     | '/_authenticated/pro-terminal/market-flow/'
     | '/_authenticated/pro-terminal/matches/'
+    | '/_authenticated/pro-terminal/relatorio/'
     | '/_authenticated/pro-terminal/settings/'
     | '/_authenticated/pro-terminal/signals/'
     | '/_authenticated/pro-terminal/wallets/'
@@ -1307,6 +1320,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProTerminalMatchesMatchIdRouteImport
       parentRoute: typeof AuthenticatedProTerminalRouteRoute
     }
+    '/_authenticated/pro-terminal/relatorio/': {
+      id: '/_authenticated/pro-terminal/relatorio/'
+      path: '/relatorio'
+      fullPath: '/pro-terminal/relatorio/'
+      preLoaderRoute: typeof AuthenticatedProTerminalRelatorioIndexRouteImport
+      parentRoute: typeof AuthenticatedProTerminalRouteRoute
+    }
     '/_authenticated/pro-terminal/settings/': {
       id: '/_authenticated/pro-terminal/settings/'
       path: '/settings'
@@ -1507,6 +1527,7 @@ interface AuthenticatedProTerminalRouteRouteChildren {
   AuthenticatedProTerminalIntegridadeIndexRoute: typeof AuthenticatedProTerminalIntegridadeIndexRoute
   AuthenticatedProTerminalMarketFlowIndexRoute: typeof AuthenticatedProTerminalMarketFlowIndexRoute
   AuthenticatedProTerminalMatchesIndexRoute: typeof AuthenticatedProTerminalMatchesIndexRoute
+  AuthenticatedProTerminalRelatorioIndexRoute: typeof AuthenticatedProTerminalRelatorioIndexRoute
   AuthenticatedProTerminalSettingsIndexRoute: typeof AuthenticatedProTerminalSettingsIndexRoute
   AuthenticatedProTerminalSignalsIndexRoute: typeof AuthenticatedProTerminalSignalsIndexRoute
   AuthenticatedProTerminalWalletsIndexRoute: typeof AuthenticatedProTerminalWalletsIndexRoute
@@ -1535,6 +1556,8 @@ const AuthenticatedProTerminalRouteRouteChildren: AuthenticatedProTerminalRouteR
       AuthenticatedProTerminalMarketFlowIndexRoute,
     AuthenticatedProTerminalMatchesIndexRoute:
       AuthenticatedProTerminalMatchesIndexRoute,
+    AuthenticatedProTerminalRelatorioIndexRoute:
+      AuthenticatedProTerminalRelatorioIndexRoute,
     AuthenticatedProTerminalSettingsIndexRoute:
       AuthenticatedProTerminalSettingsIndexRoute,
     AuthenticatedProTerminalSignalsIndexRoute:

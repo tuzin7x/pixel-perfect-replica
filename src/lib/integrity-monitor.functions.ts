@@ -219,3 +219,25 @@ export const getPlayerForm = createServerFn({ method: "GET" })
     const { sharedCached } = await import("./shared-cache.server");
     return sharedCached(`player-form-v1:${data}`, { ttlMs: 90_000, staleMs: 10 * 60_000 }, () => readPlayerForm(supabaseAdmin, data));
   });
+
+/**
+ * Relatório do dia (dona 2026-11-25): jogos encerrados de um dia local, com o que o 7x viu antes do resultado.
+ * O navegador manda o começo e o fim do dia no fuso do perfil; dias passados ficam 1 h em cache, o dia de hoje 2 min.
+ */
+export const getDailyReport = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { fromMs: number; toMs: number }) => {
+    const fromMs = Number(i?.fromMs), toMs = Number(i?.toMs);
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs || toMs - fromMs > 26 * 3_600_000) throw new Error("Dia inválido.");
+    return { fromMs, toMs };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readDailyReport } = await import("./daily-report.server");
+    const { sharedCached } = await import("./shared-cache.server");
+    const past = data.toMs < Date.now() - 6 * 3_600_000;
+    return sharedCached(`daily-report-v1:${data.fromMs}:${data.toMs}`, { ttlMs: past ? 3_600_000 : 120_000, staleMs: past ? 24 * 3_600_000 : 600_000 },
+      () => readDailyReport(supabaseAdmin, data.fromMs, data.toMs));
+  });

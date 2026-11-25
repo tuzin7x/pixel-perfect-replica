@@ -3,7 +3,7 @@
  * fills are stored, on those fills only, before the full match recomputation (`detectWalletMatchEvents`) that still
  * runs after it and covers everything else (side switches, exits, wallets that only became suspicious later).
  * - a wallet already marked / followed / repeat offender buying US$ 50+: `wallet_match_events` at once;
- * - a buy of US$ 300+ by an elite wallet (public Polymarket profit, `isElite`): `elite_entries` at once.
+ * - a buy of US$ 300+ by an elite wallet (the owner's hand-picked list, `elite_wallets`): `elite_entries` at once.
  * Same keys as the full path (event_key / entry_key), so nothing is recorded twice. Display/alerting only (R63-R65).
  */
 type Db = any;
@@ -72,15 +72,18 @@ export async function fastLiveAlerts(db: Db, fills: StoredFill[], now = Date.now
     if (!error) events = rows.length;
   }
 
-  // 2. Elite wallets buying US$ 300+ (reputation pre-loaded every 5 min for the bettors of live/upcoming matches).
+  // 2. Elite wallets buying US$ 300+ (the owner's hand-picked list).
   const big = buys.filter((b) => b.usd >= 300).slice(0, 10);
   let elite = 0;
   if (big.length) {
     const { walletIntelMany } = await import("./fix-context.server");
-    const { isElite } = await import("./engine/fix-score");
-    const intel = await walletIntelMany(big.map((b) => b.wallet), 5).catch(() => new Map());
-    const rows = big.filter((b) => isElite(intel.get(b.wallet))).map((b) => {
-      const i = intel.get(b.wallet)!;
+    const { readEliteSet } = await import("./elite-wallets.server");
+    // Elite = the owner's hand-picked list only (2026-11-25).
+    const eliteSet = await readEliteSet(db);
+    const mine = big.filter((b) => eliteSet.has(b.wallet.toLowerCase()));
+    const intel = mine.length ? await walletIntelMany(mine.map((b) => b.wallet), 5).catch(() => new Map()) : new Map();
+    const rows = mine.map((b) => {
+      const i = intel.get(b.wallet) ?? { username: null, pnl: null, rankPnl: null };
       const price = b.shares > 0 ? b.usd / b.shares : 0.5;
       return { entry_key: b.key, match_id: b.matchId, wallet: b.wallet, username: i.username, pnl: i.pnl, rank_pnl: i.rankPnl === null ? null : Math.round(i.rankPnl),
         condition_id: b.conditionId, market: marketOf.get(b.conditionId) ?? null, outcome: name(b), side: b.side, team: name(b), usd: Math.round(b.usd * 100) / 100,

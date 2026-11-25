@@ -1,0 +1,73 @@
+/**
+ * Daily results report reader (owner 2026-11-25): the linked matches scheduled inside one local day, with what is
+ * already stored about each (fix index snapshots, wallet events, the owner's elite entries) and the official result.
+ * Nothing is written. Display only.
+ */
+import { dailyReport, type DailyMatchInput } from "./engine/daily-report";
+import type { FixLevel } from "./engine/fix-score";
+
+type Db = any;
+type Side = "A" | "B";
+const reasonList = (r: unknown): { key: string; text: string; points: number }[] =>
+  (Array.isArray(r) ? r : []).map((x: any) => (typeof x === "string" ? { key: "", text: x, points: 0 } : { key: String(x?.key ?? ""), text: String(x?.text ?? ""), points: Number(x?.points) || 0 }))
+    .filter((x) => x.text);
+const firstInt = (s: string | undefined) => { const m = /(\d+)/.exec(s ?? ""); return m ? Number(m[1]) : 0; };
+
+export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
+  const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
+  const sel = "id,status,scheduled_at,format,team1_id,team2_id,team1_score,team2_score,winner_team_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name,tier)";
+  const { data: ms, error } = await db.from("matches").select(sel)
+    .gte("scheduled_at", new Date(fromMs).toISOString()).lt("scheduled_at", new Date(toMs).toISOString()).limit(1000);
+  if (error) throw new Error("matches: " + error.message);
+  const dayIds = (ms ?? []).map((m: any) => m.id as string);
+  if (!dayIds.length) return { ...dailyReport([]), fromMs, toMs };
+  const linked = new Set<string>();
+  for (let k = 0; k < dayIds.length; k += 200) {
+    const { data } = await db.from("match_market_links").select("match_id").in("match_id", dayIds.slice(k, k + 200));
+    for (const l of data ?? []) linked.add(l.match_id);
+  }
+  const ids = dayIds.filter((id: string) => linked.has(id));
+  if (!ids.length) return { ...dailyReport([]), fromMs, toMs };
+  const { fetchAllRows } = await import("./db-pages.server");
+  const [snaps, wev, elites] = await Promise.all([
+    fetchAllRows<any>((from, to) => db.from("fix_snapshots").select("match_id,model_version,as_of,score,level,side,open_price_a,total_usd,reasons")
+      .in("match_id", ids).order("as_of", { ascending: true }).order("id", { ascending: true }).range(from, to)),
+    fetchAllRows<any>((from, to) => db.from("wallet_match_events").select("match_id,wallet,kind,side,reasons").in("match_id", ids).order("id", { ascending: true }).range(from, to)),
+    fetchAllRows<any>((from, to) => db.from("elite_entries").select("match_id,wallet,side,usd").in("match_id", ids).order("id", { ascending: true }).range(from, to)),
+  ]);
+  for (const [n, r] of [["fix_snapshots", snaps], ["wallet_match_events", wev], ["elite_entries", elites]] as const) if (r.error) throw new Error(`${n}: ${r.error.message}`);
+  const inputs: DailyMatchInput[] = [];
+  for (const m of ms ?? []) {
+    if (!linked.has(m.id)) continue;
+    const mine = snaps.data.filter((s: any) => s.match_id === m.id);
+    // Current index version when it exists, otherwise the newest version recorded for this match.
+    const version = mine.some((s: any) => s.model_version === FIX_MODEL_VERSION) ? FIX_MODEL_VERSION : mine[mine.length - 1]?.model_version;
+    const v = mine.filter((s: any) => s.model_version === version);
+    const peak = v.reduce((b: any, s: any) => (!b || Number(s.score) > Number(b.score) ? s : b), null);
+    const last = v[v.length - 1];
+    const reasons = peak ? reasonList(peak.reasons).sort((a, b) => b.points - a.points) : [];
+    const side: Side | null = peak?.side === "A" || peak?.side === "B" ? peak.side : null;
+    const nova: Record<Side, number> = { A: 0, B: 0 }, insider = { A: new Set<string>(), B: new Set<string>() };
+    const novaN = firstInt(reasons.find((r) => r.key === "carteiras_novas")?.text);
+    if (side && novaN) nova[side] = novaN;
+    const trocou = new Set<string>();
+    for (const e of wev.data) if (e.match_id === m.id) {
+      if ((e.reasons ?? []).includes("insider") && (e.side === "A" || e.side === "B")) insider[e.side as Side].add(e.wallet);
+      if (e.kind === "trocou_de_lado") trocou.add(e.wallet);
+    }
+    const trocouN = Math.max(trocou.size, firstInt(reasons.find((r) => r.key === "trocaram_de_lado")?.text));
+    const elite: Record<Side, number> = { A: 0, B: 0 };
+    for (const x of elites.data) if (x.match_id === m.id && (x.side === "A" || x.side === "B")) elite[x.side as Side] += Number(x.usd) || 0;
+    const winner: Side | null = m.status === "finished" && m.winner_team_id ? (m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null) : null;
+    inputs.push({
+      matchId: m.id, teamA: m.team1?.name ?? "Time 1", teamB: m.team2?.name ?? "Time 2", tier: m.tournament?.tier ?? null, tournament: m.tournament?.name ?? null,
+      format: m.format ?? null, kickoffMs: Date.parse(m.scheduled_at), status: m.status, winner,
+      score: m.team1_score != null && m.team2_score != null ? `${m.team1_score}–${m.team2_score}` : null,
+      peak: peak ? { score: Number(peak.score), level: peak.level as FixLevel, side, openA: peak.open_price_a == null ? null : Number(peak.open_price_a),
+        totalUsd: last?.total_usd == null ? null : Number(last.total_usd), reasons: reasons.map((r) => r.text) } : null,
+      wallets: { nova, insider: { A: insider.A.size, B: insider.B.size }, trocou: trocouN },
+      elite,
+    });
+  }
+  return { ...dailyReport(inputs), fromMs, toMs };
+}
