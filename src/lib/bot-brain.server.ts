@@ -17,9 +17,15 @@ export async function runBotBrain(db: Db, now = Date.now()): Promise<{ matches: 
   const { marketInfo, liveState, tgSendText, priceOf } = await import("./chart-jobs.server");
   const { readBotPicks } = await import("./daily-report.server");
   const out = { matches: 0, messages: 0, moves: 0 };
-  const rows = (await listIntegrityMatches(db, now))
-    .filter((r) => r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now <= 3 * 3_600_000))
-    .sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.kickoffMs - b.kickoffMs).slice(0, 8);
+  // Matches with an open pick that already finished (last 12 h) still get their closing message ("ACABOU…").
+  const { data: openPicks } = await db.from("fix_paper_entries").select("match_id").eq("version", FIX_BOT.version).gte("entered_at", new Date(now - 12 * 3_600_000).toISOString()).limit(50);
+  const pickIds = new Set((openPicks ?? []).map((x: any) => x.match_id as string));
+  const { data: closedRows } = pickIds.size ? await db.from("bot_chat").select("match_id").eq("version", BRAIN.version).eq("key", "fim").in("match_id", [...pickIds]) : { data: [] };
+  const closed = new Set((closedRows ?? []).map((x: any) => x.match_id as string));
+  const all = await listIntegrityMatches(db, now);
+  const rows = all
+    .filter((r) => r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now <= 3 * 3_600_000) || (r.status === "finished" && pickIds.has(r.matchId) && !closed.has(r.matchId)))
+    .sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.kickoffMs - b.kickoffMs).slice(0, 10);
   if (!rows.length) return out;
   const BRT = 3 * 3_600_000;
   const dayStart = Math.floor((now - BRT) / 86_400_000) * 86_400_000 + BRT;
@@ -40,7 +46,12 @@ export async function runBotBrain(db: Db, now = Date.now()): Promise<{ matches: 
     const reasonText = (r: unknown) => (Array.isArray(r) ? r : []).map((x: any) => (typeof x === "string" ? x : String(x?.text ?? ""))).filter(Boolean);
     const series = input.markets.find((m) => m.kind === "series");
     const info = series ? await marketInfo(series.conditionId) : null;
-    const live = await liveState(info?.eventId ?? null, input.teamA, input.teamB).catch(() => null);
+    let live = await liveState(info?.eventId ?? null, input.teamA, input.teamB).catch(() => null);
+    if (row.status === "finished" && !live?.finished) {
+      // Official end without the GRID one: close from the official score.
+      const { data: fm } = await db.from("matches").select("team1_score,team2_score").eq("id", row.matchId).maybeSingle();
+      live = { started: true, finished: true, map: null, series: [Number(fm?.team1_score) || 0, Number(fm?.team2_score) || 0], maps: [] };
+    }
     const moves = (movesRes.data ?? []).map((m: any) => ({ kind: m.kind, price: Number(m.price), usd: Number(m.usd), shares: Number(m.shares), feeUsd: Number(m.fee_usd) || 0, at: Date.parse(m.at) }));
     const pick = pk && (pk.side === "A" || pk.side === "B") ? {
       side: pk.side as Side, team: String(pk.team), price: Number(pk.price), stakeUsd: Number(pk.stake_usd), at: Date.parse(pk.entered_at),
