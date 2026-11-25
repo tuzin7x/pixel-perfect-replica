@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { CalendarDays, ChevronLeft, ChevronRight, FileBarChart2 } from "lucide-react";
@@ -16,7 +16,8 @@ const hhmm = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-d
 const oddTxt = (p: number) => (1 / p).toFixed(2).replace(".", ",");
 const roiTxt = (x: number | null) => (x === null ? "—" : (x >= 0 ? "+" : "−") + Math.abs(Math.round(x * 100)) + "%");
 
-type BotBlock = { picks: BotPickRow[]; day: BotScore; d7: BotScore; d30: BotScore; learning?: LearnGroup[] };
+type CurvePoint = { at: number; match: string; team: string; profit: number; cum: number };
+type BotBlock = { picks: BotPickRow[]; day: BotScore; d7: BotScore; d30: BotScore; curve?: CurvePoint[]; learning?: LearnGroup[] };
 
 /**
  * Resultados (owner 2026-11-25: "esses resultados têm que ser somente do pick que o bot fez"): the bot's picks of the
@@ -59,6 +60,7 @@ export function DailyReportView() {
         : q.isError ? <p className="text-sm text-red-300">Indisponível agora. Tente de novo em instantes.</p>
         : bot && (
           <>
+            <Trajectory curve={bot.curve ?? []} />
             <Score bot={bot} />
             {!bot.picks.length
               ? <TerminalEmpty title="Nenhum palpite do bot neste dia">O bot entra quando um jogo chega a Suspeita alta com odd 1,30+.</TerminalEmpty>
@@ -117,5 +119,85 @@ function Learning({ groups }: { groups: LearnGroup[] }) {
         </div>
       )}
     </details>
+  );
+}
+
+/**
+ * Trajectory of the bot (owner 2026-11-25: "um gráfico maior no topo com a trajetória do bot, contando com o dia de
+ * hoje; quanto mais o dia vai passando vai trocando a data"): running profit of its settled picks, day by day up to
+ * today, with each pick as a point (hover for the match and the result).
+ */
+function Trajectory({ curve }: { curve: CurvePoint[] }) {
+  const [days, setDays] = useState<7 | 30>(30);
+  const [hover, setHover] = useState<number | null>(null);
+  const ref = useRef<SVGSVGElement>(null);
+  const today = dayStart(new Date()).getTime() + 86_400_000;
+  const start = today - days * 86_400_000;
+  const pts = useMemo(() => {
+    const before = curve.filter((c) => c.at < start);
+    const base = before.length ? before[before.length - 1]!.cum : 0;
+    return { base, list: curve.filter((c) => c.at >= start) };
+  }, [curve, start]);
+  const W = 1200, H = 260, L = 70, R = 16, T = 18, B = 30;
+  const vals = [pts.base, ...pts.list.map((c) => c.cum), 0];
+  const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || 100) * 0.12;
+  const y0 = lo - pad, y1 = hi + pad;
+  const x = (t: number) => L + ((t - start) / (today - start)) * (W - L - R);
+  const y = (v: number) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const steps = [`M${x(start).toFixed(1)},${y(pts.base).toFixed(1)}`];
+  let prev = pts.base;
+  for (const c of pts.list) { steps.push(`L${x(c.at).toFixed(1)},${y(prev).toFixed(1)}`, `L${x(c.at).toFixed(1)},${y(c.cum).toFixed(1)}`); prev = c.cum; }
+  steps.push(`L${x(Date.now()).toFixed(1)},${y(prev).toFixed(1)}`);
+  const total = prev;
+  const ticks = Array.from({ length: days === 7 ? 7 : 6 }, (_, i) => start + ((i + (days === 7 ? 0.5 : 0)) * (today - start)) / (days === 7 ? 7 : 6));
+  const h = hover !== null ? pts.list[hover] : null;
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r || !pts.list.length) return;
+    const t = start + ((((e.clientX - r.left) / r.width) * W - L) / (W - L - R)) * (today - start);
+    let best = 0;
+    pts.list.forEach((c, i) => { if (Math.abs(c.at - t) < Math.abs(pts.list[best]!.at - t)) best = i; });
+    setHover(best);
+  };
+  return (
+    <section className={friendlyCard + " !p-4"} aria-label="Trajetória do bot">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 className="text-base font-black">Trajetória do bot</h2>
+        <span className={"font-mono text-lg font-black " + (total >= 0 ? "text-emerald-300" : "text-red-300")}>{signed(total)}</span>
+        <span className="text-xs text-muted-foreground">lucro acumulado · {pts.list.length} palpite(s) encerrado(s)</span>
+        <div className="ml-auto flex gap-1" role="group" aria-label="Período">
+          {([7, 30] as const).map((n) => (
+            <button key={n} type="button" aria-pressed={days === n} onClick={() => { setDays(n); setHover(null); }}
+              className={"min-h-8 rounded-full border px-3 text-xs font-semibold " + (days === n ? "border-primary/60 bg-primary/15" : "border-border text-muted-foreground")}>{n} dias</button>
+          ))}
+        </div>
+      </div>
+      <div className="relative mt-2">
+        <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full touch-none select-none" onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}
+          role="img" aria-label={`Lucro acumulado do bot: ${signed(total)}`}>
+          <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} className="stroke-muted-foreground/50" />
+          <text x={L - 8} y={y(0) + 4} textAnchor="end" className="fill-muted-foreground text-[12px]">0</text>
+          {hi > 0 && <text x={L - 8} y={y(hi) + 4} textAnchor="end" className="fill-emerald-300 text-[12px]">{signed(hi).replace(",00", "")}</text>}
+          {lo < 0 && <text x={L - 8} y={y(lo) + 4} textAnchor="end" className="fill-red-300 text-[12px]">{signed(lo).replace(",00", "")}</text>}
+          {ticks.map((t) => (
+            <text key={t} x={x(t)} y={H - 8} textAnchor="middle" className="fill-muted-foreground text-[12px]">
+              {Math.abs(t - (today - 86_400_000 / 2)) < 86_400_000 / 2 ? "hoje" : new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
+            </text>
+          ))}
+          <line x1={x(today - 86_400_000)} x2={x(today - 86_400_000)} y1={T} y2={H - B} className="stroke-primary/40" strokeDasharray="4 4" />
+          <path d={steps.join(" ")} fill="none" strokeWidth={3} className={total >= 0 ? "stroke-emerald-400" : "stroke-red-400"} strokeLinejoin="round" />
+          {pts.list.map((c, i) => <circle key={c.at + c.match} cx={x(c.at)} cy={y(c.cum)} r={hover === i ? 7 : 5} className={c.profit >= 0 ? "fill-emerald-400" : "fill-red-400"} />)}
+        </svg>
+        {h && (
+          <div className="pointer-events-none absolute top-1 rounded-lg border border-border bg-popover/95 px-2.5 py-1.5 text-xs shadow-lg"
+            style={{ left: `${Math.min(80, Math.max(2, (x(h.at) / W) * 100 - 10))}%` }}>
+            <p className="font-bold">{h.match}</p>
+            <p>{h.team} · <span className={h.profit >= 0 ? "text-emerald-300" : "text-red-300"}>{signed(h.profit)}</span></p>
+            <p className="text-muted-foreground">{new Date(h.at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} {hhmm(h.at)} · total {signed(h.cum)}</p>
+          </div>
+        )}
+        {!pts.list.length && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">A linha começa quando o primeiro palpite do bot terminar.</p>}
+      </div>
+    </section>
   );
 }

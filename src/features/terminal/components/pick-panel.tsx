@@ -47,10 +47,20 @@ export function PickPanel({ matchId }: { matchId: string }) {
         </div>
         <div className="text-right">
           <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{open ? (sold ? "vendido" : "em jogo") : won ? "ganhou" : "perdeu"}</p>
-          <p className={"font-mono text-2xl font-black tabular-nums " + (open ? "" : won ? "text-emerald-300" : "text-red-300")}>
-            {open ? (valueNow !== null ? signed(valueNow - staked) : usd(staked)) : signed(d.profit!)}
+          {(() => {
+            // Green when in profit, red when losing (owner 2026-11-25), live or settled.
+            const pnl = open ? (valueNow !== null ? valueNow - staked : null) : d.profit!;
+            return (
+              <p className={"font-mono text-2xl font-black tabular-nums " + (pnl === null ? "" : pnl >= 0 ? "text-emerald-300" : "text-red-300")}>
+                {pnl === null ? usd(staked) : signed(pnl)}
+              </p>
+            );
+          })()}
+          <p className="text-[11px] text-muted-foreground">
+            {open ? (valueNow !== null ? `valendo ${usd(valueNow)} agora` : "apostado")
+              : sold ? `vendeu por ${usd(sold.usd)} · apostou ${usd(staked)}`
+              : `${won ? `recebeu ${usd(staked + d.profit!)}` : "não recebeu nada"} · apostou ${usd(staked)}`}
           </p>
-          <p className="text-[11px] text-muted-foreground">{open ? (valueNow !== null ? `valendo ${usd(valueNow)} agora` : "apostado") : `${Math.round((d.profit! / staked) * 100)}% sobre ${usd(staked)}`}</p>
         </div>
       </header>
       <div className="flex flex-wrap gap-2 px-4 pt-3 text-xs">
@@ -78,7 +88,7 @@ function PickChart({ d }: { d: Detail }) {
   const line = useMemo(() => c.line.filter((q) => q.t >= from), [c.line, from]);
   const bars = useMemo(() => c.bars.filter((b) => b.t >= from - 30 * 60_000), [c.bars, from]);
   if (line.length < 2) return <p className="px-4 py-6 text-sm text-muted-foreground">Ainda sem negócios suficientes nesse período.</p>;
-  const W = 800, H = 260, L = 44, R = 12, T = 14, B = 26, BAR = 54;
+  const W = 1200, H = 210, L = 44, R = 12, T = 14, B = 24, BAR = 40;
   const t0 = line[0]!.t, t1 = Math.max(c.endMs, line[line.length - 1]!.t), span = t1 - t0 || 1;
   const x = (t: number) => L + ((t - t0) / span) * (W - L - R);
   const ps = line.map((q) => q.p).concat(d.entry.price);
