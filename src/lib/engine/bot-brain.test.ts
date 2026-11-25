@@ -37,3 +37,10 @@ describe("bot brain bot-brain-v1 (owner 2026-11-25)", () => {
     expect(t.find((x) => x.key === "mapa:1:fim")!.text).toBe("NIP fechou o mapa 1 (13–9). Ruim para mim, mas uma série não acaba num mapa.");
   });
 });
+
+describe("the end of the match (owner 2026-11-25: 'fala quanto vendeu')", () => {
+  it("says what the position paid and the profit", () => {
+    const t = think(base({ live: { started: true, finished: true, map: 3, series: [1, 2], maps: [] } }));
+    expect(t.find((x) => x.key === "fim")!.text).toBe("ACABOU: Liquid venceu a série 1–2. Recebi US$ 100 pelos US$ 50 apostados: lucro de +US$ 50.");
+  });
+});

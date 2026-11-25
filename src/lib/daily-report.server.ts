@@ -118,7 +118,16 @@ export async function readBotPicks(db: Db, fromMs: number, toMs: number) {
   });
   const within = (d: number) => picks.filter((p: { enteredAt: number }) => p.enteredAt >= toMs - d * 86_400_000);
   const day = picks.filter((p: { enteredAt: number }) => p.enteredAt >= fromMs);
-  return { picks: day.reverse(), day: botScore(day), d7: botScore(within(7)), d30: botScore(picks), learning: await readBotLearning(db).catch(() => []) };
+  // Trajectory of the bot (owner 2026-11-25): each settled pick of the 30 days in order, with the running profit.
+  const { botProfit } = await import("./engine/fix-bot");
+  let run = 0;
+  const curve = [...picks].sort((x: any, y: any) => x.enteredAt - y.enteredAt).flatMap((x: any) => {
+    const pr = botProfit(x);
+    if (pr === null) return [];
+    run += pr;
+    return [{ at: x.enteredAt as number, match: x.match as string, team: x.team as string, profit: Math.round(pr * 100) / 100, cum: Math.round(run * 100) / 100 }];
+  });
+  return { picks: day.reverse(), day: botScore(day), d7: botScore(within(7)), d30: botScore(picks), curve, learning: await readBotLearning(db).catch(() => []) };
 }
 
 /**

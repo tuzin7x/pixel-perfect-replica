@@ -127,6 +127,16 @@ export function think(i: BrainInput): Thought[] {
       }
     }
   }
+  // The end (owner 2026-11-25: "por último fala quanto vendeu"): what the position paid and the profit.
+  if (l?.finished && p && !p.observed && !i.moves.some((m) => m.kind === "venda")) {
+    const w: Side = l.series[0] > l.series[1] ? "A" : "B";
+    const add = i.moves.find((m) => m.kind === "reforco");
+    const shares = p.stakeUsd / p.price + (add ? add.usd / add.price : 0);
+    const cost = p.stakeUsd + (add ? add.usd : 0);
+    const paid = w === p.side ? shares : 0;
+    out.push({ key: "fim", kind: "call", action: w === p.side ? "segurar" : "passar",
+      text: `ACABOU: ${name(w)} venceu a série ${l.series[0]}–${l.series[1]}. ${w === p.side ? `Recebi ${usd(paid)} pelos ${usd(cost)} apostados: lucro de +${usd(paid - cost)}.` : `Perdi os ${usd(cost)} apostados.`}` });
+  }
   // Price moves of my side (or team A without a position), in steps of 10 points.
   if (i.priceA !== null) {
     const s: Side = p ? p.side : "A";
