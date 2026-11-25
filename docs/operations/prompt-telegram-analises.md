@@ -28,7 +28,7 @@ O estilo é de "esports fix monitor": curto, visual, com números e um gráfico.
 
 **Quando sai:** a leitura pré-jogo do índice chega a **Suspeita** (40+) **ou** entra US$ 300+ de uma carteira **elite 👑**, de um **possível insider** ou de uma **candidata a elite**.
 
-**Filtro das carteiras (pedido da dona, 25/11):** é o mesmo filtro do sino do Fixers (`bellKind` em `fixers-alerts-bell.tsx`). Só entra no Telegram carteira **elite 👑**, carteira **suspeita** (possível insider, marcada ou reincidente) ou **candidata a elite**. Aposta grande, conta nova ou troca de lado sozinha não manda mensagem.
+**Filtro das carteiras (pedido da dona, 25/11):** é o mesmo filtro do sino do Fixers (`bellKind` em `engine/alert-filter.ts`). Só entra no Telegram carteira **elite 👑** ou **partida suspeita** (índice de fix em Suspeita alta). Aposta grande, conta nova ou troca de lado sozinha não manda mensagem.
 
 - Uma mensagem por jogo e por motivo.
 - No máximo 1 por jogo a cada 30 min.
