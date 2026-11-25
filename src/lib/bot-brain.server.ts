@@ -29,16 +29,23 @@ export async function runBotBrain(db: Db, now = Date.now()): Promise<{ matches: 
   // Finished matches with a pick still without its closing message (they are not in the live list).
   const pending = [...pickIds].filter((id) => !closed.has(id) && !rows.some((r) => r.matchId === id));
   if (pending.length) {
+    // First in the run: closing a finished pick is cheap and must not wait behind the live matches.
     const { data: fin } = await db.from("matches").select("id,status,scheduled_at").in("id", pending).eq("status", "finished");
-    for (const m of fin ?? []) rows.push({ matchId: m.id, status: "finished", kickoffMs: Date.parse(m.scheduled_at) });
+    rows.unshift(...(fin ?? []).map((m: any) => ({ matchId: m.id as string, status: "finished", kickoffMs: Date.parse(m.scheduled_at) })));
   }
   if (!rows.length) return out;
   const BRT = 3 * 3_600_000;
   const dayStart = Math.floor((now - BRT) / 86_400_000) * 86_400_000 + BRT;
   const day = await readBotPicks(db, dayStart, now).then((r) => r.day).catch(() => ({ profit: 0 }));
   for (const row of rows) {
+    // One match failing never stops the others.
+    try { await brainOne(row); } catch (e) { console.warn(`bot brain ${row.matchId}: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+  return out;
+
+  async function brainOne(row: { matchId: string; status: string; kickoffMs: number }) {
     const loaded = await loadIntegrityInput(db, row.matchId, now).catch(() => null);
-    if (!loaded) continue;
+    if (!loaded) return;
     out.matches++;
     const input = loaded.input;
     const [snap, picks, movesRes, chatRes] = await Promise.all([
@@ -100,7 +107,7 @@ export async function runBotBrain(db: Db, now = Date.now()): Promise<{ matches: 
         }
       }
     }
-    if (!fresh.length) continue;
+    if (!fresh.length) return;
     const sidePrice = brain.priceA === null ? null : pick ? (pick.side === "A" ? brain.priceA : 1 - brain.priceA) : brain.priceA;
     const { error, data } = await db.from("bot_chat").upsert(fresh.map((t, k) => ({
       match_id: row.matchId, version: BRAIN.version, key: t.key, kind: t.kind, action: t.action ?? null, text: t.text.slice(0, 700), state,
@@ -109,7 +116,6 @@ export async function runBotBrain(db: Db, now = Date.now()): Promise<{ matches: 
     if (error) throw new Error(`bot_chat ${row.matchId}: ${error.message}`);
     out.messages += data?.length ?? 0;
   }
-  return out;
 }
 
 /** The chat of one match for the page (oldest first) and the bot's position. */
