@@ -2,7 +2,7 @@ import { lazy, Suspense, useContext, useEffect, useRef, type ReactNode } from "r
 import { WalletBalanceChip } from "@/components/wallet-balance-chip";
 const PositionDock = lazy(() => import("@/features/operations/position-dock").then((m) => ({ default: m.PositionDock })));
 import { WelcomeNotice } from "@/components/welcome-notice";
-import { usePresenceHeartbeat } from "@/lib/use-presence";
+import { usePageViewCount, usePresenceHeartbeat } from "@/lib/use-presence";
 import { useBrowserAlerts } from "@/lib/use-browser-alerts";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -98,6 +98,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   const dbLive = useContext(DbStreamContext);
   const unread = useNotifications().unread;
   usePresenceHeartbeat(!!me);
+  usePageViewCount(!!me, pathname);
   useBrowserAlerts();
 
   const signOut = async () => {

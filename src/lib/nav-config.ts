@@ -93,7 +93,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
     icon: WalletCards,
     items: [{ to: "/carteira", label: "Operações", icon: WalletCards }],
   },
-  { label: "7x Predict", icon: Bot, items: [{ to: "/painel", label: "7x Predict", icon: Bot }] },
+  // Owner 2026-11-25: 7x Predict left the menu (bot paused since p14, ML off); its pages stay reachable by link.
   { label: "Ajustes", icon: Settings, footer: true, items: [{ to: "/configuracoes", label: "Ajustes", icon: Settings }] },
 ];
 
@@ -119,7 +119,6 @@ export const WORKSPACES: Workspace[] = [
       { to: "/pro-terminal/elite", label: "Para seguir", icon: Crown, hint: "Carteiras com lucro comprovado entrando em CS2" },
       { to: "/pro-terminal/market-flow", label: "Fluxo do dinheiro", icon: Activity, hint: "Para qual lado e mapa o dinheiro foi", more: true },
       { to: "/pro-terminal/signals", label: "Sinais", icon: Bell, hint: "Primeiro sinal e mudanças posteriores", more: true },
-      { to: "/pro-terminal", label: "Resumo técnico", icon: LayoutDashboard, hint: "Visão geral do coletor e das carteiras", more: true },
     ],
   },
   {

@@ -29,7 +29,7 @@ export function MatchPageView({ matchId }: { matchId: string }) {
         <EmptyState
           title="Partida não encontrada"
           description="O jogo pode ter sido removido ou o link está incorreto."
-          action={<Link to="/painel" className="text-sm text-primary">Voltar ao painel</Link>}
+          action={<Link to="/inicio" className="text-sm text-primary">Voltar ao Ao vivo</Link>}
         />
       </AppShell>
     );
@@ -37,7 +37,7 @@ export function MatchPageView({ matchId }: { matchId: string }) {
 
   return (
     <AppShell wide>
-      <Link to="/painel"
+      <Link to="/inicio"
         className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground sm:min-h-0">
         <ArrowLeft className="size-4" /> Voltar às partidas
       </Link>
