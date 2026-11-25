@@ -44,3 +44,11 @@ describe("the end of the match (owner 2026-11-25: 'fala quanto vendeu')", () => 
     expect(t.find((x) => x.key === "fim")!.text).toBe("ACABOU: Liquid venceu a série 1–2. Fechei a posição: recebi US$ 100 pelos US$ 50 apostados, lucro de +US$ 50.");
   });
 });
+
+describe("the deciding map (owner 2026-11-25: 'partida acabou, sigo segurando?')", () => {
+  it("says who won the series, never 'sigo segurando'", () => {
+    const t = think(base({ live: { started: true, finished: true, map: 3, series: [1, 2], maps: [{ seq: 1, a: 13, b: 9, finished: true }, { seq: 2, a: 5, b: 13, finished: true }, { seq: 3, a: 4, b: 13, finished: true }] } }));
+    expect(t.find((x) => x.key === "mapa:3:fim")!.text).toBe("Liquid fechou o mapa 3 (13–4). Liquid venceu a série 1–2.");
+    expect(t.find((x) => x.key === "mapa:1:fim")!.text).toMatch(/uma série não acaba num mapa/);
+  });
+});
