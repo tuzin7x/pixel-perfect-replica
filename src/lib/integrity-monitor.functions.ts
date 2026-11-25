@@ -145,7 +145,7 @@ export const getLiveTrades = createServerFn({ method: "GET" })
     const { readLiveTrades } = await import("./live-trades.server");
     const { sharedCached } = await import("./shared-cache.server");
     // Memory only, 1,5 s: absorbs a burst of viewers refreshing on the same insert without delaying the feed.
-    return sharedCached(`live-trades-v3:${data.matchId ?? "all"}${data.full ? ":full" : ""}`, { ttlMs: 1500, staleMs: 60_000 }, () => readLiveTrades(supabaseAdmin, data.matchId, Date.now(), data.full));
+    return sharedCached(`live-trades-v4:${data.matchId ?? "all"}${data.full ? ":full" : ""}`, { ttlMs: 1500, staleMs: 60_000 }, () => readLiveTrades(supabaseAdmin, data.matchId, Date.now(), data.full));
   });
 
 /** Marcar ou desmarcar uma carteira como suspeita (gera avisos quando ela entrar ou sair de um jogo). */

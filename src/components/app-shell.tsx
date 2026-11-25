@@ -4,6 +4,7 @@ const PositionDock = lazy(() => import("@/features/operations/position-dock").th
 import { WelcomeNotice } from "@/components/welcome-notice";
 import { usePageViewCount, usePresenceHeartbeat } from "@/lib/use-presence";
 import { useBrowserAlerts } from "@/lib/use-browser-alerts";
+import { useBigBetAlerts } from "@/features/terminal/components/use-big-bet-alerts";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -100,6 +101,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   usePresenceHeartbeat(!!me);
   usePageViewCount(!!me, pathname);
   useBrowserAlerts();
+  useBigBetAlerts(!!me?.isAdmin);
 
   const signOut = async () => {
     // First thing on logout: the access-token mirror goes away (first-paint/cookie.ts).
