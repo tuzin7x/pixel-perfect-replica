@@ -17,7 +17,7 @@ export function EliteWalletsView() {
   const d = q.data;
   return (
     <div className="space-y-5">
-      <TerminalPageIntro icon={Crown} eyebrow="Dinheiro esperto" title="Carteiras para seguir"
+      <TerminalPageIntro icon={Crown} eyebrow="Dinheiro esperto" title="Carteira elite"
         description="As carteiras elite escolhidas por vocês, as candidatas parecidas com elas e o que elas apostaram em CS2 (US$ 300+). Quando uma elite entra, o aviso chega na tela e no Telegram." />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <EliteListCard />
