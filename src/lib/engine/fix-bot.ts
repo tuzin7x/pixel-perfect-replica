@@ -1,0 +1,149 @@
+/**
+ * Bot pick of the fix monitor (owner 2026-11-25, "o bot analisa todas as partidas ao vivo e manda um alerta para betar,
+ * conta como palpite dele, ROI com unidade de US$ 100, com o porquê e a análise no final"). Rule `fix-bot-v1`, fixed
+ * before any result: the first time a match reaches "Suspeita alta" (pre-match or live), one unit of US$ 100 on the
+ * money side of the series market at the last observed price of that side + 1¢, Polymarket taker fee. Paper ledger
+ * only (`fix_paper_entries`, append-only): never a real order. Pure.
+ */
+import type { IntegrityInput, IntegrityTrade, Side } from "./match-integrity";
+import { fixFeeUsd } from "./fix-paper";
+
+export const FIX_BOT = { version: "fix-bot-v1", stakeUsd: 100, slippage: 0.01, maxPrice: 0.95 } as const;
+const WINDOW_MS = 6 * 3_600_000;
+
+/** Team the trade bets on (BUY of a team outcome = that team; SELL = the other one), null for non-team outcomes. */
+function directionOf(input: IntegrityInput, t: IntegrityTrade): Side | null {
+  const m = input.markets.find((x) => x.conditionId === t.conditionId);
+  const s = m?.outcomeSide[t.outcomeIndex === 1 ? 1 : 0] ?? null;
+  if (!s) return null;
+  return t.side === "BUY" ? s : s === "A" ? "B" : "A";
+}
+const live = (t: IntegrityTrade) => t.price > 0.02 && t.price < 0.98;
+
+/** Price (0-1) of `side` in the series market from the last fill at or before `at`; null without one. */
+export function seriesPriceAt(input: IntegrityInput, side: Side, at: number): number | null {
+  const series = input.markets.find((m) => m.kind === "series" && m.outcomeSide.includes(side));
+  if (!series) return null;
+  let last: IntegrityTrade | null = null;
+  for (const t of input.trades) if (t.conditionId === series.conditionId && t.ts <= at && t.price > 0.01 && t.price < 0.99 && (!last || t.ts >= last.ts)) last = t;
+  if (!last) return null;
+  const s = series.outcomeSide[last.outcomeIndex === 1 ? 1 : 0];
+  return s === side ? last.price : 1 - last.price;
+}
+
+export interface MoneyWindow { A: number; B: number; total: number; wallets: number; top: Record<Side, { wallet: string; usd: number }[]> }
+/** Directional money (US$) on each team between `from` and `to` (team markets only, decided prices excluded). */
+export function moneyBetween(input: IntegrityInput, from: number, to: number): MoneyWindow {
+  const out = { A: 0, B: 0 };
+  const per: Record<Side, Map<string, number>> = { A: new Map(), B: new Map() };
+  const wallets = new Set<string>();
+  for (const t of input.trades) {
+    if (t.ts < from || t.ts >= to || !live(t)) continue;
+    const d = directionOf(input, t);
+    if (!d) continue;
+    const usd = t.size * t.price;
+    out[d] += usd;
+    per[d].set(t.wallet, (per[d].get(t.wallet) ?? 0) + usd);
+    wallets.add(t.wallet);
+  }
+  const top = (s: Side) => [...per[s]].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([wallet, usd]) => ({ wallet, usd: Math.round(usd) }));
+  return { A: Math.round(out.A), B: Math.round(out.B), total: Math.round(out.A + out.B), wallets: wallets.size, top: { A: top("A"), B: top("B") } };
+}
+
+export interface BotAnalysis {
+  /** Money of the 6 h before the alert. */
+  money6h: { total: number; wallets: number; sideShare: number | null };
+  /** Price of the chosen side 6 h before the alert (null = no fill then). */
+  priceBefore: number | null;
+  reasons: string[];
+}
+
+export interface BotEntry {
+  side: Side; team: string; conditionId: string; marketLabel: string; price: number; stakeUsd: number; feeUsd: number; analysis: BotAnalysis;
+}
+
+/** The entry at the alert instant, or null (no series market, no fill, or the side already costs more than 95¢). */
+export function botEntryNow(input: IntegrityInput, side: Side, now: number, reasons: string[]): BotEntry | null {
+  const series = input.markets.find((m) => m.kind === "series" && m.outcomeSide.includes(side));
+  const p = seriesPriceAt(input, side, now);
+  if (!series || p === null) return null;
+  const price = Math.round(Math.min(0.99, p + FIX_BOT.slippage) * 1000) / 1000;
+  if (price > FIX_BOT.maxPrice) return null;
+  const w = moneyBetween(input, now - WINDOW_MS, now + 1);
+  return {
+    side, team: side === "A" ? input.teamA : input.teamB, conditionId: series.conditionId, marketLabel: series.label, price,
+    stakeUsd: FIX_BOT.stakeUsd, feeUsd: Math.round(fixFeeUsd(FIX_BOT.stakeUsd, price) * 10_000) / 10_000,
+    analysis: { money6h: { total: w.total, wallets: w.wallets, sideShare: w.total ? Math.round((w[side] / w.total) * 100) / 100 : null },
+      priceBefore: seriesPriceAt(input, side, now - WINDOW_MS), reasons: reasons.slice(0, 3) },
+  };
+}
+
+const odd = (p: number) => (1 / p).toFixed(2).replace(".", ",");
+const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
+
+/** The "bet now" alert (bell + Telegram), plain text. */
+export function botPickText(match: string, e: { team: string; price: number; stakeUsd: number; analysis: BotAnalysis | null }, score: number, stage: string): { title: string; detail: string } {
+  const a = e.analysis;
+  const lines = [`Entrar em ${e.team} a ${odd(e.price)} (${Math.round(e.price * 100)}¢) · unidade ${usd(e.stakeUsd)}`, "Por quê:"];
+  if (a?.money6h.total) lines.push(`• Dinheiro nas 6 h antes: ${usd(a.money6h.total)} de ${a.money6h.wallets} carteira(s)${a.money6h.sideShare !== null ? `, ${Math.round(a.money6h.sideShare * 100)}% em ${e.team}` : ""}`);
+  if (a?.priceBefore != null) lines.push(`• Odd de ${e.team}: ${odd(a.priceBefore)} 6 h antes → ${odd(e.price)} agora`);
+  for (const r of a?.reasons ?? []) lines.push(`• ${r}`);
+  lines.push(`Índice de fix ${score} (Suspeita alta) · ${stage === "live" ? "ao vivo" : "antes do jogo"}`);
+  return { title: `🎯 Palpite do bot · ${match}`, detail: lines.join("\n") };
+}
+
+export interface PhaseRow { label: string; from: number; to: number; A: number; B: number; top: Record<Side, { wallet: string; usd: number }[]> }
+/**
+ * The money of a match in phases (like the HeroFixeds table): 6 h before the alert, alert → start (when the alert came
+ * before the start), and live until the end. Without an alert the anchor is the start.
+ */
+export function matchPhases(input: IntegrityInput, alertMs: number | null, endMs: number): PhaseRow[] {
+  const k = input.kickoffMs;
+  const anchor = alertMs ?? k;
+  const rows: PhaseRow[] = [];
+  const add = (label: string, from: number, to: number) => { if (to > from) { const w = moneyBetween(input, from, to); rows.push({ label, from, to, A: w.A, B: w.B, top: w.top }); } };
+  add(alertMs ? "6 h antes do alerta" : "6 h antes do início", anchor - WINDOW_MS, anchor);
+  if (alertMs && alertMs < k) add("Alerta → início", alertMs, k);
+  add("Ao vivo", Math.max(anchor, k), endMs);
+  return rows;
+}
+
+/** Team A's series price over time (≤ 80 points), for the odds line of the chart. */
+export function oddsLine(input: IntegrityInput, endMs: number): { t: number; p: number }[] {
+  const series = input.markets.find((m) => m.kind === "series" && m.outcomeSide.includes("A"));
+  if (!series) return [];
+  const pts = input.trades.filter((t) => t.conditionId === series.conditionId && t.ts <= endMs && t.price > 0.01 && t.price < 0.99)
+    .sort((a, b) => a.ts - b.ts).map((t) => ({ t: t.ts, p: series.outcomeSide[t.outcomeIndex === 1 ? 1 : 0] === "A" ? t.price : 1 - t.price }));
+  if (pts.length <= 80) return pts;
+  const step = pts.length / 80;
+  return Array.from({ length: 80 }, (_, i) => pts[Math.min(pts.length - 1, Math.round(i * step))]!).concat(pts[pts.length - 1]!);
+}
+
+export interface BotPickRow { matchId: string; match: string; side: Side; team: string; price: number; stakeUsd: number; feeUsd: number; enteredAt: number; stage: string;
+  winner: Side | null; finished: boolean; analysis: BotAnalysis | null }
+export interface BotScore {
+  picks: number; settled: number; won: number; staked: number; profit: number; roi: number | null;
+  /** Average chance the market gave the chosen side (entry price) and hit rate minus it, in points. */
+  implied: number | null; edgePp: number | null;
+}
+export const botProfit = (r: Pick<BotPickRow, "side" | "price" | "stakeUsd" | "feeUsd" | "winner" | "finished">): number | null =>
+  !r.finished || !r.winner ? null : r.winner === r.side ? r.stakeUsd / r.price - r.stakeUsd - r.feeUsd : -r.stakeUsd - r.feeUsd;
+
+export function botScore(rows: BotPickRow[]): BotScore {
+  const settled = rows.filter((r) => botProfit(r) !== null);
+  const won = settled.filter((r) => r.winner === r.side).length;
+  const staked = settled.reduce((t, r) => t + r.stakeUsd, 0);
+  const profit = Math.round(settled.reduce((t, r) => t + botProfit(r)!, 0) * 100) / 100;
+  const implied = settled.length ? settled.reduce((t, r) => t + r.price, 0) / settled.length : null;
+  return {
+    picks: rows.length, settled: settled.length, won, staked, profit, roi: staked ? profit / staked : null,
+    implied, edgePp: implied === null ? null : Math.round((won / settled.length - implied) * 1000) / 10,
+  };
+}
+
+/** One line for the daily Telegram report. */
+export function botScoreLine(s: BotScore, label: string): string {
+  if (!s.picks) return `🎯 Palpites do bot ${label}: nenhum`;
+  const signed = (x: number) => (x >= 0 ? "+" : "−") + usd(Math.abs(x));
+  return `🎯 Palpites do bot ${label}: ${s.picks} (${s.won} ✅ ${s.settled - s.won} ❌${s.picks > s.settled ? ` · ${s.picks - s.settled} em aberto` : ""}) · ${signed(s.profit)} · ROI ${s.roi === null ? "—" : (s.roi >= 0 ? "+" : "") + Math.round(s.roi * 100) + "%"} (unidade US$ 100)`;
+}

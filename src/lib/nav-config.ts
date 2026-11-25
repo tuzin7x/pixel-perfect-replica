@@ -67,6 +67,8 @@ export type NavCategory = {
   alwaysOpen?: boolean;
   expanded?: boolean;
   adminOnly?: boolean;
+  /** Hidden for staff, who get the category that replaces it (owner 2026-11-25: Histórico → Resultados). */
+  hideForAdmin?: boolean;
   /** Rendered in the sidebar footer, after a divider. */
   footer?: boolean;
 };
@@ -82,7 +84,10 @@ export type Workspace = {
 export const NAV_CATEGORIES: NavCategory[] = [
   // Owner 2026-11-24: the home is "Ao vivo" with a blinking red live signal; finished matches are "Histórico".
   { label: "Ao vivo", icon: LiveDotIcon, items: [{ to: "/inicio", label: "Ao vivo", icon: LiveDotIcon }] },
-  { label: "Histórico", icon: History, items: [{ to: "/partidas-anteriores", label: "Histórico", icon: History }] },
+  // Owner 2026-11-25: "Resultados" (the daily report: bot picks, suspicion ranking, before × after) replaces "Histórico"
+  // for staff; the finished-matches list stays one tab away inside it, and for accounts without Fixers access.
+  { label: "Resultados", icon: FileBarChart2, adminOnly: true, items: [{ to: "/pro-terminal/relatorio", label: "Resultados", icon: FileBarChart2 }] },
+  { label: "Histórico", icon: History, hideForAdmin: true, items: [{ to: "/partidas-anteriores", label: "Histórico", icon: History }] },
   {
     label: "Fixers",
     icon: Siren,
@@ -100,10 +105,21 @@ export const NAV_CATEGORIES: NavCategory[] = [
 
 export const WORKSPACES: Workspace[] = [
   {
+    label: "Resultados",
+    adminOnly: true,
+    match: ["/pro-terminal/relatorio"],
+    tabs: [
+      { to: "/pro-terminal/relatorio", label: "Resultados do dia", icon: FileBarChart2, hint: "Palpites do bot, ranking de suspeita e antes × depois de cada jogo" },
+      { to: "/partidas-anteriores", label: "Partidas encerradas", icon: Swords },
+      { to: "/pro-terminal/matches", label: "Com mercado na Polymarket", icon: Activity },
+    ],
+  },
+  {
     label: "Histórico",
     match: ["/partidas-anteriores", "/pro-terminal/matches"],
     tabs: [
-      { to: "/partidas-anteriores", label: "Resultados", icon: Swords },
+      { to: "/pro-terminal/relatorio", label: "Resultados do dia", icon: FileBarChart2, adminOnly: true },
+      { to: "/partidas-anteriores", label: "Partidas encerradas", icon: Swords },
       { to: "/pro-terminal/matches", label: "Com mercado na Polymarket", icon: Activity, adminOnly: true },
     ],
   },
@@ -114,7 +130,6 @@ export const WORKSPACES: Workspace[] = [
     tabs: [
       { to: "/pro-terminal/jogos", label: "Ao vivo", icon: Gamepad2, hint: "Jogos, leitura do dinheiro e avisos numa tela só" },
       { to: "/pro-terminal/alertas", label: "Alertas", icon: BellRing, hint: "Tudo o que merece atenção, com lido e não lido" },
-      { to: "/pro-terminal/relatorio", label: "Resultados do dia", icon: FileBarChart2, hint: "Relatório de cada dia: lado do dinheiro, quem apostou e se acertou" },
       { to: "/pro-terminal/integridade", label: "Resultados", icon: Siren, hint: "O índice acerta? Placar, simulação e partidas analisadas" },
       { to: "/pro-terminal/anomaly", label: "Radar", icon: AlertCircle, hint: "Partidas com as maiores apostas e mais gente no mesmo lado" },
       { to: "/pro-terminal/wallets", label: "Carteiras", icon: Rocket, hint: "Quem movimentou valores relevantes" },
@@ -167,6 +182,7 @@ export function workspaceFor(path: string): Workspace | undefined {
 export function destinationFor(path: string): string | undefined {
   const w = workspaceFor(path);
   if (w?.label === "Polymarket Fixers") return "/pro-terminal/jogos";
+  if (w?.label === "Resultados") return "/pro-terminal/relatorio";
   if (w?.label === "Operações") return "/carteira";
   if (w?.label === "7x Predict") return "/painel";
   if (w?.label === "Ajustes") return "/configuracoes";

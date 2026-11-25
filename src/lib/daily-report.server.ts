@@ -20,14 +20,14 @@ export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
     .gte("scheduled_at", new Date(fromMs).toISOString()).lt("scheduled_at", new Date(toMs).toISOString()).limit(1000);
   if (error) throw new Error("matches: " + error.message);
   const dayIds = (ms ?? []).map((m: any) => m.id as string);
-  if (!dayIds.length) return { ...dailyReport([]), fromMs, toMs };
+  if (!dayIds.length) return { ...dailyReport([]), fromMs, toMs, bot: await readBotPicks(db, fromMs, toMs) };
   const linked = new Set<string>();
   for (let k = 0; k < dayIds.length; k += 200) {
     const { data } = await db.from("match_market_links").select("match_id").in("match_id", dayIds.slice(k, k + 200));
     for (const l of data ?? []) linked.add(l.match_id);
   }
   const ids = dayIds.filter((id: string) => linked.has(id));
-  if (!ids.length) return { ...dailyReport([]), fromMs, toMs };
+  if (!ids.length) return { ...dailyReport([]), fromMs, toMs, bot: await readBotPicks(db, fromMs, toMs) };
   const { fetchAllRows } = await import("./db-pages.server");
   const { readEliteSet } = await import("./elite-wallets.server");
   const [snaps, wev, elites, eliteSet] = await Promise.all([
@@ -84,7 +84,35 @@ export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
       elite,
     });
   }
-  return { ...dailyReport(inputs), fromMs, toMs };
+  return { ...dailyReport(inputs), fromMs, toMs, bot: await readBotPicks(db, fromMs, toMs) };
+}
+
+/**
+ * Bot picks (fix-bot-v1, owner 2026-11-25): the picks entered in the day, and the score of the day, the last 7 and the
+ * last 30 days ending at `toMs` (unit US$ 100, official winner only).
+ */
+export async function readBotPicks(db: Db, fromMs: number, toMs: number) {
+  const { FIX_BOT, botScore } = await import("./engine/fix-bot");
+  const since = toMs - 30 * 86_400_000;
+  const { data: rows, error } = await db.from("fix_paper_entries").select("match_id,side,team,price,stake_usd,fee_usd,entered_at,stage,analysis")
+    .eq("version", FIX_BOT.version).gte("entered_at", new Date(since).toISOString()).lt("entered_at", new Date(toMs).toISOString()).order("entered_at", { ascending: true }).limit(2000);
+  if (error) throw new Error("fix_paper_entries: " + error.message);
+  const ids = [...new Set((rows ?? []).map((r: any) => r.match_id as string))];
+  const ms = new Map<string, any>();
+  for (let k = 0; k < ids.length; k += 200) {
+    const { data } = await db.from("matches").select("id,status,team1_id,team2_id,winner_team_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", ids.slice(k, k + 200));
+    for (const m of data ?? []) ms.set(m.id, m);
+  }
+  const picks = (rows ?? []).filter((r: any) => r.side === "A" || r.side === "B").map((r: any) => {
+    const m = ms.get(r.match_id);
+    const winner: Side | null = m?.status === "finished" && m.winner_team_id ? (m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null) : null;
+    return { matchId: r.match_id as string, match: m ? `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}` : "Partida", side: r.side as Side, team: String(r.team),
+      price: Number(r.price), stakeUsd: Number(r.stake_usd), feeUsd: Number(r.fee_usd) || 0, enteredAt: Date.parse(r.entered_at), stage: String(r.stage),
+      winner, finished: m?.status === "finished", analysis: r.analysis ?? null };
+  });
+  const within = (d: number) => picks.filter((p: { enteredAt: number }) => p.enteredAt >= toMs - d * 86_400_000);
+  const day = picks.filter((p: { enteredAt: number }) => p.enteredAt >= fromMs);
+  return { picks: day.reverse(), day: botScore(day), d7: botScore(within(7)), d30: botScore(picks) };
 }
 
 /** The fix index exactly as it stood at kickoff (fills received by then only), cached 30 days per match. */

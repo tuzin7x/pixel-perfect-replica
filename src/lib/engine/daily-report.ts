@@ -114,9 +114,9 @@ function opinion(t: DailyReport["totals"]): string[] {
 }
 
 /** The daily report as one Telegram message (owner 2026-11-25), plain text. */
-export function dailyTelegramText(r: DailyReport, dayLabel: string, link: string): string {
+export function dailyTelegramText(r: DailyReport, dayLabel: string, link: string, botLines: string[] = []): string {
   const t = r.totals;
-  if (!t.matches) return `📊 Resultados de ${dayLabel}\nNenhum jogo acompanhado terminou neste dia.\n🔗 ${link}`;
+  if (!t.matches) return [`📊 Resultados de ${dayLabel}`, "Nenhum jogo acompanhado terminou neste dia.", ...botLines, `🔗 ${link}`].join("\n");
   const signed = (x: number) => (x >= 0 ? "+" : "−") + "US$ " + Math.abs(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const lines = [`📊 Resultados de ${dayLabel} · ${t.matches} jogos`];
   lines.push(t.withSide ? `• Lado do dinheiro (antes do jogo) venceu ${t.moneySideWon} de ${t.withSide} (${Math.round((t.moneySideWon / t.withSide) * 100)}%)` : "• Sem lado do dinheiro claro nos jogos do dia");
@@ -124,6 +124,7 @@ export function dailyTelegramText(r: DailyReport, dayLabel: string, link: string
   if (t.simBets) lines.push(`• Simulação US$ 10 por jogo: ${signed(t.simProfit)} (${t.simStaked ? Math.round((t.simProfit / t.simStaked) * 100) : 0}%)`);
   const withElite = r.rows.filter((m) => m.elite.A + m.elite.B > 0).length;
   const withNova = r.rows.filter((m) => m.wallets.nova.A + m.wallets.nova.B > 0).length;
+  if (botLines.length) lines.push(...botLines);
   lines.push(`• Destaques: ${withElite} jogo(s) com elite 👑, ${withNova} com contas novas, ${t.insider} possível(is) insider(s)`);
   const top = [...r.rows].filter((m) => m.pre).sort((a, b) => (b.pre?.score ?? 0) - (a.pre?.score ?? 0)).slice(0, 3);
   if (top.length) {

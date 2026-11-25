@@ -28,7 +28,7 @@ describe("telegram menu", () => {
     expect(applyCallback(p, "t:hack", NOW)).toBeNull();
   });
   it("menu shows the state and every button fits Telegram's 64-byte callback limit", () => {
-    expect(menuText(DEFAULT_TG_PREFS, NOW)).toMatch(/6 de 7/);
+    expect(menuText(DEFAULT_TG_PREFS, NOW)).toMatch(/7 de 8/);
     for (const row of menuKeyboard({ ...DEFAULT_TG_PREFS, muteUntil: NOW + 1 }, NOW)) for (const b of row) expect(Buffer.byteLength(b.callback_data)).toBeLessThanOrEqual(64);
     expect(sanitizePrefs({ level: 9, cats: { fix: "x" } })).toEqual(DEFAULT_TG_PREFS);
   });
