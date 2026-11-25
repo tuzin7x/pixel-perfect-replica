@@ -13,8 +13,13 @@ const LEVEL_RANK: Record<FixLevel, number> = { normal: 0, atencao: 1, suspeita: 
 export interface DailyMatchInput {
   matchId: string; teamA: string; teamB: string; tier: string | null; tournament: string | null; format: string | null;
   kickoffMs: number; status: string; winner: Side | null; score: string | null;
-  /** Peak of the fix index (current version when there is one). */
+  /** Peak of the fix index over the whole match, live included (current version when there is one). */
   peak: { score: number; level: FixLevel; side: Side | null; openA: number | null; totalUsd: number | null; reasons: string[] } | null;
+  /**
+   * The reading BEFORE kickoff (highest pre-match score, its side and opening price). The money side, the alerts and the
+   * simulation use only this, never a reading taken during or after the game (no hindsight).
+   */
+  pre?: { score: number; level: FixLevel; side: Side | null; openA: number | null } | null;
   /** Distinct wallets per side by signal (from the stored wallet events of the match). */
   wallets: { nova: Record<Side, number>; insider: Record<Side, number>; trocou: number };
   /** The owner's elite wallets that entered, money per side. */
@@ -51,11 +56,12 @@ const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const pctTxt = (a: number, b: number) => (b ? Math.round((a / b) * 100) + "%" : "—");
 
 export function dailyRow(m: DailyMatchInput): DailyMatchRow {
-  const moneySide = m.peak?.side ?? null;
+  const pre = m.pre === undefined ? m.peak : m.pre;
+  const moneySide = pre?.side ?? null;
   const moneySideWon = moneySide && m.winner ? moneySide === m.winner : null;
-  const alert = m.peak ? LEVEL_RANK[m.peak.level] >= LEVEL_RANK.suspeita : false;
+  const alert = pre ? LEVEL_RANK[pre.level] >= LEVEL_RANK.suspeita : false;
   const throwSuspect: Side | null = alert && moneySide ? (moneySide === "A" ? "B" : "A") : null;
-  const priceSide = moneySide && m.peak?.openA != null && m.peak.openA > 0 && m.peak.openA < 1 ? (moneySide === "A" ? m.peak.openA : 1 - m.peak.openA) : null;
+  const priceSide = moneySide && pre?.openA != null && pre.openA > 0 && pre.openA < 1 ? (moneySide === "A" ? pre.openA : 1 - pre.openA) : null;
   const simProfit = moneySideWon === null || priceSide === null ? null : moneySideWon ? DAILY_STAKE_USD / priceSide - DAILY_STAKE_USD : -DAILY_STAKE_USD;
   const name = (s: Side) => (s === "A" ? m.teamA : m.teamB);
   const parts: string[] = [];
@@ -76,7 +82,8 @@ export function dailyReport(matches: DailyMatchInput[]): DailyReport {
   const curve: DailyReport["curve"] = [];
   for (const r of rows) {
     if (r.moneySideWon !== null) { t.withSide++; if (r.moneySideWon) t.moneySideWon++; }
-    if (r.peak && LEVEL_RANK[r.peak.level] >= LEVEL_RANK.suspeita) { t.alerts++; if (r.moneySideWon !== null) { t.alertResolved++; if (r.moneySideWon) t.alertHits++; } }
+    const pre = r.pre === undefined ? r.peak : r.pre;
+    if (pre && LEVEL_RANK[pre.level] >= LEVEL_RANK.suspeita) { t.alerts++; if (r.moneySideWon !== null) { t.alertResolved++; if (r.moneySideWon) t.alertHits++; } }
     if (r.simProfit !== null) {
       t.simBets++; t.simStaked += DAILY_STAKE_USD; t.simProfit += r.simProfit;
       curve.push({ matchId: r.matchId, label: `${r.teamA} x ${r.teamB}`, cum: Math.round(t.simProfit * 100) / 100, won: r.simProfit > 0 });

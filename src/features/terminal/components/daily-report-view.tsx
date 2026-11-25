@@ -79,7 +79,8 @@ export function DailyReportView() {
               {r.rows.map((m) => <MatchRow key={m.matchId} m={m} />)}
             </section>
             <p className="text-xs text-muted-foreground">
-              Lado do dinheiro = o lado para onde o índice de fix viu o dinheiro ir no seu pico. "Suspeita de entrega" aparece só quando o índice
+              Lado do dinheiro = o lado para onde o índice de fix viu o dinheiro ir ANTES do início (nada visto durante ou depois do jogo entra
+              no acerto, nos alertas nem na simulação). "Suspeita de entrega" aparece só quando o índice
               chegou a Suspeita ou mais e aponta o time contra quem o dinheiro apostou: é um sinal para investigar, nunca uma prova.
             </p>
           </>
@@ -189,8 +190,9 @@ function MatchRow({ m }: { m: DailyMatchRow }) {
           <span className="text-xs text-muted-foreground">{[m.tier ? TIER[m.tier.toLowerCase()] ?? m.tier : null, m.tournament, new Date(m.kickoffMs).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ")}</span>
         </div>
         <p className="text-sm">
-          {m.moneySide ? <>Dinheiro em <b>{name(m.moneySide)}</b>{m.peak?.totalUsd ? <span className="text-muted-foreground"> · {usd(m.peak.totalUsd)} no jogo</span> : null}</> : <span className="text-muted-foreground">Sem lado do dinheiro claro</span>}
-          {m.peak && <span className={"ml-2 inline-flex rounded-full border px-2 py-0.5 align-middle text-[11px] font-bold " + LEVEL_TONE[m.peak.level]}>índice {m.peak.score} · {FIX_LEVEL_LABEL[m.peak.level]}</span>}
+          {m.moneySide ? <>Dinheiro antes do jogo em <b>{name(m.moneySide)}</b>{m.peak?.totalUsd ? <span className="text-muted-foreground"> · {usd(m.peak.totalUsd)} no jogo</span> : null}</> : <span className="text-muted-foreground">Sem lado do dinheiro claro</span>}
+          {m.pre && <span className={"ml-2 inline-flex rounded-full border px-2 py-0.5 align-middle text-[11px] font-bold " + LEVEL_TONE[m.pre.level]}>antes do jogo {m.pre.score} · {FIX_LEVEL_LABEL[m.pre.level]}</span>}
+          {m.peak && (!m.pre || m.peak.score > m.pre.score) && <span className={"ml-1.5 inline-flex rounded-full border px-2 py-0.5 align-middle text-[11px] font-bold " + LEVEL_TONE[m.peak.level]}>pico ao vivo {m.peak.score}</span>}
         </p>
         <p className="text-xs text-muted-foreground">Por quê: {m.why}</p>
         {chips.length > 0 && <div className="flex flex-wrap gap-1.5 pt-0.5">{chips.map((c) => <span key={c.text} className={"rounded-full border px-2 py-0.5 text-[11px] font-semibold " + c.tone}>{c.text}</span>)}</div>}
