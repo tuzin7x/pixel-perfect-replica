@@ -308,7 +308,7 @@ export function AnomalyRadarView() {
     <div className="space-y-5">
       <TerminalPageIntro icon={Radar} eyebrow="Entenda o que foge do normal"
         title="Radar de Anomalias"
-        description="Ranking das partidas com apostas muito altas de uma vez só e com muita gente comprando o mesmo lado. Clique na partida para ver tudo."
+        description="Jogos com apostas altas e muita gente no mesmo lado."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant={scope === "large" ? "default" : "outline"} size="sm"

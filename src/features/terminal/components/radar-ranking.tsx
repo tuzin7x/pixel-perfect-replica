@@ -92,7 +92,7 @@ export function RadarRanking() {
             })}
           </ol>
         )}
-      <p className="px-4 py-2.5 text-[10px] text-muted-foreground">Aposta única = uma carteira numa transação (compras a 97¢+ depois do resultado não contam). Carteiras = quem ainda segura um lado da série. Fato observado, não prova.</p>
+      <p className="px-4 py-2.5 text-[10px] text-muted-foreground">Aposta única = uma carteira numa transação.</p>
     </section>
   );
 }

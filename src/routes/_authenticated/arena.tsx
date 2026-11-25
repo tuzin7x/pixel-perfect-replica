@@ -31,7 +31,7 @@ function ArenaPage() {
       <PageHeader
         eyebrow="Arena de Palpites"
         title="Classificação"
-        description="Você, os outros jogadores e o 7x Bot disputando o mesmo ranking. Cada palpite liquidado dá XP: acertar com odd maior vale mais."
+        description="Ranking dos palpites da Arena."
         right={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">

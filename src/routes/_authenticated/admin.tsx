@@ -143,7 +143,7 @@ function Admin() {
 
   return (
     <AppShell>
-      <PageHeader eyebrow="Controle" title="Administração" description="Estado real de cada integração. Chaves e segredos nunca são exibidos — apenas se estão configurados." />
+      <PageHeader eyebrow="Controle" title="Administração" description="Estado de cada integração." />
 
       <div className="mb-8 grid gap-4 sm:grid-cols-3">
         <Card className="p-4"><p className="tabular text-2xl font-semibold">{matches.length}</p><p className="text-xs text-muted-foreground">Partidas no banco</p></Card>

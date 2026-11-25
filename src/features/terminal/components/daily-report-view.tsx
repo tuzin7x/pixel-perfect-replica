@@ -44,7 +44,7 @@ export function DailyReportView() {
   return (
     <div className="space-y-4">
       <TerminalPageIntro eyebrow="Resultados · relatório do dia" title={title} icon={FileBarChart2}
-        description="Os palpites do bot, o ranking de suspeita do dia e, em cada jogo, o que o 7x viu antes do início comparado com o que aconteceu depois.">
+        description="Palpites do bot e ranking de suspeita do dia.">
         <nav className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Escolher o dia">
           <button type="button" onClick={() => setOffset((o) => o + 1)} className="inline-flex size-9 items-center justify-center rounded-lg border border-border hover:bg-muted" aria-label="Dia anterior"><ChevronLeft className="size-4" /></button>
           {Array.from({ length: 7 }, (_, i) => 6 - i).map((o) => {
@@ -93,11 +93,7 @@ export function DailyReportView() {
               </div>
               {ranked.map((m, i) => <MatchRow key={m.matchId} m={m} rank={order === "suspeita" ? i + 1 : null} bot={botBy.get(m.matchId) ?? null} />)}
             </section>
-            <p className="text-xs text-muted-foreground">
-              Lado do dinheiro = o lado para onde o índice de fix viu o dinheiro ir ANTES do início (nada visto durante ou depois do jogo entra
-              no acerto, nos alertas nem na simulação). "Suspeita de entrega" aparece só quando o índice
-              chegou a Suspeita ou mais e aponta o time contra quem o dinheiro apostou: é um sinal para investigar, nunca uma prova.
-            </p>
+            <p className="text-xs text-muted-foreground">Lado do dinheiro = leitura de antes do início. Indício, não prova.</p>
           </>
         )}
     </div>
@@ -212,7 +208,7 @@ function BotPanel({ bot }: { bot: BotBlock }) {
     <section className={friendlyCard + " space-y-3"} aria-label="Palpites do bot">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-black"><Target className="size-4 text-primary" aria-hidden="true" />Palpites do bot</h2>
-        <p className="text-xs text-muted-foreground">Entra quando a partida chega a Suspeita alta (antes ou durante o jogo), no lado do dinheiro, só com odd 1,30+ · unidade US$ 100 · simulado com a taxa da Polymarket</p>
+        <p className="text-xs text-muted-foreground">Entra em Suspeita alta, odd 1,30+ · banca de US$ 100 por jogo · simulado</p>
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {cards.map(([label, sc]) => (
@@ -262,10 +258,7 @@ function Learning({ groups }: { groups: LearnGroup[] }) {
   return (
     <details className="rounded-xl border border-border/70 bg-muted/10 p-3" open>
       <summary className="cursor-pointer text-sm font-bold">📚 O que o bot aprendeu <span className="font-normal text-muted-foreground">· {groups.filter((g) => g.blocked).length} grupo(s) bloqueado(s)</span></summary>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Cada resultado entra nos grupos do palpite (odd, antes/ao vivo, tier, carteira elite, conta nova). Com {LEARNING.minN}+ resultados, um grupo que perde além do acaso
-        (acerto abaixo da chance que o mercado dava, mesmo na estimativa otimista) é bloqueado: o bot só observa ali, sem alerta e fora do ROI, até os resultados melhorarem.
-      </p>
+      <p className="mt-1 text-xs text-muted-foreground">Com {LEARNING.minN}+ resultados, o grupo que perde além do acaso é bloqueado: o bot só observa até melhorar.</p>
       {!groups.length ? <p className="mt-2 text-xs text-muted-foreground">Ainda sem resultados para aprender.</p> : (
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[480px] text-xs">

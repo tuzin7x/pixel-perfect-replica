@@ -118,7 +118,7 @@ export function MatchBettorsPanel({ matchId }: { matchId: string }) {
               {more ? "Mostrar só as 10 maiores" : `Ver todas (${rows.length})`}
             </button>
           )}
-          <p className="mt-3 text-[11px] text-muted-foreground">Barra colorida = time em que a carteira está. Bandeira = marcar como suspeita (você recebe aviso quando ela entrar ou sair de um jogo). Fato observado, não prova.</p>
+          <p className="mt-3 text-[11px] text-muted-foreground">Bandeira = marcar como suspeita e receber aviso.</p>
         </>
       )}
     </section>

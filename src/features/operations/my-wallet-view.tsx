@@ -30,7 +30,7 @@ export function MyWalletView() {
   return (
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Operações" title="Minha carteira" icon={Wallet}
-        description="Opere e copie carteiras com a sua própria conta da Polymarket. A chave fica cifrada com uma senha que só você sabe: nem o 7x consegue abrir.">
+        description="Sua conta da Polymarket, cifrada com a sua senha.">
         <p className="text-xs text-muted-foreground">As ordens são assinadas e enviadas do seu navegador. Elas só funcionam onde a Polymarket permite abrir posições a partir da sua conexão.</p>
       </TerminalPageIntro>
       <ServerAccountCard />
