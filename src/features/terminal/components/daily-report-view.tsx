@@ -45,18 +45,18 @@ export function DailyReportView() {
     <div className="space-y-4">
       <TerminalPageIntro eyebrow="Resultados · relatório do dia" title={title} icon={FileBarChart2}
         description="Palpites do bot e ranking de suspeita do dia.">
-        <nav className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Escolher o dia">
-          <button type="button" onClick={() => setOffset((o) => o + 1)} className="inline-flex size-9 items-center justify-center rounded-lg border border-border hover:bg-muted" aria-label="Dia anterior"><ChevronLeft className="size-4" /></button>
+        <nav className="-mx-1 mt-3 flex items-center gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" aria-label="Escolher o dia">
+          <button type="button" onClick={() => setOffset((o) => o + 1)} className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-muted" aria-label="Dia anterior"><ChevronLeft className="size-4" /></button>
           {Array.from({ length: 7 }, (_, i) => 6 - i).map((o) => {
             const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - o);
             return (
               <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}
-                className={"min-h-9 rounded-lg border px-2.5 text-xs font-semibold " + (o === offset ? "border-primary/60 bg-primary/15 text-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
+                className={"min-h-9 shrink-0 rounded-lg border px-2.5 text-xs font-semibold " + (o === offset ? "border-primary/60 bg-primary/15 text-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
                 {o === 0 ? "Hoje" : o === 1 ? "Ontem" : ddmm(d)}
               </button>
             );
           })}
-          <button type="button" disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - 1))} className="inline-flex size-9 items-center justify-center rounded-lg border border-border hover:bg-muted disabled:opacity-40" aria-label="Próximo dia"><ChevronRight className="size-4" /></button>
+          <button type="button" disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - 1))} className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-muted disabled:opacity-40" aria-label="Próximo dia"><ChevronRight className="size-4" /></button>
           {offset > 6 && <span className="ml-1 inline-flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3.5" />{day.toLocaleDateString("pt-BR")}</span>}
         </nav>
       </TerminalPageIntro>
@@ -210,13 +210,13 @@ function BotPanel({ bot }: { bot: BotBlock }) {
         <h2 className="flex items-center gap-2 text-base font-black"><Target className="size-4 text-primary" aria-hidden="true" />Palpites do bot</h2>
         <p className="text-xs text-muted-foreground">Entra em Suspeita alta, odd 1,30+ · banca de US$ 100 por jogo · simulado</p>
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2">
         {cards.map(([label, sc]) => (
-          <div key={label} className="rounded-xl border border-border/70 bg-muted/10 p-3">
+          <div key={label} className="min-w-0 rounded-xl border border-border/70 bg-muted/10 p-2 sm:p-3">
             <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
-            <p className={"mt-0.5 font-mono text-xl font-black tabular-nums " + (sc.profit > 0 ? "text-emerald-300" : sc.profit < 0 ? "text-red-300" : "")}>{sc.settled ? signed(sc.profit) : "—"}</p>
-            <p className="text-xs text-muted-foreground">
-              {sc.picks ? <>ROI <b className="text-foreground">{roiTxt(sc.roi)}</b> · {sc.won}/{sc.settled} acertos{sc.picks > sc.settled ? ` · ${sc.picks - sc.settled} em aberto` : ""}</> : "nenhum palpite"}
+            <p className={"mt-0.5 truncate font-mono text-base font-black tabular-nums sm:text-xl " + (sc.profit > 0 ? "text-emerald-300" : sc.profit < 0 ? "text-red-300" : "")}>{sc.settled ? signed(sc.profit) : "—"}</p>
+            <p className="text-[11px] text-muted-foreground sm:text-xs">
+              {sc.picks ? <>ROI <b className="text-foreground">{roiTxt(sc.roi)}</b> · {sc.won}/{sc.settled} acertos{sc.picks > sc.settled ? ` · ${sc.picks - sc.settled} em aberto` : ""}</> : "sem palpite"}
             </p>
             {sc.implied !== null && sc.edgePp !== null && <p className="text-[11px] text-muted-foreground">mercado dava {Math.round(sc.implied * 100)}% · vantagem {sc.edgePp >= 0 ? "+" : ""}{sc.edgePp.toLocaleString("pt-BR")} pp</p>}
           </div>
