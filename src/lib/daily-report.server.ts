@@ -38,6 +38,17 @@ export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
     readEliteSet(db),
   ]);
   for (const [n, r] of [["fix_snapshots", snaps], ["wallet_match_events", wev], ["elite_entries", elites]] as const) if (r.error) throw new Error(`${n}: ${r.error.message}`);
+  // Pre-match reading of every finished match, as it stood at kickoff (only fills received by then). Immutable once the
+  // match started, so each one is cached for 30 days; at most 4 at a time.
+  const finished = (ms ?? []).filter((m: any) => linked.has(m.id) && m.status === "finished");
+  const preById = new Map<string, { score: number; level: FixLevel; side: Side | null; openA: number | null } | null>();
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, finished.length) }, async () => {
+    while (next < finished.length) {
+      const m = finished[next++]!;
+      preById.set(m.id, await preMatchReading(db, m.id, Date.parse(m.scheduled_at), m.tournament?.tier ?? null, eliteSet).catch(() => null));
+    }
+  }));
   const inputs: DailyMatchInput[] = [];
   for (const m of ms ?? []) {
     if (!linked.has(m.id)) continue;
@@ -46,10 +57,6 @@ export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
     const version = mine.some((s: any) => s.model_version === FIX_MODEL_VERSION) ? FIX_MODEL_VERSION : mine[mine.length - 1]?.model_version;
     const v = mine.filter((s: any) => s.model_version === version);
     const peak = v.reduce((b: any, s: any) => (!b || Number(s.score) > Number(b.score) ? s : b), null);
-    // Pre-match reading only (no hindsight): highest score recorded before kickoff.
-    const kickoff = Date.parse(m.scheduled_at);
-    const preRows = v.filter((s: any) => Date.parse(s.as_of) < kickoff);
-    const preTop = preRows.reduce((b: any, s: any) => (!b || Number(s.score) >= Number(b.score) ? s : b), null);
     const last = v[v.length - 1];
     const reasons = peak ? reasonList(peak.reasons).sort((a, b) => b.points - a.points) : [];
     const side: Side | null = peak?.side === "A" || peak?.side === "B" ? peak.side : null;
@@ -72,11 +79,23 @@ export async function readDailyReport(db: Db, fromMs: number, toMs: number) {
       score: m.team1_score != null && m.team2_score != null ? `${m.team1_score}–${m.team2_score}` : null,
       peak: peak ? { score: Number(peak.score), level: peak.level as FixLevel, side, openA: peak.open_price_a == null ? null : Number(peak.open_price_a),
         totalUsd: last?.total_usd == null ? null : Number(last.total_usd), reasons: reasons.map((r) => r.text) } : null,
-      pre: preTop ? { score: Number(preTop.score), level: preTop.level as FixLevel, side: preTop.side === "A" || preTop.side === "B" ? preTop.side : null,
-        openA: preTop.open_price_a == null ? null : Number(preTop.open_price_a) } : null,
+      pre: preById.get(m.id) ?? null,
       wallets: { nova, insider: { A: insider.A.size, B: insider.B.size }, trocou: trocouN },
       elite,
     });
   }
   return { ...dailyReport(inputs), fromMs, toMs };
+}
+
+/** The fix index exactly as it stood at kickoff (fills received by then only), cached 30 days per match. */
+async function preMatchReading(db: Db, matchId: string, kickoffMs: number, tier: string | null, elite: Set<string>) {
+  const { sharedCached } = await import("./shared-cache.server");
+  return sharedCached(`prematch-read-v1:${matchId}:${kickoffMs}`, { ttlMs: 30 * 86_400_000, staleMs: 60 * 86_400_000 }, async () => {
+    const { loadIntegrityInput } = await import("./integrity-monitor.server");
+    const { fixScore } = await import("./engine/fix-score");
+    const loaded = await loadIntegrityInput(db, matchId, kickoffMs);
+    if (!loaded || !loaded.input.trades.length) return null;
+    const f = fixScore(loaded.input, kickoffMs, { tier, elite });
+    return { score: f.score, level: f.level, side: f.side, openA: f.openA };
+  });
 }
