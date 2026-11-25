@@ -19,6 +19,9 @@ const QuickBetTicket = lazy(() => import("./quick-bet-ticket").then((m) => ({ de
 const usd = (v: number) => "US$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const cents = (p: number) => Math.round(p * 100) + "¢";
 const odd = (p: number) => (p > 0 && p < 1 ? (1 / p).toFixed(2).replace(".", ",") : "—");
+/** Pure: a position is still open while its outcome trades strictly between 1¢ and 99¢. */
+export const stillOpen = (p: { curPrice: number }) => p.curPrice > 0.01 && p.curPrice < 0.99;
+const HIDE_KEY = "7x-position-dock-hidden-v1";
 const POS_KEY = "7x-position-dock-v1";
 
 /** The viewer's own public Polymarket address: the real-account holder's from Stockholm, everyone else's vault. */
@@ -425,10 +428,14 @@ function paintPositions(ctx: CanvasRenderingContext2D, w: number, positions: Ope
 export function PositionDock() {
   const address = useMyAddress();
   const [pinned, setPinned] = useState(false);
-  const [hidden, setHidden] = useState<string | null>(null);
+  // Closing survives page changes and reloads (owner 2026-11-25: "não sai mesmo eu clicando em fechar"): the hidden set
+  // of positions is kept in this browser until a new position appears.
+  const [hidden, setHiddenState] = useState<string | null>(() => { try { return localStorage.getItem(HIDE_KEY); } catch { return null; } });
+  const setHidden = (v: string | null) => { setHiddenState(v); try { if (v === null) localStorage.removeItem(HIDE_KEY); else localStorage.setItem(HIDE_KEY, v); } catch { /* no storage */ } };
   const q = usePositions(address, pinned);
   const live = useLiveBids((q.data ?? []).map((p) => p.tokenId));
-  const positions = (q.data ?? []).map((p) => withLivePrice(p, live.get(p.tokenId)));
+  // A market already decided (price at 1¢ or less, or 99¢ or more) is not an open bet anymore: it leaves the box.
+  const positions = (q.data ?? []).map((p) => withLivePrice(p, live.get(p.tokenId))).filter(stillOpen);
   const pip = usePip(useCallback(() => setPinned(false), []));
   const client = useQueryClient();
   const vpip = useVideoPip((ctx, w) => paintPositions(ctx, w, positions, client), useCallback(() => setPinned(false), []));
@@ -463,7 +470,7 @@ export function PositionDock() {
   };
   // Re-show when a new position appears after the box was hidden.
   const signature = positions.map((p) => p.tokenId).join(",");
-  useEffect(() => { if (hidden !== null && hidden !== signature) setHidden(null); }, [hidden, signature]);
+  useEffect(() => { if (hidden !== null && signature && hidden !== signature) setHidden(null); }, [hidden, signature]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!positions.length) { if (pip.win) pip.close(); if (vpip.on) vpip.close(); return null; }
   const body = (inPip: boolean): ReactNode => (
     <DockBody positions={positions} pinned={pinned}

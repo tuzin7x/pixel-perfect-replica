@@ -6,10 +6,11 @@ import { getEliteWallets } from "@/lib/integrity-monitor.functions";
 import { WalletChip } from "@/components/wallet-chip";
 import { relativeTime } from "@/lib/relative-time";
 import { TerminalPageIntro } from "./terminal-friendly";
+import { EliteCandidatesCard, EliteListCard } from "./elite-manage";
 
 const usd = (x: number | null) => (x === null ? "—" : "US$ " + Math.round(x).toLocaleString("pt-BR"));
 
-/** "Para seguir" (owner 2026-11-23): elite wallets (public Polymarket profit) seen in CS2 and their latest entries. */
+/** "Para seguir": the shared elite list (add / remove), candidates that bet like it, and the elite entries in CS2. */
 export function EliteWalletsView() {
   const read = useServerFn(getEliteWallets);
   const q = useQuery({ queryKey: ["integrity", "elite"], queryFn: () => read(), staleTime: 10_000, refetchInterval: 30_000 });
@@ -17,12 +18,16 @@ export function EliteWalletsView() {
   return (
     <div className="space-y-5">
       <TerminalPageIntro icon={Crown} eyebrow="Dinheiro esperto" title="Carteiras para seguir"
-        description="Carteiras com lucro comprovado na Polymarket (dado público) que entraram com US$ 300 ou mais em jogos de CS2. Quando uma delas entra, o aviso chega na tela e no Telegram." />
+        description="As carteiras elite escolhidas por vocês, as candidatas parecidas com elas e o que elas apostaram em CS2 (US$ 300+). Quando uma elite entra, o aviso chega na tela e no Telegram." />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <EliteListCard />
+        <EliteCandidatesCard />
+      </div>
       {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : q.isError || !d ? <p className="text-sm text-red-300">Não foi possível ler agora.</p> : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <section className="overflow-hidden rounded-2xl border border-amber-400/30 bg-card" aria-label="Ranking de carteiras elite">
             <h2 className="px-4 pt-4 text-lg font-black">Ranking (últimos 30 dias)</h2>
-            {!d.wallets.length ? <p className="px-4 py-4 text-sm text-muted-foreground">Nenhuma carteira elite entrou em jogos de CS2 ainda. Elas aparecem aqui assim que entrarem.</p> : (
+            {!d.wallets.length ? <p className="px-4 py-4 text-sm text-muted-foreground">Nenhuma carteira da lista elite entrou com US$ 300+ em jogos de CS2 nos últimos 30 dias. Elas aparecem aqui assim que entrarem.</p> : (
               <ol className="mt-2 divide-y divide-border/50">
                 {d.wallets.map((w: any, i: number) => {
                   const settled = w.won + w.lost;
@@ -62,7 +67,7 @@ export function EliteWalletsView() {
           </section>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Elite = lucro de US$ 5.000+ na Polymarket (ou top 2.000 do ranking com lucro), segundo a API pública. Acertos contam só o mercado da série de jogos encerrados. Informação observada, não recomendação.</p>
+      <p className="text-xs text-muted-foreground">Elite = só as carteiras da lista acima, escolhidas à mão. Acertos contam só o mercado da série de jogos encerrados. Informação observada, não recomendação.</p>
     </div>
   );
 }

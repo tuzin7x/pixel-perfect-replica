@@ -11,12 +11,14 @@ import { accountAge } from "@/lib/engine/match-bettors";
 
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const TAG: Record<string, { label: string; tone: string; hint: string }> = {
-  insider: { label: "possível insider", tone: "border-red-500 bg-red-500/25 text-red-100", hint: "3 ou mais sinais fortes e independentes ao mesmo tempo (concentração, jogo nichado, timing, entrada coordenada, mercado específico), com US$ 300+" },
+  insider: { label: "possível insider", tone: "border-red-500 bg-red-500/25 text-red-100", hint: "3 ou mais sinais fortes e independentes ao mesmo tempo (concentração, jogo nichado, timing, entrada coordenada, mercado específico, andou junto com elite, perfil de elite), com US$ 300+" },
   marcada: { label: "marcada", tone: "border-red-500/60 text-red-300", hint: "Você marcou esta carteira como suspeita" },
   concentrada: { label: "capital concentrado", tone: "border-zinc-400/50 text-zinc-200", hint: "US$ 500+ aqui com no máximo 3 outros mercados de CS no histórico. Sozinho não é suspeita." },
   nicho: { label: "jogo nichado", tone: "border-zinc-400/50 text-zinc-200", hint: "Jogo tier 3/4 em que esta carteira colocou 20%+ do dinheiro pré-jogo. Sozinho não é suspeita." },
   timing: { label: "antecipou o mercado", tone: "border-zinc-400/50 text-zinc-200", hint: "Entrou na última hora antes do jogo e o lado subiu 5¢+ até o início. Sozinho não é suspeita." },
   coordenada: { label: "entrada coordenada", tone: "border-zinc-400/50 text-zinc-200", hint: "2+ outras carteiras entraram no mesmo resultado em até 10 min, com valores parecidos. Sozinho não é suspeita." },
+  com_elite: { label: "andou junto com elite", tone: "border-yellow-400/50 text-yellow-200", hint: "Comprou o mesmo resultado (US$ 200+) até 10 min depois de uma carteira elite 👑. Sozinho não é suspeita." },
+  perfil_elite: { label: "perfil de elite", tone: "border-yellow-400/50 text-yellow-200", hint: "Aposta parecida com as carteiras elite 👑 (nota 70+ em Para seguir). Sozinho não é suspeita." },
   mercado_especifico: { label: "mercado específico", tone: "border-zinc-400/50 text-zinc-200", hint: "US$ 300+ pré-jogo em mapa, handicap ou total, metade ou mais do que apostou. Sozinho não é suspeita." },
   reincidente: { label: "reincidente", tone: "border-red-500 bg-red-500/20 text-red-200", hint: "Já foi suspeita em 2+ partidas, ou numa partida com Suspeita alta no índice de fix" },
   nova: { label: "conta nova", tone: "border-amber-500/50 text-amber-300", hint: "Conta criada na Polymarket há até 4 meses" },
@@ -28,7 +30,7 @@ const TAG: Record<string, { label: string; tone: string; hint: string }> = {
 const KIND: Record<string, string> = { entrou: "entrou", aumentou: "aumentou", saiu: "saiu", trocou_de_lado: "trocou de lado" };
 
 /** Important tags only ("nova" alone is noise: most wallets are new to the 7x). */
-const SHOWN_TAGS = ["insider", "marcada", "reincidente", "concentrada", "nicho", "timing", "coordenada", "mercado_especifico", "grande", "trocou_de_lado", "saiu_antes_do_jogo", "contra_o_fluxo"] as const;
+const SHOWN_TAGS = ["insider", "marcada", "reincidente", "concentrada", "nicho", "timing", "coordenada", "mercado_especifico", "com_elite", "perfil_elite", "grande", "trocou_de_lado", "saiu_antes_do_jogo", "contra_o_fluxo"] as const;
 export const MIN_EVENT_USD = 20;
 
 /** "Quem está apostando" (owner 2026-11-23, simplified): who, which team, how much, how long ago. */
