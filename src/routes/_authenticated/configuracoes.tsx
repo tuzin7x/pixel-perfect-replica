@@ -9,6 +9,7 @@ import { ProfilePhotoEditor } from "@/components/profile-photo-editor";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { BrowserAlertsCard } from "@/components/browser-alerts-card";
+import { TelegramLinkCard } from "@/components/telegram-link-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -147,6 +148,7 @@ function Settings() {
         </Button>
       </Card>
       <BrowserAlertsCard />
+      <TelegramLinkCard />
     </AppShell>
   );
 }

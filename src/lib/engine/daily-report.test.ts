@@ -49,3 +49,15 @@ describe("no hindsight (owner 2026-11-25)", () => {
     expect(dailyRow(m({ pre: null })).moneySide).toBeNull();
   });
 });
+
+describe("daily report on Telegram (owner 2026-11-25)", () => {
+  it("one plain message with the day numbers and the most suspicious matches before kickoff", async () => {
+    const { dailyTelegramText } = await import("./daily-report");
+    const rep = dailyReport([m({ matchId: "a", kickoffMs: 1, winner: "A", pre: { score: 55, level: "suspeita", side: "A", openA: 0.5 } }), m({ matchId: "b", kickoffMs: 2, pre: { score: 10, level: "normal", side: "A", openA: 0.5 } })]);
+    const t = dailyTelegramText(rep, "24/11", "https://x/relatorio");
+    expect(t).toMatch(/^📊 Resultados de 24\/11 · 2 jogos/);
+    expect(t).toMatch(/venceu 1 de 2/);
+    expect(t).toMatch(/✅ HAVU x KUUSAMO · índice 55 · dinheiro em HAVU/);
+    expect(t).toMatch(/🔗 https:\/\/x\/relatorio$/);
+  });
+});
