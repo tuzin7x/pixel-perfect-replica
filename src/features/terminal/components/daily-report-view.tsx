@@ -70,7 +70,7 @@ export function DailyReportView() {
               </div>
               {!bot.picks.length
                 ? <TerminalEmpty title="Nenhum palpite neste dia">O bot entra quando um jogo chega a Suspeita alta com odd 1,30+.</TerminalEmpty>
-                : <div className="space-y-5">{bot.picks.map((p) => <PickPanel key={p.matchId} matchId={p.matchId} />)}</div>}
+                : <div className="space-y-2">{bot.picks.map((p) => <PickPanel key={p.matchId} matchId={p.matchId} />)}</div>}
             </section>
             <Learning groups={bot.learning ?? []} />
           </>
