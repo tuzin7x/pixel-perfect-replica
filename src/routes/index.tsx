@@ -14,10 +14,9 @@ export const Route = createFileRoute("/")({
     ],
   }),
   // The numbers come with the page (ready in the shared cache), not after it; a failure leaves the client to read them.
-  loader: async ({ context }) => {
-    // At most 1,5 s: the page never waits longer than that for the numbers (the client finishes the read).
-    const read = (context as any).queryClient?.ensureQueryData({ queryKey: ["public_monitor_stats_v1"], queryFn: () => getPublicMonitorStats(), staleTime: 60_000 });
-    try { await Promise.race([read, new Promise((r) => setTimeout(r, 1500))]); } catch { /* client read */ }
+  loader: ({ context }) => {
+    // Start the read with the page, never holding it (this page renders in the browser).
+    void (context as any).queryClient?.prefetchQuery({ queryKey: ["public_monitor_stats_v1"], queryFn: () => getPublicMonitorStats(), staleTime: 60_000 });
   },
   component: IntelLanding,
 });

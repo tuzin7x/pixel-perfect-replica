@@ -40,7 +40,7 @@ function Terminal({ s }: { s: PublicMonitorStats | undefined }) {
   useEffect(() => {
     if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setShown(lines.length); return; }
     setShown(1);
-    const id = window.setInterval(() => setShown((k) => (k >= lines.length ? k : k + 1)), 420);
+    const id = window.setInterval(() => setShown((k) => (k >= lines.length ? k : k + 1)), 90); // owner 2026-11-25: no visible wait
     return () => window.clearInterval(id);
   }, [lines.length]);
   return (
