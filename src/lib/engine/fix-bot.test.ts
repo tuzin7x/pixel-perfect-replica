@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botEntryNow, botPickText, botProfit, botScore, botScoreLine, matchPhases, moneyBetween, seriesPriceAt, type BotPickRow } from "./fix-bot";
+import { botEntryNow, botPickText, botProfit, botScore, botScoreLine, matchPhases, moneyBetween, outcomeWhy, seriesPriceAt, whoEntered, type BotPickRow } from "./fix-bot";
 import type { IntegrityInput, IntegrityTrade } from "./match-integrity";
 
 const H = 3_600_000;
@@ -30,8 +30,7 @@ describe("bot pick fix-bot-v1 (owner 2026-11-25)", () => {
     expect(e.analysis.priceBefore).toBe(0.66);
     expect(e.analysis.reasons).toEqual(["r1", "r2", "r3"]);
   });
-  it("never enters above 95¢ or without a series fill", () => {
-    expect(botEntryNow(input([tr({ ts: 1, price: 0.95 })]), "A", 2, [])).toBeNull();
+  it("never enters without a series fill", () => {
     expect(botEntryNow(input([tr({ ts: 1, conditionId: "m1" })]), "A", 2, [])).toBeNull();
   });
   it("reads the side price from either outcome and the direction of sells", () => {
@@ -39,13 +38,14 @@ describe("bot pick fix-bot-v1 (owner 2026-11-25)", () => {
     const w = moneyBetween(input([tr({ ts: 1, side: "SELL", size: 100, price: 0.5 })]), 0, 10);
     expect(w).toMatchObject({ A: 0, B: 50 });
   });
-  it("alert text says what to bet and why", () => {
-    const t = botPickText("Power Rangers x PuckChamp", { team: "Power Rangers", price: 0.63, stakeUsd: 100, analysis: { money6h: { total: 945, wallets: 3, sideShare: 0.98 }, priceBefore: 0.66, reasons: ["Uma carteira fez 86% do dinheiro"] } }, 72, "pre");
-    expect(t.title).toBe("🎯 Palpite do bot · Power Rangers x PuckChamp");
-    expect(t.detail).toContain("Entrar em Power Rangers a 1,59 (63¢) · unidade US$ 100");
-    expect(t.detail).toContain("• Dinheiro nas 6 h antes: US$ 945 de 3 carteira(s), 98% em Power Rangers");
-    expect(t.detail).toContain("• Odd de Power Rangers: 1,52 6 h antes → 1,59 agora");
-    expect(t.detail).toContain("Índice de fix 72 (Suspeita alta) · antes do jogo");
+  it("alert text is short: team, odd, money, odds move, index, unit", () => {
+    const t = botPickText("Power Rangers x PuckChamp", { team: "Power Rangers", price: 0.63, stakeUsd: 100, analysis: { money6h: { total: 945, wallets: 3, sideShare: 0.98 }, priceBefore: 0.66, reasons: ["Uma carteira fez 86% do dinheiro"] } }, 72, "live", "mapa 2 (1–0)");
+    expect(t.title).toBe("🎯 BETAR: Power Rangers @ 1,59");
+    expect(t.detail).toBe("Power Rangers x PuckChamp · 🔴 ao vivo · mapa 2 (1–0)\n\n💰 US$ 945 em 6 h · 98% em Power Rangers\n📈 Odd 1,52 → 1,59\n🚨 Índice 72 · Suspeita alta\n🎯 Unidade US$ 100");
+  });
+  it("no entry below odd 1,30 (a decided match)", () => {
+    expect(botEntryNow(input([tr({ ts: 1, price: 0.8 })]), "A", 2, [])).toBeNull();
+    expect(botEntryNow(input([tr({ ts: 1, price: 0.76 })]), "A", 2, [])!.price).toBe(0.77);
   });
   it("phases: 6 h before the alert, alert → start, live", () => {
     const ph = matchPhases(input([...trades, tr({ ts: K + H, wallet: "d", size: 200, price: 0.7 })]), K - 6 * H, K + 2 * H);
@@ -59,5 +59,29 @@ describe("bot pick fix-bot-v1 (owner 2026-11-25)", () => {
     expect(s).toMatchObject({ picks: 3, settled: 2, won: 1, staked: 200, profit: 0, roi: 0, implied: 0.5, edgePp: 0 });
     expect(botProfit(row({ price: 0.8 }))).toBeCloseTo(25);
     expect(botScoreLine(s, "do dia")).toBe("🎯 Palpites do bot do dia: 3 (1 ✅ 1 ❌ · 1 em aberto) · +US$ 0 · ROI +0% (unidade US$ 100)");
+  });
+});
+
+describe("who entered and why it won or lost (owner 2026-11-25)", () => {
+  const K = 100 * 3_600_000, H = 3_600_000;
+  const base = (trades: IntegrityTrade[]): IntegrityInput => ({ ...input(trades), kickoffMs: K, walletJoined: { n: K - 10 * 86_400_000, o: K - 400 * 86_400_000 } });
+  it("elite first, then new accounts, then the biggest; below US$ 100 ignored", () => {
+    const w = whoEntered(base([
+      tr({ ts: K - 2 * H, wallet: "o", size: 5000, price: 0.5 }),
+      tr({ ts: K - 2 * H, wallet: "n", size: 1000, price: 0.5 }),
+      tr({ ts: K - 2 * H, wallet: "0xelite", size: 400, price: 0.5 }),
+      tr({ ts: K - 2 * H, wallet: "tiny", size: 10, price: 0.5 }),
+    ]), "A", K - H, new Map([["0xelite", "RN01"]]));
+    expect(w.map((x) => [x.name, x.kind, x.usd])).toEqual([["RN01", "elite", 200], ["n…n", "nova", 500], ["o…o", "grande", 2500]]);
+  });
+  it("loss: live money against, switches and early sells", () => {
+    const why = outcomeWhy(base([
+      tr({ ts: K - 2 * H, wallet: "a", size: 1000, price: 0.5 }),
+      tr({ ts: K - 2 * H, wallet: "b", size: 1000, price: 0.5 }),
+      tr({ ts: K + H, wallet: "a", outcomeIndex: 1, size: 3000, price: 0.6 }), // a bought B live
+      tr({ ts: K + H, wallet: "b", outcomeIndex: 1, side: "SELL", size: 500, price: 0.4 }), // b sold... direction B? SELL of outcome 1 = A
+    ]), "A", K - H, K + 3 * H, false);
+    expect(why[0]).toMatch(/^Ao vivo o dinheiro foi contra: US\$ 1\.800 em PuckChamp/);
+    expect(why).toContain("1 carteira(s) do alerta trocaram de lado para PuckChamp.");
   });
 });

@@ -146,6 +146,13 @@ export async function handleWalletCollection(
         } catch {
           console.warn("External alert channel unavailable; collection retained.");
         }
+        // Live updates of the bot picks during the match (owner 2026-11-25): series start and each map end.
+        try {
+          const { sendLiveBotUpdates } = await import("@/lib/chart-jobs.server");
+          await sendLiveBotUpdates(supabaseAdmin);
+        } catch {
+          console.warn("Live bot updates unavailable; collection retained.");
+        }
         // Daily report at midnight, Brasília (owner 2026-11-25); does nothing at any other hour.
         try {
           const { sendDailyTelegramReport } = await import("@/lib/alerts.server");

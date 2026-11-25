@@ -2,13 +2,15 @@
  * Bot pick of the fix monitor (owner 2026-11-25, "o bot analisa todas as partidas ao vivo e manda um alerta para betar,
  * conta como palpite dele, ROI com unidade de US$ 100, com o porquê e a análise no final"). Rule `fix-bot-v1`, fixed
  * before any result: the first time a match reaches "Suspeita alta" (pre-match or live), one unit of US$ 100 on the
- * money side of the series market at the last observed price of that side + 1¢, Polymarket taker fee. Paper ledger
+ * money side of the series market at the last observed price of that side + 1¢, Polymarket taker fee, only at odd
+ * 1,30 or more (the side at 77¢ or less: a decided match is not a pick). Paper ledger
  * only (`fix_paper_entries`, append-only): never a real order. Pure.
  */
 import type { IntegrityInput, IntegrityTrade, Side } from "./match-integrity";
 import { fixFeeUsd } from "./fix-paper";
 
-export const FIX_BOT = { version: "fix-bot-v1", stakeUsd: 100, slippage: 0.01, maxPrice: 0.95 } as const;
+// Owner 2026-11-25 (before any pick was recorded): odd 1,09 "é irrelevante" — no entry below odd 1,30 (price above 77¢).
+export const FIX_BOT = { version: "fix-bot-v1", stakeUsd: 100, slippage: 0.01, maxPrice: 0.77, minOdd: 1.3 } as const;
 const WINDOW_MS = 6 * 3_600_000;
 
 /** Team the trade bets on (BUY of a team outcome = that team; SELL = the other one), null for non-team outcomes. */
@@ -62,7 +64,7 @@ export interface BotEntry {
   side: Side; team: string; conditionId: string; marketLabel: string; price: number; stakeUsd: number; feeUsd: number; analysis: BotAnalysis;
 }
 
-/** The entry at the alert instant, or null (no series market, no fill, or the side already costs more than 95¢). */
+/** The entry at the alert instant, or null (no series market, no fill, or the side already costs more than 77¢). */
 export function botEntryNow(input: IntegrityInput, side: Side, now: number, reasons: string[]): BotEntry | null {
   const series = input.markets.find((m) => m.kind === "series" && m.outcomeSide.includes(side));
   const p = seriesPriceAt(input, side, now);
@@ -81,15 +83,16 @@ export function botEntryNow(input: IntegrityInput, side: Side, now: number, reas
 const odd = (p: number) => (1 / p).toFixed(2).replace(".", ",");
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 
-/** The "bet now" alert (bell + Telegram), plain text. */
-export function botPickText(match: string, e: { team: string; price: number; stakeUsd: number; analysis: BotAnalysis | null }, score: number, stage: string): { title: string; detail: string } {
+/** The "bet now" alert (bell + Telegram caption), short and clean (owner 2026-11-25: "muito texto"). */
+export function botPickText(match: string, e: { team: string; price: number; stakeUsd: number; analysis: BotAnalysis | null }, score: number, stage: string,
+  live?: string | null): { title: string; detail: string } {
   const a = e.analysis;
-  const lines = [`Entrar em ${e.team} a ${odd(e.price)} (${Math.round(e.price * 100)}¢) · unidade ${usd(e.stakeUsd)}`, "Por quê:"];
-  if (a?.money6h.total) lines.push(`• Dinheiro nas 6 h antes: ${usd(a.money6h.total)} de ${a.money6h.wallets} carteira(s)${a.money6h.sideShare !== null ? `, ${Math.round(a.money6h.sideShare * 100)}% em ${e.team}` : ""}`);
-  if (a?.priceBefore != null) lines.push(`• Odd de ${e.team}: ${odd(a.priceBefore)} 6 h antes → ${odd(e.price)} agora`);
-  for (const r of a?.reasons ?? []) lines.push(`• ${r}`);
-  lines.push(`Índice de fix ${score} (Suspeita alta) · ${stage === "live" ? "ao vivo" : "antes do jogo"}`);
-  return { title: `🎯 Palpite do bot · ${match}`, detail: lines.join("\n") };
+  const lines = [`${match} · ${stage === "live" ? `🔴 ao vivo${live ? ` · ${live}` : ""}` : "antes do jogo"}`, ""];
+  if (a?.money6h.total) lines.push(`💰 ${usd(a.money6h.total)} em 6 h${a.money6h.sideShare !== null ? ` · ${Math.round(a.money6h.sideShare * 100)}% em ${e.team}` : ""}`);
+  if (a?.priceBefore != null) lines.push(`📈 Odd ${odd(a.priceBefore)} → ${odd(e.price)}`);
+  lines.push(`🚨 Índice ${score} · Suspeita alta`);
+  lines.push(`🎯 Unidade ${usd(e.stakeUsd)}`);
+  return { title: `🎯 BETAR: ${e.team} @ ${odd(e.price)}`, detail: lines.join("\n") };
 }
 
 export interface PhaseRow { label: string; from: number; to: number; A: number; B: number; top: Record<Side, { wallet: string; usd: number }[]> }
@@ -148,4 +151,59 @@ export function botScoreLine(s: BotScore, label: string): string {
   if (!s.picks) return `🎯 Palpites do bot ${label}: nenhum`;
   const signed = (x: number) => (x >= 0 ? "+" : "−") + usd(Math.abs(x));
   return `🎯 Palpites do bot ${label}: ${s.picks} (${s.won} ✅ ${s.settled - s.won} ❌${s.picks > s.settled ? ` · ${s.picks - s.settled} em aberto` : ""}) · ${signed(s.profit)} · ROI ${s.roi === null ? "—" : (s.roi >= 0 ? "+" : "") + Math.round(s.roi * 100) + "%"} (unidade US$ 100)`;
+}
+
+export type WhoKind = "elite" | "nova" | "grande";
+export interface WhoEntered { wallet: string; name: string; kind: WhoKind; usd: number }
+const NEW_ACCOUNT_MS = 120 * 86_400_000; // "conta nova" = Polymarket account up to 4 months old (R63)
+
+/**
+ * Who put money on the chosen side up to the alert (owner 2026-11-25, "quem entrou, se foi carteira elite, se foi conta
+ * nova, o saldo que entraram"): elite wallets (the shared hand-picked list) first, then new accounts, then the biggest.
+ */
+export function whoEntered(input: IntegrityInput, side: Side, alertMs: number, elite: Map<string, string | null>, max = 3): WhoEntered[] {
+  const per = new Map<string, number>();
+  for (const t of input.trades) {
+    if (t.ts > alertMs || t.ts < alertMs - 24 * 3_600_000 || !live(t) || directionOf(input, t) !== side) continue;
+    per.set(t.wallet, (per.get(t.wallet) ?? 0) + t.size * t.price);
+  }
+  const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+  const rows = [...per].filter(([, usd]) => usd >= 100).map(([wallet, usd]): WhoEntered => {
+    const w = wallet.toLowerCase();
+    const joined = input.walletJoined?.[w] ?? input.walletJoined?.[wallet];
+    const kind: WhoKind = elite.has(w) ? "elite" : joined && alertMs - joined <= NEW_ACCOUNT_MS ? "nova" : "grande";
+    return { wallet: w, name: (elite.get(w) || null) ?? short(w), kind, usd: Math.round(usd) };
+  });
+  const rank: Record<WhoKind, number> = { elite: 0, nova: 1, grande: 2 };
+  return rows.sort((a, b) => rank[a.kind] - rank[b.kind] || b.usd - a.usd).slice(0, max);
+}
+
+/**
+ * Why the pick won or lost, in plain lines (owner 2026-11-25, "se perdeu o gráfico baixa e analisa e fala o porquê, e se
+ * alguém trocou de lado"): live money against or with the pick, wallets of the alert that switched side or sold before
+ * the end. An observation of the money, never proof.
+ */
+export function outcomeWhy(input: IntegrityInput, side: Side, alertMs: number, endMs: number, won: boolean): string[] {
+  const other: Side = side === "A" ? "B" : "A";
+  const name = (s: Side) => (s === "A" ? input.teamA : input.teamB);
+  const before = new Set<string>(), switched = new Set<string>(), sold = new Map<string, number>();
+  for (const t of input.trades) if (t.ts <= alertMs && live(t) && directionOf(input, t) === side && t.side === "BUY") before.add(t.wallet);
+  for (const t of input.trades) {
+    if (t.ts <= alertMs || t.ts > endMs || !live(t) || !before.has(t.wallet)) continue;
+    const d = directionOf(input, t);
+    if (d === other && t.side === "BUY") switched.add(t.wallet);
+    if (d === other && t.side === "SELL") sold.set(t.wallet, (sold.get(t.wallet) ?? 0) + t.size * t.price);
+  }
+  const liveMoney = moneyBetween(input, Math.max(alertMs, input.kickoffMs), endMs);
+  const out: string[] = [];
+  if (liveMoney.total >= 200) {
+    const s = liveMoney[side], o = liveMoney[other];
+    if (o > s * 1.3) out.push(`Ao vivo o dinheiro foi contra: ${usd(o)} em ${name(other)} x ${usd(s)} em ${name(side)}.`);
+    else if (s > o * 1.3) out.push(`Ao vivo o dinheiro confirmou: ${usd(s)} em ${name(side)} x ${usd(o)} em ${name(other)}.`);
+    else out.push(`Ao vivo o dinheiro ficou dividido (${usd(s)} x ${usd(o)}).`);
+  }
+  if (switched.size) out.push(`${switched.size} carteira(s) do alerta trocaram de lado para ${name(other)}.`);
+  if (sold.size) out.push(`${sold.size} carteira(s) do alerta venderam antes do fim (${usd([...sold.values()].reduce((a, b) => a + b, 0))}).`);
+  if (!out.length || (!switched.size && !sold.size && !won)) out.push(won ? "O dinheiro manteve o lado até o fim." : "Ninguém do alerta saiu: o dinheiro manteve o lado e o jogo foi para o outro time.");
+  return out.slice(0, 3);
 }
