@@ -13,14 +13,14 @@ describe("daily results report", () => {
     expect(r.moneySide).toBe("A");
     expect(r.moneySideWon).toBe(false);
     expect(r.throwSuspect).toBe("B");
-    expect(r.simProfit).toBe(-10);
+    expect(r.simProfit).toBe(-100);
     expect(r.why).toContain("Uma carteira fez 86% do dinheiro");
     expect(r.why).toContain("1 possível(is) insider(s) em HAVU");
   });
   it("no throwing suspect below Suspeita; a win pays stake/price - stake", () => {
     const r = dailyRow(m({ winner: "A", peak: { score: 20, level: "atencao", side: "A", openA: 0.5, totalUsd: 100, reasons: [] } }));
     expect(r.throwSuspect).toBeNull();
-    expect(r.simProfit).toBe(10);
+    expect(r.simProfit).toBe(100);
   });
   it("day totals, chart curve in match order, pending matches and a plain reading", () => {
     const rep = dailyReport([
@@ -31,7 +31,7 @@ describe("daily results report", () => {
     expect(rep.totals).toMatchObject({ matches: 2, withSide: 2, moneySideWon: 1, alerts: 2, alertHits: 1, simBets: 2, insider: 2, eliteUsd: 830 });
     expect(rep.pending).toBe(1);
     expect(rep.curve.map((c) => c.matchId)).toEqual(["a", "b"]);
-    expect(rep.curve[0]!.cum).toBe(2.5);
+    expect(rep.curve[0]!.cum).toBe(25);
     expect(rep.rows[0]!.matchId).toBe("b");
     expect(rep.opinion.join(" ")).toMatch(/venceu 1 de 2/);
     expect(rep.opinion.join(" ")).toMatch(/Amostra pequena/);
@@ -45,7 +45,7 @@ describe("no hindsight (owner 2026-11-25)", () => {
     expect(r.moneySide).toBe("B");
     expect(r.moneySideWon).toBe(true);
     expect(r.throwSuspect).toBeNull();
-    expect(r.simProfit).toBeCloseTo(10 / 0.4 - 10);
+    expect(r.simProfit).toBeCloseTo(100 / 0.4 - 100);
     expect(dailyRow(m({ pre: null })).moneySide).toBeNull();
   });
 });

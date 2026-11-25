@@ -7,7 +7,8 @@
 import type { FixLevel } from "./fix-score";
 
 type Side = "A" | "B";
-export const DAILY_STAKE_USD = 10;
+// Owner 2026-11-25: the simulation uses the same unit as the bot, US$ 100 per match.
+export const DAILY_STAKE_USD = 100;
 const LEVEL_RANK: Record<FixLevel, number> = { normal: 0, atencao: 1, suspeita: 2, alta: 3 };
 
 export interface DailyMatchInput {
@@ -121,7 +122,7 @@ export function dailyTelegramText(r: DailyReport, dayLabel: string, link: string
   const lines = [`📊 Resultados de ${dayLabel} · ${t.matches} jogos`];
   lines.push(t.withSide ? `• Lado do dinheiro (antes do jogo) venceu ${t.moneySideWon} de ${t.withSide} (${Math.round((t.moneySideWon / t.withSide) * 100)}%)` : "• Sem lado do dinheiro claro nos jogos do dia");
   lines.push(t.alerts ? `• Alertas Suspeita+: ${t.alertHits} de ${t.alertResolved} confirmaram o lado` : "• Nenhum jogo chegou a Suspeita antes do início");
-  if (t.simBets) lines.push(`• Simulação US$ 10 por jogo: ${signed(t.simProfit)} (${t.simStaked ? Math.round((t.simProfit / t.simStaked) * 100) : 0}%)`);
+  if (t.simBets) lines.push(`• Simulação US$ 100 por jogo: ${signed(t.simProfit)} (${t.simStaked ? Math.round((t.simProfit / t.simStaked) * 100) : 0}%)`);
   const withElite = r.rows.filter((m) => m.elite.A + m.elite.B > 0).length;
   const withNova = r.rows.filter((m) => m.wallets.nova.A + m.wallets.nova.B > 0).length;
   if (botLines.length) lines.push(...botLines);

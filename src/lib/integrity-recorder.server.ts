@@ -130,12 +130,24 @@ async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullab
       const { FIX_BOT, botEntryNow } = await import("./engine/fix-bot");
       const { data: hasBot } = await db.from("fix_paper_entries").select("id").eq("match_id", it.id).eq("version", FIX_BOT.version).limit(1);
       const reasons = [...f.reasons].sort((x, y) => y.points - x.points).map((r) => r.text).filter(Boolean);
-      const b = hasBot?.length ? null : botEntryNow(it.loaded.input, f.side, now, reasons);
+      const { data: hasObs } = hasBot?.length ? { data: hasBot } : await db.from("fix_paper_entries").select("id").eq("match_id", it.id).eq("version", `${FIX_BOT.version}-observado`).limit(1);
+      const b = hasBot?.length || hasObs?.length ? null : botEntryNow(it.loaded.input, f.side, now, reasons);
       if (b) {
+        // Who entered (elite, new account, biggest) and the learning (aprendizado-v1): a group that has been losing
+        // beyond chance only observes (recorded outside the ROI, no alert) until its results improve.
+        const { whoEntered } = await import("./engine/fix-bot");
+        const { readEliteList } = await import("./elite-wallets.server");
+        const { readBotLearning } = await import("./daily-report.server");
+        const { blockedFor } = await import("./engine/bot-learning");
+        const elite = new Map<string, string | null>((await readEliteList(db).catch(() => [])).map((e: any) => [e.address, e.username || e.note || null]));
+        const who = whoEntered(it.loaded.input, b.side, now, elite);
+        const tier = row?.tier ?? null;
+        const blocked = blockedFor(await readBotLearning(db).catch(() => []), { price: b.price, stage: it.stage, tier,
+          elite: who.some((w) => w.kind === "elite"), nova: who.some((w) => w.kind === "nova") });
         const { error: be } = await db.from("fix_paper_entries").upsert({
-          match_id: it.id, version: FIX_BOT.version, side: b.side, team: b.team, condition_id: b.conditionId, market_label: b.marketLabel,
+          match_id: it.id, version: blocked.length ? `${FIX_BOT.version}-observado` : FIX_BOT.version, side: b.side, team: b.team, condition_id: b.conditionId, market_label: b.marketLabel,
           price: b.price, stake_usd: b.stakeUsd, fee_usd: b.feeUsd, score: f.score, stage: it.stage, entered_at: new Date(now).toISOString(),
-          analysis: b.analysis, fetched_at: new Date(now).toISOString(),
+          analysis: { ...b.analysis, who, tier, ...(blocked.length ? { blockedBy: blocked.map((g) => g.label) } : {}) }, fetched_at: new Date(now).toISOString(),
         }, { onConflict: "match_id,version", ignoreDuplicates: true });
         if (be) throw new Error(`fix_paper_entries bot ${it.id}: ${be.message}`);
       }
