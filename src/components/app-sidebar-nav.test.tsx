@@ -17,8 +17,10 @@ describe("navigation by task (redesign 2026-11-23)", () => {
   it("five destinations plus Ajustes, one active at a time", () => {
     route.pathname = "/pro-terminal/wallets";
     render(<SidebarNav isAdmin />);
-    for (const label of ["Ao vivo", "Histórico", "Fixers", "Operações", "7x Predict", "Ajustes"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
-    expect(screen.getAllByRole("link")).toHaveLength(6);
+    for (const label of ["Ao vivo", "Histórico", "Fixers", "Operações", "Ajustes"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    // Owner 2026-11-25: 7x Predict left the menu (bot paused); its pages stay reachable by link.
+    expect(screen.queryByRole("link", { name: "7x Predict" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(5);
     const active = screen.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page");
     expect(active.map((a) => a.textContent)).toEqual(["Fixers"]);
   });
@@ -29,7 +31,8 @@ describe("navigation by task (redesign 2026-11-23)", () => {
     // Secondary pages behind "Mais" (owner 2026-11-24: shorter tab bar), still one click away.
     expect(screen.queryByRole("link", { name: "Sinais" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mais" }));
-    for (const label of ["Fluxo do dinheiro", "Sinais", "Resumo técnico"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    for (const label of ["Fluxo do dinheiro", "Sinais"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Resumo técnico" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Carteiras" })).toHaveAttribute("aria-current", "page");
   });
   it("members without the admin role never see Fixers or admin tabs, and see Operações (Minha carteira)", () => {
@@ -39,7 +42,7 @@ describe("navigation by task (redesign 2026-11-23)", () => {
     // Since 2026-11-23 every user has Operações › Minha carteira (own browser-encrypted wallet).
     expect(screen.getByRole("link", { name: "Operações" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "7x Predict" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "7x Predict" })).not.toBeInTheDocument();
   });
   it("old routes map to their new home (deep links keep working)", () => {
     expect(destinationFor("/pro-terminal")).toBe("/pro-terminal/jogos");

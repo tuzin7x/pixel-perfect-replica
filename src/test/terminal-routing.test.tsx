@@ -61,7 +61,7 @@ describe("Acesso ao Terminal", () => {
   it.each([null, { id: "viewer", isAdmin: false }, { id: "old-session", isAdmin: true }])(
     "redirects a missing, non-admin, or stale-identity profile",
     async (member) => {
-      await expect(gate(member)).rejects.toMatchObject({ options: { to: "/painel" } });
+      await expect(gate(member)).rejects.toMatchObject({ options: { to: "/inicio" } });
     },
   );
 
@@ -75,7 +75,7 @@ describe("Acesso ao Terminal", () => {
     queryClient.setQueryData(terminalKeys.wallets, [{ id: "private-wallet" }]);
     readProfile.mockResolvedValueOnce({ id: "viewer", isAdmin: false });
 
-    await expect(check(queryClient)).rejects.toMatchObject({ options: { to: "/painel" } });
+    await expect(check(queryClient)).rejects.toMatchObject({ options: { to: "/inicio" } });
     expect(queryClient.getQueryData(terminalKeys.wallets)).toBeUndefined();
   });
 });

@@ -49,7 +49,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
     const { currentUserQuery } = await import("@/lib/queries");
     // Always re-read the role: a granted or removed cargo applies at once, never from an old cache.
     const me = await context.queryClient.fetchQuery({ ...currentUserQuery, staleTime: 0 }).catch(() => null);
-    if (!me?.canAdministrate) throw redirect({ to: "/painel" });
+    if (!me?.canAdministrate) throw redirect({ to: "/inicio" });
   },
   loader: ({ context }) =>
     Promise.all([

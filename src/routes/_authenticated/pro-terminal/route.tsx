@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_authenticated/pro-terminal")({
       .catch(() => null);
     if (member?.id !== context.user.id || member.isAdmin !== true) {
       context.queryClient.removeQueries({ queryKey: terminalKeys.all });
-      throw redirect({ to: "/painel", replace: true });
+      throw redirect({ to: "/inicio", replace: true });
     }
   },
   component: FixersLayout,
