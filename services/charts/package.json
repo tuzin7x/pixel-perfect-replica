@@ -1,0 +1,10 @@
+{
+  "name": "7x-charts",
+  "private": true,
+  "type": "module",
+  "description": "7x Intelligence · transforma os cartões SVG dos palpites em PNG para o Telegram (servidor da dona, Estocolmo). Sem chave do Telegram: o site envia.",
+  "scripts": { "start": "node charts.mjs" },
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2"
+  }
+}
