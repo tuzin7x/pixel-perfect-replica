@@ -17,7 +17,9 @@ export interface AlertItem {
   /** Suspicious-wallet events: the facts the on-screen notice shows (time, match, market, team, value, wallet). */
   wallet?: { address: string; match: string; market: string | null; team: string | null; usd: number; kind: string; at: number; ops: number; reasons: string[];
     /** Outcome token the wallet last bought in this match (for the one-click bet on the notice). */
-    tokenId?: string | null; outcome?: string | null; matchId?: string | null };
+    tokenId?: string | null; outcome?: string | null; matchId?: string | null;
+    /** Tournament tier of the match (PandaScore s/a/b/c/d), so the on-screen popup can skip tier S (owner 2026-11-25). */
+    tier?: string | null };
 }
 
 const RANK: Record<string, number> = { baixa: 0, moderada: 1, alta: 2, extremamente_alta: 3 };
@@ -182,9 +184,10 @@ async function alertItems(db: Db, now: number, hours: number): Promise<{ items: 
   const wev = wevRes.data ?? [];
   const matchIds = [...new Set([...(elites.data ?? []).map((r: any) => r.match_id), ...(fixes.data ?? []).map((r: any) => r.match_id), ...(entries.data ?? []).map((r: any) => r.match_id), ...(anom.data ?? []).map((r: any) => r.match_id).filter(Boolean), ...wev.map((e: any) => e.match_id)])];
   const names = new Map<string, string>();
+  const tiers = new Map<string, string | null>();
   if (matchIds.length) {
-    const { data: ms } = await db.from("matches").select("id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", matchIds.slice(0, 400));
-    for (const m of ms ?? []) names.set(m.id, `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}`);
+    const { data: ms } = await db.from("matches").select("id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(tier)").in("id", matchIds.slice(0, 400));
+    for (const m of ms ?? []) { names.set(m.id, `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}`); tiers.set(m.id, m.tournament?.tier ?? null); }
   }
   const items: Omit<AlertItem, "read">[] = [];
   const moves: WalletMove[] = (anom.data ?? []).map((a: any) => {
@@ -325,6 +328,7 @@ async function alertItems(db: Db, now: number, hours: number): Promise<{ items: 
       }
     }
   } catch { /* the notice still shows; only the one-click bet is missing */ }
+  for (const i of items) if (i.wallet) { const id = i.wallet.matchId ?? i.link?.params?.matchId; if (id) i.wallet.tier = tiers.get(id) ?? null; }
   return { items: items.filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true))), gaps };
 }
 

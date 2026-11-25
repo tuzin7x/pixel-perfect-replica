@@ -11,7 +11,7 @@
 import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
 import { accountAge, matchBettors, NEW_ACCOUNT_MS } from "./match-bettors";
 
-export const FIX_MODEL_VERSION = "fix-v7";
+export const FIX_MODEL_VERSION = "fix-v8";
 export type FixLevel = "normal" | "atencao" | "suspeita" | "alta";
 /** Kind of evidence (v5): money alone never makes a suspicion; "alta" needs two kinds besides money. */
 export type FixEvidence = "dinheiro" | "direcao" | "quem" | "historico" | "jogo";
@@ -32,6 +32,8 @@ export interface FixContext {
   teamHistory?: number;
   /** Official winner once the match is finished (step 5: did the game confirm the money?). */
   winner?: Side | null;
+  /** The owner's hand-picked elite wallets (lower-case, owner 2026-11-25); the bot never picks elite on its own. */
+  elite?: Set<string>;
 }
 
 /** Tier S/A markets are deep: big money and big single bets are normal there (v5 scales every money threshold). */
@@ -41,10 +43,6 @@ export function tierFactor(tier: string | null | undefined): number {
 }
 export const isTopTier = (tier: string | null | undefined) => ["s", "a"].includes((tier ?? "").toLowerCase());
 const TIER_LABEL = (tier: string | null | undefined) => { const t = (tier ?? "").toLowerCase(); return t === "s" ? "tier S" : t === "a" ? "tier 1" : t === "b" ? "tier 2" : t === "c" ? "tier 3" : t === "d" ? "tier 4" : "tier desconhecido"; };
-/** Elite = clearly profitable track record on Polymarket. */
-export function isElite(i: WalletIntel | undefined): boolean {
-  return !!i && ((i.pnl ?? 0) >= 5_000 || ((i.rankPnl ?? Infinity) <= 2_000 && (i.pnl ?? 0) > 0));
-}
 
 export const FIX_LEVEL_LABEL: Record<FixLevel, string> = { normal: "Normal", atencao: "Atenção", suspeita: "Suspeita", alta: "Suspeita alta" };
 export function fixLevel(score: number): FixLevel {
@@ -182,17 +180,18 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
     reasons.push({ key: "volume_tier", evidence: "dinheiro", points: 10, text: base ? `${usd(total)} nesta partida, ${Math.round(total / base)}x o normal de um jogo do mesmo nível (${usd(base)}).` : `${usd(total)} num torneio de nível baixo (tier ${tier?.toUpperCase() ?? "?"}), bem acima do normal.` });
   }
 
-  // 9. Elite wallets (proven profit on Polymarket) entering big on the money side.
-  if (ctx.intel?.size) {
-    // v5: proven profitable bettors (sharps) on the money side LOWER the suspicion: in deep markets the big money is
-    // usually theirs, and a sharp betting on public information is not a fix.
-    const elite = bettors.filter((b) => b.usd >= 300 && (!lead || b.holding === lead) && isElite(ctx.intel!.get(b.wallet.toLowerCase())));
+  // 9. Elite wallets (v8, owner 2026-11-25: only the ones she marked by hand) entering big on the money side LOWER the
+  // suspicion: a professional she trusts betting on public information is not a fix.
+  if (ctx.elite?.size) {
+    const elite = bettors.filter((b) => b.usd >= 300 && (!lead || b.holding === lead) && ctx.elite!.has(b.wallet.toLowerCase()));
     const leadUsd = lead ? (lead === "A" ? A : total - A) : 0;
     const eliteUsd = elite.reduce((t, b) => t + b.usd, 0);
     if (elite.length && leadUsd > 0 && eliteUsd / leadUsd >= 0.3) {
-      const e0 = ctx.intel.get(elite[0]!.wallet.toLowerCase())!;
-      reasons.push({ key: "elite", points: eliteUsd / leadUsd >= 0.5 ? -20 : -10, text: `${Math.round((eliteUsd / leadUsd) * 100)}% do dinheiro${lead ? ` em ${name(lead)}` : ""} veio de apostador(es) com lucro comprovado na Polymarket (ex.: ${e0.username ?? elite[0]!.wallet.slice(0, 8)}, ${usd(e0.pnl ?? 0)} de lucro). Apostador profissional usa informação pública; isso diminui a suspeita.` });
+      const e0 = ctx.intel?.get(elite[0]!.wallet.toLowerCase());
+      reasons.push({ key: "elite", points: eliteUsd / leadUsd >= 0.5 ? -20 : -10, text: `${Math.round((eliteUsd / leadUsd) * 100)}% do dinheiro${lead ? ` em ${name(lead)}` : ""} veio de carteira(s) elite 👑 escolhida(s) pela dona (ex.: ${e0?.username ?? elite[0]!.wallet.slice(0, 8)}). Apostador profissional usa informação pública; isso diminui a suspeita.` });
     }
+  }
+  if (ctx.intel?.size) {
     // 10. Accounts created together: 3+ accounts opened within 48 h of each other (last 30 days) on the same side.
     for (const sd of ["A", "B"] as const) {
       const joined = bettors.filter((b) => b.holding === sd && b.usd >= 100).map((b) => ctx.intel!.get(b.wallet.toLowerCase())?.joinedAt ?? null)

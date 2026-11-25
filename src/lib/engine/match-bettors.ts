@@ -25,7 +25,18 @@ export function accountAge(joinedAt: number, now: number): string {
   return `${Math.floor(d / 365)} anos`;
 }
 
-export type BettorTag = "nova" | "grande" | "contra_o_fluxo" | "saiu_antes_do_jogo" | "trocou_de_lado" | "marcada" | "reincidente";
+/**
+ * Tags (owner 2026-11-25, "prefiro 5 contas realmente suspeitas do que 50 falsos positivos"):
+ * - weak signals, shown but never enough on their own: nova, grande, contra_o_fluxo, saiu_antes_do_jogo, trocou_de_lado;
+ * - strong signals, one per independent family (`STRONG_TAGS`): concentrada, nicho, timing, coordenada, mercado_especifico;
+ * - verdicts: insider (3+ strong families and US$ 300+), marcada (by the owner), reincidente (history).
+ */
+export type BettorTag = "nova" | "grande" | "contra_o_fluxo" | "saiu_antes_do_jogo" | "trocou_de_lado" | "marcada" | "reincidente"
+  | "concentrada" | "nicho" | "timing" | "coordenada" | "mercado_especifico" | "insider";
+export const STRONG_TAGS = ["concentrada", "nicho", "timing", "coordenada", "mercado_especifico"] as const;
+/** Strong families needed (with the repeat-offender history counting as one more family) and the minimum money. */
+export const INSIDER_MIN_FAMILIES = 3;
+export const INSIDER_MIN_USD = 300;
 export interface BettorEvent { wallet: string; kind: "entrou" | "aumentou" | "saiu" | "trocou_de_lado"; side: Side; usd: number; ts: number; market: string }
 export interface Bettor {
   wallet: string;
@@ -79,6 +90,7 @@ export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<st
   }
   let A = 0, B = 0;
   for (const f of fills) { if (f.toward === "A") A += f.usd; else B += f.usd; }
+  const strong = strongSignals(input, known, marketById);
   const leader: Side | null = A + B > 0 && Math.max(A, B) / (A + B) >= 0.6 ? (A >= B ? "A" : "B") : null;
   const bettors: Bettor[] = [...per.entries()].map(([wallet, w]) => {
     const net = w.netA + w.netB;
@@ -97,26 +109,88 @@ export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<st
     if (w.switched) tags.push("trocou_de_lado");
     if (marked.has(wallet.toLowerCase())) tags.push("marcada");
     if (repeat.has(wallet.toLowerCase())) tags.push("reincidente");
+    for (const t of strong.get(wallet) ?? []) tags.push(t);
+    const families = (strong.get(wallet)?.length ?? 0) + (tags.includes("reincidente") ? 1 : 0);
+    if (usd >= INSIDER_MIN_USD && families >= INSIDER_MIN_FAMILIES) tags.push("insider");
     return { wallet, toA: w.A, toB: w.B, usd, holding, netUsd: net, status, fills: w.fills, firstTs: w.first, lastTs: w.last, markets: [...w.markets], tags, joinedAt };
   }).filter((b) => b.usd >= TRACK_MIN_USD).sort((a, b) => b.usd - a.usd);
   return { bettors, events: events.filter((e) => e.usd >= TRACK_MIN_USD).sort((a, b) => b.ts - a.ts), leader };
 }
 
-/** Suspicious = marked by an admin, followed, or new-and-big, or switched side / left before kickoff with big money. */
+/**
+ * Suspicious (owner 2026-11-25): marked by the owner, a repeat offender, followed (her choice to be warned), or an
+ * "insider" (3+ independent strong signals). Big money, a new account, a side switch or an early exit alone never are.
+ */
 export function isSuspicious(b: Bettor, followed: Set<string> = new Set()): boolean {
-  if (b.tags.includes("marcada") || b.tags.includes("reincidente") || followed.has(b.wallet.toLowerCase())) return true;
-  if (b.tags.includes("nova") && b.tags.includes("grande")) return true;
-  return b.tags.includes("grande") && (b.tags.includes("trocou_de_lado") || b.tags.includes("saiu_antes_do_jogo"));
+  return b.tags.includes("marcada") || b.tags.includes("reincidente") || b.tags.includes("insider") || followed.has(b.wallet.toLowerCase());
+}
+
+const PRE_WINDOW_MS = 60 * 60_000;
+const COORD_WINDOW_MS = 10 * 60_000;
+const nicheTier = (t: string | null | undefined) => !["s", "a", "b"].includes(String(t ?? "").toLowerCase());
+
+/**
+ * Strong, independent signals per wallet in one match (pure). Each family counts once:
+ * - concentrada: US$ 500+ here from a wallet with at most 3 other CS markets in its tracked history (capital in few markets);
+ * - nicho: a tier 3/4 or unknown match where the wallet alone put 20%+ of the pre-match money (small, low-liquidity market);
+ * - timing: pre-match buys in the last hour whose side then rose 5+ cents before kickoff (it anticipated the move);
+ * - coordenada: 2+ other wallets bought the same outcome within 10 min of its first entry, each with a similar size (0,5x-2x, US$ 200+);
+ * - mercado_especifico: US$ 300+ pre-match in map / handicap / totals markets, at least half of its money in the match.
+ */
+export function strongSignals(input: IntegrityInput, known: IntegrityInput["trades"], marketById: Map<string, IntegrityInput["markets"][number]>): Map<string, BettorTag[]> {
+  const K = input.kickoffMs;
+  const usdOf = (t: { size: number; price: number }) => t.size * t.price;
+  const valid = known.filter((t) => t.price >= 0.03 && t.price <= 0.97 && marketById.has(t.conditionId));
+  const buys = valid.filter((t) => t.side === "BUY");
+  const preBuys = buys.filter((t) => t.ts < K);
+  const preTotal = preBuys.reduce((s, t) => s + usdOf(t), 0);
+  const byWallet = new Map<string, typeof valid>();
+  for (const t of valid) { const l = byWallet.get(t.wallet) ?? []; l.push(t); byWallet.set(t.wallet, l); }
+  // Last pre-kickoff price of each outcome (for the timing signal).
+  const lastPre = new Map<string, number>();
+  for (const t of valid) if (t.ts < K) {
+    const k = `${t.conditionId}|${t.outcomeIndex}`;
+    lastPre.set(k, t.price); // traded price of that outcome
+    lastPre.set(`${t.conditionId}|${1 - t.outcomeIndex}`, 1 - t.price);
+  }
+  const out = new Map<string, BettorTag[]>();
+  for (const [wallet, ts] of byWallet) {
+    const tags: BettorTag[] = [];
+    const myBuys = ts.filter((t) => t.side === "BUY");
+    const total = myBuys.reduce((s, t) => s + usdOf(t), 0);
+    const pre = myBuys.filter((t) => t.ts < K);
+    const preUsd = pre.reduce((s, t) => s + usdOf(t), 0);
+    const h = input.walletHistory?.[wallet];
+    if (total >= 500 && h && h.priorMatches <= 3) tags.push("concentrada");
+    if (nicheTier(input.tier) && preTotal > 0 && preUsd >= INSIDER_MIN_USD && preUsd / preTotal >= 0.2) tags.push("nicho");
+    const late = pre.filter((t) => t.ts >= K - PRE_WINDOW_MS);
+    const lateUsd = late.reduce((s, t) => s + usdOf(t), 0);
+    if (lateUsd >= INSIDER_MIN_USD) {
+      const rose = late.some((t) => { const p = lastPre.get(`${t.conditionId}|${t.outcomeIndex}`); return p !== undefined && p - t.price >= 0.05; });
+      if (rose) tags.push("timing");
+    }
+    const first = myBuys.filter((t) => usdOf(t) >= 200).sort((a, b) => a.ts - b.ts)[0];
+    if (first) {
+      const size = usdOf(first);
+      const others = new Set(buys.filter((t) => t.wallet !== wallet && t.conditionId === first.conditionId && t.outcomeIndex === first.outcomeIndex
+        && Math.abs(t.ts - first.ts) <= COORD_WINDOW_MS && usdOf(t) >= 200 && usdOf(t) >= size * 0.5 && usdOf(t) <= size * 2).map((t) => t.wallet));
+      if (others.size >= 2) tags.push("coordenada");
+    }
+    const specific = pre.filter((t) => marketById.get(t.conditionId)?.kind !== "series").reduce((s, t) => s + usdOf(t), 0);
+    if (specific >= INSIDER_MIN_USD && total > 0 && specific / total >= 0.5) tags.push("mercado_especifico");
+    if (tags.length) out.set(wallet, tags);
+  }
+  return out;
 }
 
 /**
- * Suspicion the wallet earned by its own behaviour in a match (owner 2026-11-24), from the tags stored with each event:
- * marked, or big money with a side switch / early exit / a fresh wallet. "reincidente" and
+ * Suspicion the wallet earned by its own behaviour in a match, from the tags stored with each event. Since 2026-11-25
+ * (owner) only "marcada" or "insider" (3+ independent strong signals) count; the older combinations of big money with a side switch / early exit / a fresh wallet. "reincidente" and
  * "seguida" never count here, so a repeat offender does not grow its own history just by entering new matches.
  */
 export function genuineSuspicion(tags: readonly string[]): boolean {
   const t = new Set(tags);
-  return t.has("marcada") || (t.has("grande") && (t.has("trocou_de_lado") || t.has("saiu_antes_do_jogo") || t.has("nova")));
+  return t.has("marcada") || t.has("insider");
 }
 
 /**

@@ -7,7 +7,8 @@ import { relativeTime } from "@/lib/relative-time";
 
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const REASON: Record<string, string> = {
-  marcada: "marcada pela equipe", grande: "aposta grande", trocou_de_lado: "trocou de lado",
+  insider: "possível insider", concentrada: "capital concentrado", nicho: "jogo nichado", timing: "antecipou o mercado",
+  coordenada: "entrada coordenada", mercado_especifico: "mercado específico", marcada: "marcada pela equipe", grande: "aposta grande", trocou_de_lado: "trocou de lado",
   saiu_antes_do_jogo: "saiu antes do jogo", nova: "conta nova", contra_o_fluxo: "contra o fluxo",
 };
 const KIND: Record<string, string> = { entrou: "entrou", aumentou: "aumentou", saiu: "saiu", trocou_de_lado: "trocou de lado" };

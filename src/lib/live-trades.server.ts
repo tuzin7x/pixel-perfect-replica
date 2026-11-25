@@ -125,14 +125,17 @@ async function walletHistory(db: Db, matchIds: string[], conds: string[], wallet
 /** Elite flag and join date of these wallets: whatever the shared cache / Polymarket answers within ~1,5 s. */
 async function walletFlags(wallets: string[]): Promise<Map<string, { elite: boolean; joinedAt: number | null }>> {
   const { walletIntel } = await import("./fix-context.server");
-  const { isElite } = await import("./engine/fix-score");
-  const got = new Map<string, { elite: boolean; joinedAt: number | null }>();
+  const { readEliteSet } = await import("./elite-wallets.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // Elite = the owner's hand-picked list only (2026-11-25); the public profile gives the account age.
+  const eliteSet = await readEliteSet(supabaseAdmin);
+  const got = new Map<string, { elite: boolean; joinedAt: number | null }>(wallets.map((w) => [w, { elite: eliteSet.has(w.toLowerCase()), joinedAt: null }]));
   let i = 0;
   const run = Promise.all(Array.from({ length: Math.min(8, wallets.length) }, async () => {
     while (i < wallets.length) {
       const a = wallets[i++]!;
       const r = await walletIntel(a).catch(() => null);
-      if (r) got.set(a, { elite: isElite(r), joinedAt: r.joinedAt ?? null });
+      got.set(a, { elite: eliteSet.has(a.toLowerCase()), joinedAt: r?.joinedAt ?? null });
     }
   }));
   const done = await Promise.race([run.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 1500))]);
