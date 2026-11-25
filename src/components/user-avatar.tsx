@@ -127,7 +127,7 @@ export function ProfileMenu({
             <span className="truncate">{nick}</span>
             {isAdmin && (
               <span className="ml-2 rounded border px-1.5 py-0.5 text-[10px] font-semibold">
-                Admin
+                {isOwner ? "Owner" : canAdministrate ? "Admin" : "Mod"}
               </span>
             )}
           </p>
