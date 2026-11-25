@@ -64,6 +64,10 @@ import { Route as AuthenticatedProTerminalSignalsIndexRouteImport } from './rout
 import { Route as AuthenticatedProTerminalSignalsValidationRouteImport } from './routes/_authenticated/pro-terminal/signals/validation'
 import { Route as AuthenticatedProTerminalWalletsIndexRouteImport } from './routes/_authenticated/pro-terminal/wallets/index'
 import { Route as AuthenticatedProTerminalWalletsAddressRouteImport } from './routes/_authenticated/pro-terminal/wallets/$address'
+import { Route as ApiPublicChartsDoneRouteImport } from './routes/api/public/charts/done'
+import { Route as ApiPublicChartsNextRouteImport } from './routes/api/public/charts/next'
+import { Route as ApiPublicChartsPackageRouteImport } from './routes/api/public/charts/package'
+import { Route as ApiPublicChartsServiceRouteImport } from './routes/api/public/charts/service'
 import { Route as ApiPublicExecBotRouteImport } from './routes/api/public/exec/bot'
 import { Route as ApiPublicExecClaimRouteImport } from './routes/api/public/exec/claim'
 import { Route as ApiPublicExecConfigRouteImport } from './routes/api/public/exec/config'
@@ -385,6 +389,26 @@ const AuthenticatedProTerminalWalletsAddressRoute =
     path: '/wallets/$address',
     getParentRoute: () => AuthenticatedProTerminalRouteRoute,
   } as any)
+const ApiPublicChartsDoneRoute = ApiPublicChartsDoneRouteImport.update({
+  id: '/api/public/charts/done',
+  path: '/api/public/charts/done',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicChartsNextRoute = ApiPublicChartsNextRouteImport.update({
+  id: '/api/public/charts/next',
+  path: '/api/public/charts/next',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicChartsPackageRoute = ApiPublicChartsPackageRouteImport.update({
+  id: '/api/public/charts/package',
+  path: '/api/public/charts/package',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicChartsServiceRoute = ApiPublicChartsServiceRouteImport.update({
+  id: '/api/public/charts/service',
+  path: '/api/public/charts/service',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicExecBotRoute = ApiPublicExecBotRouteImport.update({
   id: '/api/public/exec/bot',
   path: '/api/public/exec/bot',
@@ -529,6 +553,10 @@ export interface FileRoutesByFullPath {
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
   '/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
+  '/api/public/charts/done': typeof ApiPublicChartsDoneRoute
+  '/api/public/charts/next': typeof ApiPublicChartsNextRoute
+  '/api/public/charts/package': typeof ApiPublicChartsPackageRoute
+  '/api/public/charts/service': typeof ApiPublicChartsServiceRoute
   '/api/public/exec/bot': typeof ApiPublicExecBotRoute
   '/api/public/exec/claim': typeof ApiPublicExecClaimRoute
   '/api/public/exec/config': typeof ApiPublicExecConfigRoute
@@ -602,6 +630,10 @@ export interface FileRoutesByTo {
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
   '/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
+  '/api/public/charts/done': typeof ApiPublicChartsDoneRoute
+  '/api/public/charts/next': typeof ApiPublicChartsNextRoute
+  '/api/public/charts/package': typeof ApiPublicChartsPackageRoute
+  '/api/public/charts/service': typeof ApiPublicChartsServiceRoute
   '/api/public/exec/bot': typeof ApiPublicExecBotRoute
   '/api/public/exec/claim': typeof ApiPublicExecClaimRoute
   '/api/public/exec/config': typeof ApiPublicExecConfigRoute
@@ -679,6 +711,10 @@ export interface FileRoutesById {
   '/_authenticated/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
   '/_authenticated/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/_authenticated/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
+  '/api/public/charts/done': typeof ApiPublicChartsDoneRoute
+  '/api/public/charts/next': typeof ApiPublicChartsNextRoute
+  '/api/public/charts/package': typeof ApiPublicChartsPackageRoute
+  '/api/public/charts/service': typeof ApiPublicChartsServiceRoute
   '/api/public/exec/bot': typeof ApiPublicExecBotRoute
   '/api/public/exec/claim': typeof ApiPublicExecClaimRoute
   '/api/public/exec/config': typeof ApiPublicExecConfigRoute
@@ -756,6 +792,10 @@ export interface FileRouteTypes {
     | '/pro-terminal/matches/$matchId'
     | '/pro-terminal/signals/validation'
     | '/pro-terminal/wallets/$address'
+    | '/api/public/charts/done'
+    | '/api/public/charts/next'
+    | '/api/public/charts/package'
+    | '/api/public/charts/service'
     | '/api/public/exec/bot'
     | '/api/public/exec/claim'
     | '/api/public/exec/config'
@@ -829,6 +869,10 @@ export interface FileRouteTypes {
     | '/pro-terminal/matches/$matchId'
     | '/pro-terminal/signals/validation'
     | '/pro-terminal/wallets/$address'
+    | '/api/public/charts/done'
+    | '/api/public/charts/next'
+    | '/api/public/charts/package'
+    | '/api/public/charts/service'
     | '/api/public/exec/bot'
     | '/api/public/exec/claim'
     | '/api/public/exec/config'
@@ -905,6 +949,10 @@ export interface FileRouteTypes {
     | '/_authenticated/pro-terminal/matches/$matchId'
     | '/_authenticated/pro-terminal/signals/validation'
     | '/_authenticated/pro-terminal/wallets/$address'
+    | '/api/public/charts/done'
+    | '/api/public/charts/next'
+    | '/api/public/charts/package'
+    | '/api/public/charts/service'
     | '/api/public/exec/bot'
     | '/api/public/exec/claim'
     | '/api/public/exec/config'
@@ -954,6 +1002,10 @@ export interface RootRouteChildren {
   ApiCronWalletSyncRoute: typeof ApiCronWalletSyncRoute
   ApiPublicLedgerChainRoute: typeof ApiPublicLedgerChainRoute
   ApiWebhooksFirecrawlRankingRoute: typeof ApiWebhooksFirecrawlRankingRoute
+  ApiPublicChartsDoneRoute: typeof ApiPublicChartsDoneRoute
+  ApiPublicChartsNextRoute: typeof ApiPublicChartsNextRoute
+  ApiPublicChartsPackageRoute: typeof ApiPublicChartsPackageRoute
+  ApiPublicChartsServiceRoute: typeof ApiPublicChartsServiceRoute
   ApiPublicExecBotRoute: typeof ApiPublicExecBotRoute
   ApiPublicExecClaimRoute: typeof ApiPublicExecClaimRoute
   ApiPublicExecConfigRoute: typeof ApiPublicExecConfigRoute
@@ -1362,6 +1414,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProTerminalWalletsAddressRouteImport
       parentRoute: typeof AuthenticatedProTerminalRouteRoute
     }
+    '/api/public/charts/done': {
+      id: '/api/public/charts/done'
+      path: '/api/public/charts/done'
+      fullPath: '/api/public/charts/done'
+      preLoaderRoute: typeof ApiPublicChartsDoneRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/charts/next': {
+      id: '/api/public/charts/next'
+      path: '/api/public/charts/next'
+      fullPath: '/api/public/charts/next'
+      preLoaderRoute: typeof ApiPublicChartsNextRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/charts/package': {
+      id: '/api/public/charts/package'
+      path: '/api/public/charts/package'
+      fullPath: '/api/public/charts/package'
+      preLoaderRoute: typeof ApiPublicChartsPackageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/charts/service': {
+      id: '/api/public/charts/service'
+      path: '/api/public/charts/service'
+      fullPath: '/api/public/charts/service'
+      preLoaderRoute: typeof ApiPublicChartsServiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/exec/bot': {
       id: '/api/public/exec/bot'
       path: '/api/public/exec/bot'
@@ -1640,6 +1720,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronWalletSyncRoute: ApiCronWalletSyncRoute,
   ApiPublicLedgerChainRoute: ApiPublicLedgerChainRoute,
   ApiWebhooksFirecrawlRankingRoute: ApiWebhooksFirecrawlRankingRoute,
+  ApiPublicChartsDoneRoute: ApiPublicChartsDoneRoute,
+  ApiPublicChartsNextRoute: ApiPublicChartsNextRoute,
+  ApiPublicChartsPackageRoute: ApiPublicChartsPackageRoute,
+  ApiPublicChartsServiceRoute: ApiPublicChartsServiceRoute,
   ApiPublicExecBotRoute: ApiPublicExecBotRoute,
   ApiPublicExecClaimRoute: ApiPublicExecClaimRoute,
   ApiPublicExecConfigRoute: ApiPublicExecConfigRoute,
