@@ -7,6 +7,7 @@ import { getLiveTrades } from "@/lib/integrity-monitor.functions";
 import { currentUserQuery } from "@/lib/queries";
 import { useEliteSet } from "@/lib/use-elite-wallets";
 import { usePendingTrades } from "@/features/terminal/components/use-pending-trades";
+import { marketChip } from "@/features/terminal/lib/terminal-friendly-copy";
 import { clockMs, delayText, markBeforeScore, mergeLog, oddsMoveRow, pendingRow, tradeRow, type LogKind, type LogRow } from "@/lib/engine/live-log";
 
 const FILTERS: { key: LogKind | "tudo"; label: string }[] = [
@@ -52,11 +53,12 @@ export function LiveLogPanel({ entries, quote, matchId, team1, team2, tz }: {
   const live = useMemo(() => {
     const sports: LogRow[] = entries.map((e) => ({ id: `sp:${e.id}:${e.at}`, at: e.at, kind: "placar", text: e.text,
       tone: e.text.includes(": " + team1) ? "a" : e.text.includes(": " + team2) ? "b" : null }));
-    const fills = (trades.data?.trades ?? []).filter((t) => t.usd >= 100).map((t) => tradeRow({
-      id: t.id, ts: t.ts, usd: t.usd, outcome: t.outcome, side: t.side, price: t.price, wallet: t.wallet, alias: t.alias, market: t.market,
+    // Trades at 98¢+ or 2¢- are redemptions of an already decided market, not live money (owner 2026-11-25 print).
+    const fills = (trades.data?.trades ?? []).filter((t) => t.usd >= 100 && t.price > 0.02 && t.price < 0.98).map((t) => tradeRow({
+      id: t.id, ts: t.ts, usd: t.usd, outcome: t.outcome, side: t.side, price: t.price, wallet: t.wallet, alias: t.alias, market: t.market ? marketChip(t.market) : null,
       totalUsd: t.totalUsd, role: elite.has(t.wallet.toLowerCase()) ? "elite" : t.marked ? "suspeita" : null,
     }));
-    const pend = pending.filter((p) => p.usd >= 100).map(pendingRow);
+    const pend = pending.filter((p) => p.usd >= 100 && p.price > 0.02 && p.price < 0.98).map((p) => pendingRow({ ...p, market: marketChip(p.market) }));
     return markBeforeScore(mergeLog(sports, oddsRows, pend, fills));
   }, [entries, oddsRows, trades.data, pending, elite, team1, team2]);
   const rows = (paused ?? live).filter((r) => filter === "tudo" || r.kind === filter);
