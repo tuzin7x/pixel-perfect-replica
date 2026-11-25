@@ -15,6 +15,9 @@ export interface FinalReportInput {
   suspicious: { A: number; B: number };
   elite: { username: string | null; side: Side | null; usd: number }[];
   paper: { side: Side; stakeUsd: number; price: number; feeUsd: number } | null;
+  /** Bot pick (fix-bot-v1, owner 2026-11-25): the US$ 100 unit, the odd at the start and the money by phase. */
+  bot?: { side: Side; stakeUsd: number; price: number; feeUsd: number; priceStart: number | null;
+    phases: { label: string; A: number; B: number; top: Record<Side, { wallet: string; usd: number }[]> }[] } | null;
 }
 export interface FinalReport {
   matchId: string; title: string; headline: string; lines: string[];
@@ -48,7 +51,20 @@ export function finalReport(i: FinalReportInput): FinalReport {
     const byName = i.elite.slice(0, 3).map((e) => `${e.username ?? "carteira elite"} ${usd(e.usd)}${e.side ? " em " + name(e.side) : ""}`);
     lines.push(`Dinheiro esperto: ${byName.join(", ")}${i.elite.length > 3 ? ` e mais ${i.elite.length - 3}` : ""}.`);
   }
-  if (i.paper) {
+  const odd = (p: number) => (1 / p).toFixed(2).replace(".", ",");
+  const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+  if (i.bot) {
+    const b = i.bot;
+    const profit = !i.winner ? null : b.side === i.winner ? b.stakeUsd / b.price - b.stakeUsd - b.feeUsd : -b.stakeUsd - b.feeUsd;
+    lines.push(`🎯 Palpite do bot: ${usd(b.stakeUsd)} em ${name(b.side)} a ${odd(b.price)}${b.priceStart ? ` (no início estava ${odd(b.priceStart)})` : ""}: ${profit === null ? "em aberto" : profit >= 0 ? `✅ ganhou +${usd(profit)} (+${Math.round((profit / b.stakeUsd) * 100)}%)` : `❌ perdeu ${usd(-profit)}`}.`);
+    if (b.phases.length) {
+      lines.push(`Dinheiro por fase (${i.teamA} | ${i.teamB}):`);
+      for (const ph of b.phases) {
+        const tops = (["A", "B"] as const).map((s) => ph.top[s].slice(0, 2).map((t) => `${short(t.wallet)} ${usd(t.usd)}`).join(", ") || "—").join(" | ");
+        lines.push(`• ${ph.label}: ${usd(ph.A)} | ${usd(ph.B)} · maiores: ${tops}`);
+      }
+    }
+  } else if (i.paper) {
     const r = !i.winner ? "pendente" : i.paper.side === i.winner ? `ganhou ${usd(i.paper.stakeUsd / i.paper.price - i.paper.stakeUsd - i.paper.feeUsd)}` : `perdeu ${usd(i.paper.stakeUsd + i.paper.feeUsd)}`;
     lines.push(`Simulação (US$ 10 em ${name(i.paper.side)} a ${(i.paper.price * 100).toFixed(1).replace(".", ",")}¢): ${r}.`);
   }

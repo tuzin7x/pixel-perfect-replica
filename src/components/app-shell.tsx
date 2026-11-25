@@ -145,7 +145,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
         </div>
         {/* mobile / tablet nav */}
         <nav aria-label="Navegação" className="flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:hidden">
-          {MOBILE_NAV_ITEMS.filter(item => !getNavCategory(item.to)?.adminOnly || me?.isAdmin).map(({ to, label, icon: Icon }) => (
+          {MOBILE_NAV_ITEMS.filter(item => (!getNavCategory(item.to)?.adminOnly || me?.isAdmin) && !(getNavCategory(item.to)?.hideForAdmin && me?.isAdmin)).map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
               to={to}

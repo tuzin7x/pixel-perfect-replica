@@ -126,6 +126,19 @@ async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullab
         }, { onConflict: "match_id,version", ignoreDuplicates: true });
         if (pe) throw new Error(`fix_paper_entries ${it.id}: ${pe.message}`);
       }
+      // Bot pick (owner 2026-11-25, `fix-bot-v1`, migration 0207): one US$ 100 unit on the same side, with the why.
+      const { FIX_BOT, botEntryNow } = await import("./engine/fix-bot");
+      const { data: hasBot } = await db.from("fix_paper_entries").select("id").eq("match_id", it.id).eq("version", FIX_BOT.version).limit(1);
+      const reasons = [...f.reasons].sort((x, y) => y.points - x.points).map((r) => r.text).filter(Boolean);
+      const b = hasBot?.length ? null : botEntryNow(it.loaded.input, f.side, now, reasons);
+      if (b) {
+        const { error: be } = await db.from("fix_paper_entries").upsert({
+          match_id: it.id, version: FIX_BOT.version, side: b.side, team: b.team, condition_id: b.conditionId, market_label: b.marketLabel,
+          price: b.price, stake_usd: b.stakeUsd, fee_usd: b.feeUsd, score: f.score, stage: it.stage, entered_at: new Date(now).toISOString(),
+          analysis: b.analysis, fetched_at: new Date(now).toISOString(),
+        }, { onConflict: "match_id,version", ignoreDuplicates: true });
+        if (be) throw new Error(`fix_paper_entries bot ${it.id}: ${be.message}`);
+      }
     }
   }
   // "Placar × preço" in test (migration 0199): one row per live match per run; a failure never stops the fix history.

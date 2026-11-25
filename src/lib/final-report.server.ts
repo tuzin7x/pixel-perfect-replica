@@ -17,6 +17,7 @@ export async function readFinalReports(db: Db, now = Date.now(), opts: { hours?:
   const { readPolymarketEnded, endedFirstSeen } = await import("./polymarket-ended.server");
   const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
   const { FIX_PAPER } = await import("./engine/fix-paper");
+  const { FIX_BOT, matchPhases, seriesPriceAt } = await import("./engine/fix-bot");
   const [pm, seen, linksRes] = await Promise.all([
     readPolymarketEnded(db).catch(() => ({ ended: {} as Record<string, { leader: string | null; stale?: true; at?: number }> })),
     endedFirstSeen(db),
@@ -45,7 +46,7 @@ export async function readFinalReports(db: Db, now = Date.now(), opts: { hours?:
     db.from("fix_snapshots").select("match_id,as_of,score,level,side,reasons,total_usd").in("match_id", ids).eq("model_version", FIX_MODEL_VERSION).order("as_of", { ascending: true }).limit(5000),
     db.from("wallet_match_events").select("match_id,wallet,kind,side").in("match_id", ids).limit(5000),
     db.from("elite_entries").select("match_id,wallet,username,side,usd").in("match_id", ids).limit(2000),
-    db.from("fix_paper_entries").select("match_id,side,stake_usd,price,fee_usd,entered_at").in("match_id", ids).eq("version", FIX_PAPER.version).order("entered_at", { ascending: true }).limit(500),
+    db.from("fix_paper_entries").select("match_id,version,side,stake_usd,price,fee_usd,entered_at").in("match_id", ids).in("version", [FIX_PAPER.version, FIX_BOT.version]).order("entered_at", { ascending: true }).limit(500),
   ]);
   for (const [n, r] of [["fix_snapshots", snaps], ["wallet_match_events", wev], ["elite_entries", elites], ["fix_paper_entries", paper]] as const)
     if (r.error) throw new Error(`${n}: ${r.error.message}`);
@@ -65,7 +66,22 @@ export async function readFinalReports(db: Db, now = Date.now(), opts: { hours?:
       const cur = eliteBy.get(x.wallet) ?? { username: x.username ?? null, side: x.side === "A" || x.side === "B" ? x.side : null, usd: 0 };
       cur.usd += Number(x.usd) || 0; eliteBy.set(x.wallet, cur);
     }
-    const pp = (paper.data ?? []).find((x: any) => x.match_id === m.id);
+    const pp = (paper.data ?? []).find((x: any) => x.match_id === m.id && x.version === FIX_PAPER.version);
+    const bp = (paper.data ?? []).find((x: any) => x.match_id === m.id && x.version === FIX_BOT.version && (x.side === "A" || x.side === "B"));
+    let bot: FinalReportInput["bot"] = null;
+    if (bp) {
+      // The match's fills (as stored now) give the money by phase and the odd at the start; a failure keeps the rest.
+      // Cached per match (the bell reads these reports often); the match already ended, so its fills barely change.
+      const { sharedCached } = await import("./shared-cache.server");
+      const alertMs = Date.parse(bp.entered_at);
+      const extra = await sharedCached(`final-bot-v1:${m.id}:${bp.side}:${at}`, { ttlMs: 15 * 60_000, staleMs: 24 * 3_600_000 }, async () => {
+        const { loadIntegrityInput } = await import("./integrity-monitor.server");
+        const loaded = await loadIntegrityInput(db, m.id, now).catch(() => null);
+        return loaded ? { priceStart: seriesPriceAt(loaded.input, bp.side, loaded.input.kickoffMs), phases: matchPhases(loaded.input, alertMs, Math.min(now, at)) } : null;
+      }).catch(() => null);
+      bot = { side: bp.side, stakeUsd: Number(bp.stake_usd), price: Number(bp.price), feeUsd: Number(bp.fee_usd) || 0,
+        priceStart: extra?.priceStart ?? null, phases: extra?.phases ?? [] };
+    }
     const report = finalReport({
       matchId: m.id, teamA, teamB, winner, winnerSource,
       score: m.status === "finished" && m.team1_score != null && m.team2_score != null ? `${m.team1_score}–${m.team2_score}` : null,
@@ -74,6 +90,7 @@ export async function readFinalReports(db: Db, now = Date.now(), opts: { hours?:
       totalUsd: last ? Number(last.total_usd) || null : null,
       suspicious: { A: sus.A.size, B: sus.B.size },
       elite: [...eliteBy.values()].sort((a, b) => b.usd - a.usd),
+      bot,
       paper: pp && (pp.side === "A" || pp.side === "B") ? { side: pp.side, stakeUsd: Number(pp.stake_usd), price: Number(pp.price), feeUsd: Number(pp.fee_usd) || 0 } : null,
     });
     out.push({ report, at });

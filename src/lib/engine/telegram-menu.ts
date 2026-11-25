@@ -2,15 +2,16 @@
  * Telegram bot menu (owner 2026-11-24: "/start aparece um menu daora, qual alerta ele quer receber"). Pure: which
  * alert categories reach Telegram, how important they must be, and a pause. The bot answers only the owner's chat.
  */
-export type TgCategory = "fix" | "relatorio" | "carteiras" | "entradas" | "ordens" | "sistema" | "contas";
+export type TgCategory = "fix" | "palpites" | "relatorio" | "carteiras" | "entradas" | "ordens" | "sistema" | "contas";
 export type TgLevel = 1 | 2 | 3;
 export interface TgPrefs { cats: Record<TgCategory, boolean>; level: TgLevel; muteUntil: number }
 
 export const TG_CATEGORIES: { key: TgCategory; label: string }[] = [
   { key: "fix", label: "🚨 Suspeita de fix" },
+  { key: "palpites", label: "🎯 Palpites do bot" },
   { key: "relatorio", label: "📋 Relatório final" },
   { key: "carteiras", label: "💰 Carteiras suspeitas/elite" },
-  { key: "entradas", label: "🎯 Entradas simuladas" },
+  { key: "entradas", label: "🧪 Entradas simuladas" },
   { key: "ordens", label: "🧾 Minhas ordens reais" },
   { key: "sistema", label: "⚙️ Coletor e sistema" },
   { key: "contas", label: "👤 Contas novas" },
@@ -18,7 +19,7 @@ export const TG_CATEGORIES: { key: TgCategory; label: string }[] = [
 export const TG_LEVEL_LABEL: Record<TgLevel, string> = { 1: "Só urgentes", 2: "Urgentes + importantes", 3: "Tudo" };
 
 export const DEFAULT_TG_PREFS: TgPrefs = {
-  cats: { fix: true, relatorio: true, carteiras: true, entradas: false, ordens: true, sistema: true, contas: true },
+  cats: { fix: true, palpites: true, relatorio: true, carteiras: true, entradas: false, ordens: true, sistema: true, contas: true },
   level: 2, muteUntil: 0,
 };
 
@@ -34,6 +35,7 @@ export function sanitizePrefs(raw: unknown): TgPrefs {
 /** Category of one site alert (kind + key prefix of `alerts.server.ts`). */
 export function categoryOf(a: { kind: string; key: string }): TgCategory {
   if (a.key.startsWith("aprovacao:")) return "contas";
+  if (a.key.startsWith("palpite:")) return "palpites";
   switch (a.kind) {
     case "suspeita": return "fix";
     case "relatorio": return "relatorio";
