@@ -108,15 +108,17 @@ export function matchPhases(input: IntegrityInput, alertMs: number | null, endMs
   return rows;
 }
 
-/** Team A's series price over time (≤ 80 points), for the odds line of the chart. */
-export function oddsLine(input: IntegrityInput, endMs: number): { t: number; p: number }[] {
+/** Team A's series price over time (≤ 120 points from `fromMs`, plus the last price before it), for the odds chart. */
+export function oddsLine(input: IntegrityInput, endMs: number, fromMs = -Infinity): { t: number; p: number }[] {
   const series = input.markets.find((m) => m.kind === "series" && m.outcomeSide.includes("A"));
   if (!series) return [];
   const pts = input.trades.filter((t) => t.conditionId === series.conditionId && t.ts <= endMs && t.price > 0.01 && t.price < 0.99)
     .sort((a, b) => a.ts - b.ts).map((t) => ({ t: t.ts, p: series.outcomeSide[t.outcomeIndex === 1 ? 1 : 0] === "A" ? t.price : 1 - t.price }));
-  if (pts.length <= 80) return pts;
-  const step = pts.length / 80;
-  return Array.from({ length: 80 }, (_, i) => pts[Math.min(pts.length - 1, Math.round(i * step))]!).concat(pts[pts.length - 1]!);
+  const prior = pts.filter((q) => q.t < fromMs);
+  const win = [...(prior.length ? [{ t: fromMs, p: prior[prior.length - 1]!.p }] : []), ...pts.filter((q) => q.t >= fromMs)];
+  if (win.length <= 120) return win;
+  const step = win.length / 120;
+  return Array.from({ length: 120 }, (_, i) => win[Math.min(win.length - 1, Math.round(i * step))]!).concat(win[win.length - 1]!);
 }
 
 export interface BotPickRow { matchId: string; match: string; side: Side; team: string; price: number; stakeUsd: number; feeUsd: number; enteredAt: number; stage: string;

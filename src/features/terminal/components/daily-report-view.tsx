@@ -302,7 +302,7 @@ type PhasesData = { teamA: string; teamB: string; kickoffMs: number; alertMs: nu
 /** Money by phase (6 h before the alert, alert → start, live) with the biggest wallets, and team A's odds line. */
 function Phases({ matchId }: { matchId: string }) {
   const read = useServerFn(getMatchPhases);
-  const q = useQuery({ queryKey: ["integrity", "match-phases-v1", matchId], queryFn: () => read({ data: { matchId } }), staleTime: 5 * 60_000 });
+  const q = useQuery({ queryKey: ["integrity", "match-phases-v2", matchId], queryFn: () => read({ data: { matchId } }), staleTime: 5 * 60_000 });
   const d = q.data as PhasesData | undefined;
   if (q.isLoading) return <p className="text-xs text-muted-foreground">Carregando as fases…</p>;
   if (q.isError || !d) return <p className="text-xs text-muted-foreground">Sem operações suficientes para montar as fases deste jogo.</p>;
@@ -333,11 +333,15 @@ function Phases({ matchId }: { matchId: string }) {
 
 function OddsChart({ d }: { d: NonNullable<PhasesData> }) {
   const W = 560, H = 140, P = 14;
-  if (d.line.length < 2) return null;
-  const t0 = d.line[0]!.t, t1 = Math.max(d.endMs, d.line[d.line.length - 1]!.t), span = t1 - t0 || 1;
+  // Window: 8 h before the alert (or the start) until the end, so the pre-match drift and the live swing are readable.
+  const from = Math.min(d.alertMs ?? d.kickoffMs, d.kickoffMs) - 8 * 3_600_000;
+  const before = d.line.filter((q) => q.t < from);
+  const pts = [...(before.length ? [{ t: from, p: before[before.length - 1]!.p }] : []), ...d.line.filter((q) => q.t >= from)];
+  if (pts.length < 2) return null;
+  const t0 = pts[0]!.t, t1 = Math.max(d.endMs, pts[pts.length - 1]!.t), span = t1 - t0 || 1;
   const x = (t: number) => P + ((t - t0) / span) * (W - 2 * P);
   const y = (p: number) => P + (1 - p) * (H - 2 * P);
-  const path = d.line.map((q, i) => `${i ? "L" : "M"}${x(q.t).toFixed(1)},${y(q.p).toFixed(1)}`).join(" ");
+  const path = pts.map((q, i) => `${i ? "L" : "M"}${x(q.t).toFixed(1)},${y(q.p).toFixed(1)}`).join(" ");
   const hhmm = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const mark = (t: number, label: string, cls: string) => t >= t0 && t <= t1 ? (
     <g><line x1={x(t)} x2={x(t)} y1={P} y2={H - P} strokeDasharray="4 3" className={cls} /><text x={x(t) + 3} y={P + 9} className={"text-[10px] " + cls.replace("stroke", "fill")}>{label}</text></g>) : null;
