@@ -14,7 +14,7 @@ export async function runBotBrain(db: Db, now = Date.now()): Promise<{ matches: 
   const { fixFeeUsd } = await import("./engine/fix-paper");
   const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
   const { listIntegrityMatches, loadIntegrityInput } = await import("./integrity-monitor.server");
-  const { marketInfo, liveState, tgSendText } = await import("./chart-jobs.server");
+  const { marketInfo, liveState, tgSendText, priceOf } = await import("./chart-jobs.server");
   const { readBotPicks } = await import("./daily-report.server");
   const out = { matches: 0, messages: 0, moves: 0 };
   const rows = (await listIntegrityMatches(db, now))
@@ -49,7 +49,8 @@ export async function runBotBrain(db: Db, now = Date.now()): Promise<{ matches: 
     const brain = {
       now, teamA: input.teamA, teamB: input.teamB, kickoffMs: input.kickoffMs, live,
       fix: s ? { score: Number(s.score), level: s.level, side: s.side === "A" || s.side === "B" ? s.side : null, reasons: reasonText(s.reasons) } : null,
-      priceA: seriesPriceAt(input, "A", now),
+      // Current Polymarket price of the series (Gamma, ~30 s), not the last fill, which can be stale.
+      priceA: priceOf(info, input.teamA) ?? (() => { const b = priceOf(info, input.teamB); return b === null ? seriesPriceAt(input, "A", now) : 1 - b; })(),
       money: { pre: (() => { const w = moneyBetween(input, input.kickoffMs - 6 * 3_600_000, Math.min(now, input.kickoffMs)); return { A: w.A, B: w.B }; })(),
         live: (() => { const w = moneyBetween(input, input.kickoffMs, now + 1); return now > input.kickoffMs ? { A: w.A, B: w.B } : { A: 0, B: 0 }; })() },
       switchers: switchCounts(input, now),
