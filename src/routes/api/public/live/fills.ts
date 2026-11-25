@@ -25,8 +25,16 @@ export const Route = createFileRoute("/api/public/live/fills")({
           // Fast path first (known suspicious and elite wallets, on these fills only), Telegram right after it, then
           // the full recomputation of the touched matches (owner 2026-11-24: alerts in seconds, not minutes).
           const work = (async () => {
-            const fast = await fastLiveAlerts(supabaseAdmin, result.rows as never).catch(() => ({ events: 0, elite: 0 }));
-            if (fast.events || fast.elite) await sendTelegramAlerts(supabaseAdmin).catch(() => null);
+            // Known/elite wallets and behaviour (side switch, exit before the match, repeated big buys, new account +
+            // big money) at the same time, on the wallets that just traded only (same rules and keys as the full run);
+            // one Telegram pass right after them.
+            const byMatch = new Map<string, string[]>();
+            for (const f of result.rows as any[]) { const l = byMatch.get(f.match_id) ?? []; if (!l.includes(f.wallet)) l.push(f.wallet); byMatch.set(f.match_id, l); }
+            const [fast, quick] = await Promise.all([
+              fastLiveAlerts(supabaseAdmin, result.rows as never).catch(() => ({ events: 0, elite: 0 })),
+              detectWalletMatchEvents(supabaseAdmin, Date.now(), Date.now() + 8_000, result.matches, byMatch).catch(() => null),
+            ]);
+            if (fast.events || fast.elite || quick?.recorded) await sendTelegramAlerts(supabaseAdmin).catch(() => null);
             const full = await detectWalletMatchEvents(supabaseAdmin, Date.now(), Date.now() + 20_000, result.matches).catch(() => null);
             if (full && (full.recorded || full.elite)) await sendTelegramAlerts(supabaseAdmin).catch(() => null);
           })();
