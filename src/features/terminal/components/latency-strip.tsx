@@ -17,7 +17,7 @@ export function writeLatencyTargetMin(v: number) {
 
 export function LatencyStrip({ screenUpdatedAt }: { screenUpdatedAt?: number | undefined }) {
   const read = useServerFn(getLatency);
-  const q = useQuery({ queryKey: ["latency"], queryFn: () => read(), staleTime: 60_000, refetchInterval: 120_000, meta: { persist: false } });
+  const q = useQuery({ queryKey: ["latency"], queryFn: () => read(), staleTime: 60_000, refetchInterval: 120_000 });
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 10_000); return () => clearInterval(id); }, []);
   const d = q.data;

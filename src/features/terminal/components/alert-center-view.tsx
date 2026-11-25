@@ -33,7 +33,7 @@ export function AlertCenterView() {
   const read = useServerFn(getAlerts);
   const mark = useServerFn(markAlerts);
   const client = useQueryClient();
-  const q = useQuery({ queryKey: ["alerts"], queryFn: () => read(), staleTime: 30_000, refetchInterval: 60_000, meta: { persist: false } });
+  const q = useQuery({ queryKey: ["alerts"], queryFn: () => read(), staleTime: 30_000, refetchInterval: 60_000 });
   const m = useMutation({ mutationFn: (keys: string[]) => mark({ data: { keys } }), onSuccess: () => void client.invalidateQueries({ queryKey: ["alerts"] }) });
   const [filter, setFilter] = useState<"unread" | "all" | AlertKind>("unread");
   const [perm, setPerm] = useState<string>(() => (canNotify() ? Notification.permission : "unsupported"));

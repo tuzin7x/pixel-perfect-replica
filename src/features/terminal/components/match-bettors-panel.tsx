@@ -34,7 +34,6 @@ export function MatchBettorsPanel({ matchId }: { matchId: string }) {
     queryFn: () => read({ data: { matchId } }),
     staleTime: 10_000,
     refetchInterval: 30_000,
-    meta: { persist: false },
   });
   const client = useQueryClient();
   const mark = useServerFn(markSuspiciousWallet);

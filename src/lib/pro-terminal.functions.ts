@@ -224,7 +224,10 @@ export const readTerminalListTrades = createServerFn({ method: "GET" })
     const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
     await assertTerminalAdmin(context);
     const { readRecentWalletTrades } = await import("./pro-terminal-readers");
-    return JSON.stringify(await readRecentWalletTrades(context.supabase));
+    // ~25 000 rows of 24 h read for every viewer took 4,7 s (owner 2026-11-25): the same text for every staff member,
+    // built once per server and served at once while it refreshes in the background (role checked above).
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached("terminal-list-trades-v1", { ttlMs: 15_000, staleMs: 5 * 60_000, memoryOnly: true }, async () => JSON.stringify(await readRecentWalletTrades(context.supabase)));
   });
 
 /** Unresolved wallet anomaly badges, read with the caller's RLS permissions. */
