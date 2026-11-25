@@ -693,8 +693,10 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
     const recent = [...best.values()];
     const out = recent.flatMap((e) => {
       const b = byWallet.get(e.wallet);
-      if (!b || !isSuspicious(b, sets.followed)) return [];
-      const reasons = [...b.tags, ...(sets.followed.has(e.wallet.toLowerCase()) ? ["seguida"] : [])];
+      // Elite candidates entering a match are recorded too (owner 2026-11-25), tagged "candidata_elite".
+      const candidate = (loaded.input.eliteLike?.[e.wallet.toLowerCase()] ?? 0) >= 60;
+      if (!b || (!isSuspicious(b, sets.followed) && !candidate)) return [];
+      const reasons = [...b.tags, ...(sets.followed.has(e.wallet.toLowerCase()) ? ["seguida"] : []), ...(candidate ? ["candidata_elite"] : [])];
       return [{
         event_key: `${row.matchId}:${e.wallet}:${e.kind}:${e.ts}`, match_id: row.matchId, wallet: e.wallet.toLowerCase(), kind: e.kind,
         side: e.side, team: e.side === "A" ? loaded.match.teamA : loaded.match.teamB, market: e.market, usd: Math.round(e.usd * 100) / 100,
