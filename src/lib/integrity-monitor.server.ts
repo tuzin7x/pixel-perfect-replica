@@ -319,7 +319,15 @@ export async function loadIntegrityInput(
   }
   if (!conds.length) gaps.push("Nenhum mercado da Polymarket vinculado a este jogo ainda.");
   // Real Polymarket account age (owner 2026-11-24) of the wallets whose public profile was already read (shared cache).
-  const walletJoined = await joinedFromCache(db, [...new Set(trades.map((t) => t.wallet))]).catch(() => ({} as Record<string, number>));
+  // Elite reference (owner 2026-11-25): the shared hand-picked list and, from the cached ranking only, who bets like it.
+  const [walletJoined, eliteRef] = await Promise.all([
+    joinedFromCache(db, [...new Set(trades.map((t) => t.wallet))]).catch(() => ({} as Record<string, number>)),
+    (async () => {
+      const [{ readEliteSet }, { peekEliteLike }] = await Promise.all([import("./elite-wallets.server"), import("./elite-candidates.server")]);
+      const [set, like] = await Promise.all([readEliteSet(db), peekEliteLike(db).catch(() => ({} as Record<string, number>))]);
+      return { set, like };
+    })().catch(() => ({ set: new Set<string>(), like: {} as Record<string, number> })),
+  ]);
   const winner: Side | null = m.winner_team_id
     ? m.winner_team_id === m.team1_id
       ? "A"
@@ -328,7 +336,7 @@ export async function loadIntegrityInput(
         : null
     : null;
   return {
-    input: { matchId, teamA, teamB, kickoffMs, markets, trades, walletHistory, walletJoined, tier: m.tournament?.tier ?? null },
+    input: { matchId, teamA, teamB, kickoffMs, markets, trades, walletHistory, walletJoined, tier: m.tournament?.tier ?? null, elite: [...eliteRef.set], eliteLike: eliteRef.like },
     match: {
       matchId,
       teamA,
@@ -888,9 +896,13 @@ export async function readFixValidation(db: Db) {
 
 /** "Carteiras para seguir": elite wallets seen in CS2 (30 days), their entries and how the series bets ended. */
 export async function readEliteWallets(db: Db, now = Date.now()) {
-  const { data: rows, error } = await db.from("elite_entries").select("id,match_id,wallet,username,pnl,rank_pnl,market,side,team,usd,price,entered_at")
+  // Only wallets on the shared hand-picked list (2026-11-25); older automatic rows stay stored but are not shown.
+  const { readEliteSet } = await import("./elite-wallets.server");
+  const eliteSet = await readEliteSet(db);
+  const { data: allRows, error } = await db.from("elite_entries").select("id,match_id,wallet,username,pnl,rank_pnl,market,side,team,usd,price,entered_at")
     .gte("entered_at", new Date(now - 30 * 86_400_000).toISOString()).order("entered_at", { ascending: false }).limit(3000);
   if (error) throw new Error("Entradas de elite indisponíveis.");
+  const rows = (allRows ?? []).filter((r: any) => eliteSet.has(String(r.wallet).toLowerCase()));
   const ids = [...new Set((rows ?? []).map((r: any) => r.match_id as string))];
   const res = new Map<string, { status: string; winner: "A" | "B" | null; name: string }>();
   for (let i = 0; i < ids.length; i += 200) {

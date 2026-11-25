@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { currentUserQuery } from "@/lib/queries";
+import { useQueryClient } from "@tanstack/react-query";
 import { markEliteWallet } from "@/lib/elite-wallets.functions";
 import { ELITE_KEY, useEliteSet } from "@/lib/use-elite-wallets";
 import { useServerFn } from "@tanstack/react-start";
@@ -22,8 +21,7 @@ export function WalletActionsMenu({ address }: { address: string }) {
   const mark = useServerFn(markSuspiciousWallet);
   const [done, setDone] = useState<{ follow?: "ok" | "err"; mark?: "ok" | "err"; elite?: "ok" | "err" }>({});
   const [busy, setBusy] = useState<"follow" | "mark" | "elite" | null>(null);
-  // Elite is the owner's hand-picked list (2026-11-25): only she sees this item.
-  const { data: me } = useQuery(currentUserQuery);
+  // Elite is one shared hand-picked list (owner 2026-11-25): any approved user can add or remove, for everyone.
   const isElite = useEliteSet().has(a);
   const setElite = useServerFn(markEliteWallet);
   const toggleElite = async () => {
@@ -54,7 +52,7 @@ export function WalletActionsMenu({ address }: { address: string }) {
         <ShieldAlert className="size-4 text-red-400" aria-hidden="true" />
         {done.mark === "ok" ? "Marcada como suspeita" : done.mark === "err" ? "Não deu, tente de novo" : busy === "mark" ? "Salvando…" : "Marcar como suspeita"}
       </button>
-      {(me as { isOwner?: boolean } | null | undefined)?.isOwner && (
+      {(
         <button type="button" role="menuitem" className={item} disabled={busy !== null} onClick={() => void toggleElite()}>
           <span aria-hidden="true" className="w-4 text-center">👑</span>
           {done.elite === "err" ? "Não deu, tente de novo" : busy === "elite" ? "Salvando…" : isElite ? "Tirar da elite" : "Marcar como elite"}

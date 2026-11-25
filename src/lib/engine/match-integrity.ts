@@ -87,6 +87,10 @@ export interface IntegrityInput {
   sourceVolumeUsd?: number | null;
   /** Tournament tier (PandaScore s/a/b/c/d), for the niche-match signal of the insider rule (owner 2026-11-25). */
   tier?: string | null;
+  /** The shared hand-picked elite list (lower-case): the reference for "moved with an elite" (owner 2026-11-25). */
+  elite?: string[];
+  /** Wallets that bet like the elite: similarity 0-100 from the cached candidates ranking (lower-case address). */
+  eliteLike?: Record<string, number>;
 }
 
 export interface SideMoney {
