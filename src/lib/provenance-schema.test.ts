@@ -22,7 +22,7 @@ const ENTITY_TABLES = [
 
 /** Everything else, with why it is not an entity table. */
 const NOT_ENTITY: Record<string, string> = {
-  profiles: "conta do usuário", user_roles: "papel do usuário", user_presence: "presença do usuário", page_views: "uso do site (páginas abertas)", elite_wallets: "lista escolhida pela dona", notifications: "aviso do produto",
+  profiles: "conta do usuário", user_roles: "papel do usuário", user_presence: "presença do usuário", page_views: "uso do site (páginas abertas)", elite_wallets: "lista escolhida pela dona", telegram_subscribers: "Telegram ligado à conta do usuário", notifications: "aviso do produto",
   community_posts: "texto do usuário", member_titles: "cargo dado pela dona", odds_comparisons: "odd digitada pelo usuário",
   arena_coin_claims: "Arena (usuário)", arena_coin_grants: "Arena (dona)", arena_picks: "Arena (usuário)", arena_profiles: "Arena (usuário)",
   predictions: "ledger calculado por nós", pregame_opinions: "ledger calculado por nós", pregame_analyses: "snapshot calculado por nós",

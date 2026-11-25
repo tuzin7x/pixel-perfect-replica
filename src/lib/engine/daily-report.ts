@@ -112,3 +112,27 @@ function opinion(t: DailyReport["totals"]): string[] {
   if (t.insider) out.push(`${t.insider} carteira(s) com 3+ sinais fortes ao mesmo tempo (possível insider). Vale abrir a análise desses jogos.`);
   return out;
 }
+
+/** The daily report as one Telegram message (owner 2026-11-25), plain text. */
+export function dailyTelegramText(r: DailyReport, dayLabel: string, link: string): string {
+  const t = r.totals;
+  if (!t.matches) return `📊 Resultados de ${dayLabel}\nNenhum jogo acompanhado terminou neste dia.\n🔗 ${link}`;
+  const signed = (x: number) => (x >= 0 ? "+" : "−") + "US$ " + Math.abs(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const lines = [`📊 Resultados de ${dayLabel} · ${t.matches} jogos`];
+  lines.push(t.withSide ? `• Lado do dinheiro (antes do jogo) venceu ${t.moneySideWon} de ${t.withSide} (${Math.round((t.moneySideWon / t.withSide) * 100)}%)` : "• Sem lado do dinheiro claro nos jogos do dia");
+  lines.push(t.alerts ? `• Alertas Suspeita+: ${t.alertHits} de ${t.alertResolved} confirmaram o lado` : "• Nenhum jogo chegou a Suspeita antes do início");
+  if (t.simBets) lines.push(`• Simulação US$ 10 por jogo: ${signed(t.simProfit)} (${t.simStaked ? Math.round((t.simProfit / t.simStaked) * 100) : 0}%)`);
+  const withElite = r.rows.filter((m) => m.elite.A + m.elite.B > 0).length;
+  const withNova = r.rows.filter((m) => m.wallets.nova.A + m.wallets.nova.B > 0).length;
+  lines.push(`• Destaques: ${withElite} jogo(s) com elite 👑, ${withNova} com contas novas, ${t.insider} possível(is) insider(s)`);
+  const top = [...r.rows].filter((m) => m.pre).sort((a, b) => (b.pre?.score ?? 0) - (a.pre?.score ?? 0)).slice(0, 3);
+  if (top.length) {
+    lines.push("", "Jogos mais suspeitos antes do início:");
+    for (const m of top) {
+      const side = m.moneySide ? (m.moneySide === "A" ? m.teamA : m.teamB) : null;
+      lines.push(`${m.moneySideWon === true ? "✅" : m.moneySideWon === false ? "❌" : "•"} ${m.teamA} x ${m.teamB} · índice ${m.pre!.score}${side ? ` · dinheiro em ${side}` : ""}${m.score ? ` · ${m.score}` : ""}`);
+    }
+  }
+  lines.push("", `🔗 ${link}`);
+  return lines.join("\n");
+}

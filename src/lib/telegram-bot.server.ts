@@ -33,12 +33,45 @@ export async function tg(token: string, method: string, body: unknown): Promise<
   }
 }
 
-export async function readTgPrefs(db: Db): Promise<TgPrefs> {
-  const { data } = await db.from("shared_cache").select("payload").eq("key", TG_PREFS_KEY).maybeSingle();
+/** Preferences of one chat (the owner's chat keeps the original key; every linked chat has its own). */
+const prefsKey = (chat?: string) => { const c = creds(); return !chat || chat === c?.chat ? TG_PREFS_KEY : `${TG_PREFS_KEY}:${chat}`; };
+export async function readTgPrefs(db: Db, chat?: string): Promise<TgPrefs> {
+  const { data } = await db.from("shared_cache").select("payload").eq("key", prefsKey(chat)).maybeSingle();
   return sanitizePrefs(data?.payload ?? DEFAULT_TG_PREFS);
 }
-async function saveTgPrefs(db: Db, p: TgPrefs, now: number) {
-  await db.from("shared_cache").upsert({ key: TG_PREFS_KEY, payload: p, computed_at: new Date(now).toISOString() }, { onConflict: "key" });
+async function saveTgPrefs(db: Db, p: TgPrefs, now: number, chat?: string) {
+  await db.from("shared_cache").upsert({ key: prefsKey(chat), payload: p, computed_at: new Date(now).toISOString() }, { onConflict: "key" });
+}
+
+/** HMAC-SHA256 with the bot token (hex): signs the link codes, so only this server can make them. */
+async function hmac(token: string, msg: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("7x-telegram-link:" + token), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg)));
+  return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Every chat that receives alerts: the owner's chat plus every active linked account. */
+export async function telegramChats(db: Db): Promise<string[]> {
+  const c = creds();
+  if (!c) return [];
+  const { data } = await db.from("telegram_subscribers").select("chat_id").eq("active", true);
+  return [...new Set([c.chat, ...(data ?? []).map((r: any) => String(r.chat_id))])];
+}
+
+let botName: string | null = null;
+/** Personal link (owner 2026-11-25): t.me/<bot>?start=<signed code>, valid 30 min, for an approved account. */
+export async function telegramLinkFor(userId: string, now = Date.now()): Promise<{ url: string } | { error: string }> {
+  const c = creds();
+  if (!c) return { error: "O robô do Telegram ainda não foi configurado." };
+  if (!botName) { const me = await tg(c.token, "getMe", {}); botName = me?.result?.username ?? null; }
+  if (!botName) return { error: "O Telegram não respondeu agora. Tente de novo em instantes." };
+  const { makeLinkCode } = await import("./engine/telegram-link");
+  return { url: `https://t.me/${botName}?start=${await makeLinkCode(userId, now, (m) => hmac(c.token, m))}` };
+}
+
+async function isApproved(db: Db, userId: string): Promise<boolean> {
+  const { data } = await db.from("account_approvals").select("status").eq("user_id", userId).maybeSingle();
+  return data?.status === "approved";
 }
 
 async function statusText(db: Db, now: number): Promise<string> {
@@ -68,11 +101,34 @@ export async function handleTelegramUpdate(db: Db, update: any, now = Date.now()
   const cb = update?.callback_query;
   const chatId = String(msg?.chat?.id ?? cb?.message?.chat?.id ?? "");
   if (!chatId) return;
-  if (chatId !== c.chat) {
-    if (msg) await tg(c.token, "sendMessage", { chat_id: chatId, text: "Este robô é privado do 7x Intelligence." });
+  // Linking (owner 2026-11-25): "/start <code>" from the site's personal link connects this chat to that account.
+  const raw = String(msg?.text ?? "").trim();
+  const start = /^\/start\s+(\S+)/.exec(raw);
+  if (msg && start) {
+    const { readLinkCode } = await import("./engine/telegram-link");
+    const userId = await readLinkCode(start[1]!, now, (m) => hmac(c.token, m));
+    if (!userId || !(await isApproved(db, userId))) {
+      await tg(c.token, "sendMessage", { chat_id: chatId, text: "Link inválido ou vencido. Gere um novo no site: Ajustes › Telegram (vale 30 minutos)." });
+      return;
+    }
+    await db.from("telegram_subscribers").upsert({ chat_id: chatId, user_id: userId, active: true, linked_at: new Date(now).toISOString() }, { onConflict: "chat_id" });
+    const p = await readTgPrefs(db, chatId);
+    await tg(c.token, "sendMessage", { chat_id: chatId, text: "✅ Telegram conectado à sua conta do 7x. Você recebe carteiras elite 👑, suspeitas e candidatas a elite, os resultados e o relatório do dia (meia-noite, horário de Brasília). Use /sair para parar.\n\n" + menuText(p, now), parse_mode: "Markdown", reply_markup: { inline_keyboard: menuKeyboard(p, now) } });
     return;
   }
-  let prefs = await readTgPrefs(db);
+  if (chatId !== c.chat) {
+    const { data: sub } = await db.from("telegram_subscribers").select("active").eq("chat_id", chatId).maybeSingle();
+    if (!sub?.active) {
+      if (msg) await tg(c.token, "sendMessage", { chat_id: chatId, text: "Este robô é do 7x Intelligence. Para receber os avisos, abra o site em Ajustes › Telegram e toque em \"Conectar meu Telegram\"." });
+      return;
+    }
+    if (msg && /^\/sair/i.test(raw)) {
+      await db.from("telegram_subscribers").update({ active: false }).eq("chat_id", chatId);
+      await tg(c.token, "sendMessage", { chat_id: chatId, text: "Pronto: você não recebe mais avisos. Para voltar, conecte de novo pelo site." });
+      return;
+    }
+  }
+  let prefs = await readTgPrefs(db, chatId);
   if (msg) {
     const text = String(msg.text ?? "").trim().toLowerCase();
     if (text.startsWith("/status")) {
@@ -81,7 +137,7 @@ export async function handleTelegramUpdate(db: Db, update: any, now = Date.now()
     }
     if (text.startsWith("/pausar")) {
       prefs = { ...prefs, muteUntil: now + 60 * 60_000 };
-      await saveTgPrefs(db, prefs, now);
+      await saveTgPrefs(db, prefs, now, chatId);
     }
     await tg(c.token, "sendMessage", { chat_id: chatId, text: menuText(prefs, now), parse_mode: "Markdown", reply_markup: { inline_keyboard: menuKeyboard(prefs, now) } });
     return;
@@ -94,7 +150,7 @@ export async function handleTelegramUpdate(db: Db, update: any, now = Date.now()
       return;
     }
     const next = applyCallback(prefs, data, now);
-    if (next) { prefs = next; await saveTgPrefs(db, prefs, now); }
+    if (next) { prefs = next; await saveTgPrefs(db, prefs, now, chatId); }
     await tg(c.token, "answerCallbackQuery", { callback_query_id: cb.id, text: next ? "Salvo ✅" : "" });
     await tg(c.token, "editMessageText", { chat_id: chatId, message_id: cb.message?.message_id, text: menuText(prefs, now), parse_mode: "Markdown", reply_markup: { inline_keyboard: menuKeyboard(prefs, now) } });
   }
@@ -113,6 +169,7 @@ export async function activateTelegramBot(db: Db, now = Date.now()): Promise<{ o
     { command: "start", description: "Abrir o menu de avisos" },
     { command: "status", description: "Status agora (jogos, coletor, robô)" },
     { command: "pausar", description: "Pausar os avisos por 1 hora" },
+    { command: "sair", description: "Parar de receber avisos" },
   ] });
   const prefs = await readTgPrefs(db);
   const sent = await tg(c.token, "sendMessage", { chat_id: c.chat, text: "✅ Robô ativado. Use o menu abaixo (ou /start a qualquer hora).\n\n" + menuText(prefs, now), parse_mode: "Markdown", reply_markup: { inline_keyboard: menuKeyboard(prefs, now) } });
