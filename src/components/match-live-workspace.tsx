@@ -445,7 +445,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
 
       {/* Live sports state of the linked Polymarket event (R52): display only, keyed by fixture so a
           different match starts from nothing; never the odds card and never a pick input. */}
-      {(effectiveStatus==="live"||awaitingLive)&&<MatchLiveStatus key={match.id} quote={quote}
+      {(effectiveStatus==="live"||awaitingLive)&&<MatchLiveStatus key={match.id} quote={quote} withLog
         team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"} tz={tz}/>}
 
       {pandaContext.isPending && isAdmin && match.source_id === "pandascore" && (
