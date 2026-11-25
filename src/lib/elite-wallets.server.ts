@@ -7,7 +7,7 @@ type Db = any;
 
 export async function readEliteSet(db: Db): Promise<Set<string>> {
   const { sharedCached } = await import("./shared-cache.server");
-  const list = await sharedCached("elite-wallets-v1", { ttlMs: 30_000, staleMs: 10 * 60_000, memoryOnly: true }, async () => {
+  const list = await sharedCached("elite-set-v1", { ttlMs: 30_000, staleMs: 10 * 60_000, memoryOnly: true }, async () => {
     const { data, error } = await db.from("elite_wallets").select("address");
     if (error) throw new Error("elite_wallets: " + error.message);
     return (data ?? []).map((r: any) => String(r.address).toLowerCase());
@@ -19,12 +19,13 @@ export async function readEliteSet(db: Db): Promise<Set<string>> {
 export async function readEliteList(db: Db) {
   const { data, error } = await db.from("elite_wallets").select("address,note,created_at").order("created_at", { ascending: false });
   if (error) throw new Error("elite_wallets: " + error.message);
-  const { walletIntelMany } = await import("./fix-context.server");
-  const intel = await walletIntelMany((data ?? []).map((r: any) => r.address), 6).catch(() => new Map());
-  return (data ?? []).map((r: any) => {
-    const i = intel.get(String(r.address).toLowerCase());
-    return { address: String(r.address).toLowerCase(), note: r.note ?? "", addedAt: Date.parse(r.created_at), username: i?.username ?? null, pnl: i?.pnl ?? null };
-  });
+  // Name and realized profit from the same public profile the candidates use (12 h cache per wallet).
+  const { walletProfile } = await import("./elite-candidates.server");
+  return Promise.all((data ?? []).map(async (r: any) => {
+    const a = String(r.address).toLowerCase();
+    const p = await walletProfile(a).catch(() => ({ profile: null, name: null }));
+    return { address: a, note: r.note ?? "", addedAt: Date.parse(r.created_at), username: p.name, pnl: p.profile?.pnl ?? null };
+  }));
 }
 
 /**
