@@ -135,7 +135,7 @@ export function think(i: BrainInput): Thought[] {
     const cost = p.stakeUsd + (add ? add.usd : 0);
     const paid = w === p.side ? shares : 0;
     out.push({ key: "fim", kind: "call", action: w === p.side ? "segurar" : "passar",
-      text: `ACABOU: ${name(w)} venceu a série ${l.series[0]}–${l.series[1]}. ${w === p.side ? `Recebi ${usd(paid)} pelos ${usd(cost)} apostados: lucro de +${usd(paid - cost)}.` : `Perdi os ${usd(cost)} apostados.`}` });
+      text: `ACABOU: ${name(w)} venceu a série ${l.series[0]}–${l.series[1]}. Fechei a posição: ${w === p.side ? `recebi ${usd(paid)} pelos ${usd(cost)} apostados, lucro de +${usd(paid - cost)}.` : `perdi os ${usd(cost)} apostados.`}` });
   }
   // Price moves of my side (or team A without a position), in steps of 10 points.
   if (i.priceA !== null) {

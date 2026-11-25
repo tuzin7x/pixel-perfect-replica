@@ -46,7 +46,7 @@ export function PickPanel({ matchId }: { matchId: string }) {
           <span className={"mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold " + (d.status === "live" ? "bg-red-500/20 text-red-200" : "bg-muted text-muted-foreground")}>{d.status === "live" ? "🔴 " : ""}{status}</span>
         </div>
         <div className="text-right">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{open ? (sold ? "vendido" : "em jogo") : won ? "ganhou" : "perdeu"}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{open ? (sold ? "vendido" : "em jogo") : won ? "ganhou · fechado" : "perdeu · fechado"}</p>
           {(() => {
             // Green when in profit, red when losing (owner 2026-11-25), live or settled.
             const pnl = open ? (valueNow !== null ? valueNow - staked : null) : d.profit!;
@@ -70,6 +70,11 @@ export function PickPanel({ matchId }: { matchId: string }) {
             {m.kind === "venda" ? `🔻 ${hhmm(m.at)} · vendeu tudo @ ${odd(m.price)}` : `➕ ${hhmm(m.at)} · +${usd(m.usd)} @ ${odd(m.price)}`}
           </span>
         ))}
+        {!open && !sold && (
+          <span className={"rounded-full border px-2.5 py-1 font-semibold " + (won ? "border-emerald-500/60 bg-emerald-500/10" : "border-red-500/60 bg-red-500/10")}>
+            🏁 fim · fechou @ {won ? "1,00" : "0"} · {won ? `recebeu ${usd(staked + d.profit!)}` : "não recebeu nada"}
+          </span>
+        )}
         {d.nowPrice && open && !sold && <span className="rounded-full border border-border px-2.5 py-1">agora @ {odd(d.nowPrice)} ({Math.round(d.nowPrice * 100)}%)</span>}
         {d.url && <a href={d.url} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 font-semibold text-primary hover:underline">Polymarket <ExternalLink className="size-3" /></a>}
       </div>
@@ -103,6 +108,7 @@ function PickChart({ d }: { d: Detail }) {
     { t: d.entry.at, label: "alerta", cls: "stroke-red-400 fill-red-400" },
     { t: c.kickoffMs, label: "início", cls: "stroke-sky-400 fill-sky-400" },
     ...d.moves.map((m) => ({ t: m.at, label: m.kind === "venda" ? "venda" : "reforço", cls: m.kind === "venda" ? "stroke-rose-400 fill-rose-400" : "stroke-emerald-400 fill-emerald-400" })),
+    ...(d.status === "finished" ? [{ t: c.endMs, label: "fim", cls: "stroke-amber-300 fill-amber-300" }] : []),
   ].filter((m) => m.t >= t0 && m.t <= t1);
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = svgRef.current?.getBoundingClientRect();

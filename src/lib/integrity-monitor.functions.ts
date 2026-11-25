@@ -238,7 +238,7 @@ export const getDailyReport = createServerFn({ method: "GET" })
     const { readDailyReport } = await import("./daily-report.server");
     const { sharedCached } = await import("./shared-cache.server");
     const past = data.toMs < Date.now() - 6 * 3_600_000;
-    return sharedCached(`daily-report-v4:${data.fromMs}:${data.toMs}`, { ttlMs: past ? 3_600_000 : 120_000, staleMs: past ? 24 * 3_600_000 : 600_000 },
+    return sharedCached(`daily-report-v5:${data.fromMs}:${data.toMs}`, { ttlMs: past ? 3_600_000 : 120_000, staleMs: past ? 24 * 3_600_000 : 600_000 },
       () => readDailyReport(supabaseAdmin, data.fromMs, data.toMs));
   });
 

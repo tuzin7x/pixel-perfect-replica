@@ -136,7 +136,8 @@ function Trajectory({ curve }: { curve: CurvePoint[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const ref = useRef<SVGSVGElement>(null);
   const today = dayStart(new Date()).getTime() + 86_400_000;
-  const start = today - days * 86_400_000;
+  // Starts on the bot's first day (owner 2026-11-25), not a month of nothing before it.
+  const start = Math.max(today - days * 86_400_000, dayStart(BOT_START).getTime());
   const pts = useMemo(() => {
     const before = curve.filter((c) => c.at < start);
     const base = before.length ? before[before.length - 1]!.cum : 0;
@@ -153,7 +154,8 @@ function Trajectory({ curve }: { curve: CurvePoint[] }) {
   for (const c of pts.list) { steps.push(`L${x(c.at).toFixed(1)},${y(prev).toFixed(1)}`, `L${x(c.at).toFixed(1)},${y(c.cum).toFixed(1)}`); prev = c.cum; }
   steps.push(`L${x(Date.now()).toFixed(1)},${y(prev).toFixed(1)}`);
   const total = prev;
-  const ticks = Array.from({ length: days === 7 ? 7 : 6 }, (_, i) => start + ((i + (days === 7 ? 0.5 : 0)) * (today - start)) / (days === 7 ? 7 : 6));
+  const nDays = Math.round((today - start) / 86_400_000);
+  const ticks = Array.from({ length: Math.min(nDays, 7) }, (_, i) => start + (i + 0.5) * ((today - start) / Math.min(nDays, 7)));
   const h = hover !== null ? pts.list[hover] : null;
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = ref.current?.getBoundingClientRect();
