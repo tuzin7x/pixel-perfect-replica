@@ -18,7 +18,8 @@ const ago = (ms: number, now: number) => {
 };
 /** Stable two-colour gradient per address (an avatar without any external image). */
 const hue = (a: string) => parseInt(a.slice(2, 8), 16) % 360;
-const MINS = [20, 100, 500] as const;
+// Owner 2026-11-25: only movements of US$ 100+ are tracked anywhere on the site.
+const MINS = [100, 500, 1000] as const;
 /** "SÉRIE", "MAPA 1", "TOTAL DE MAPAS", "HANDICAP -1.5"… from the market title (`marketChip`). */
 const marketKey = (title: string | null | undefined) => (title ? marketChip(title) : "MERCADO");
 const marketLabel = (k: string) => (k === "SÉRIE" ? "Vencedor da série" : k === "MERCADO" ? "Outro mercado" : k.charAt(0) + k.slice(1).toLowerCase());
@@ -40,16 +41,20 @@ export function mergeLiveRow(trades: Trade[], r: any): Trade[] {
     return trades.map((t) => (t.id === id ? next : t));
   }
   const same = trades.find((t) => t.condition === String(r.condition_id).toLowerCase());
+  // Position until the next read (≈1,5 s) confirms it: the newest known total of this wallet in this outcome.
+  const last = trades.filter((t) => t.wallet === wallet && t.token === token && t.totalUsd != null).sort((a, b) => b.ts - a.ts)[0];
+  const prevUsd = last ? (last.totalUsd as number) : null;
+  const totalUsd = prevUsd == null ? null : side === "BUY" ? prevUsd + usdv : Math.max(0, prevUsd - usdv);
   const row = { id, tx: r.tx_hash, wallet, side, condition: String(r.condition_id).toLowerCase(), outcome: r.outcome ?? null, token, size, usd: usdv,
-    price: size > 0 ? usdv / size : Number(r.price) || 0, ts, matchId: r.match_id ?? null, repeatBig: false, alias: null,
+    price: size > 0 ? usdv / size : Number(r.price) || 0, ts, matchId: r.match_id ?? null, prevUsd, totalUsd, alias: null,
     market: same?.market ?? null, match: same?.match ?? null, marked: false } as unknown as Trade;
   return [row, ...trades];
 }
 
 /**
- * Live trades of one match (or of every live/upcoming match): each buy or sell of US$ 20+ appears by itself,
- * newest on top, sliding in. Realtime: the collector's insert into `live_fills` triggers a refetch (~1-3 s from
- * the block); a 15 s poll is the fallback. Repeated high buys (US$ 150+ twice) are flagged as suspicious.
+ * Live trades of one match (or of every live/upcoming match): each buy or sell of US$ 100+ appears by itself,
+ * newest on top, sliding in, with the wallet's position in that outcome before and after it (owner 2026-11-25).
+ * Realtime: the collector's insert into `live_fills` triggers a refetch (~1-3 s from the block); a 15 s poll is the fallback.
  */
 export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", max = 30, compact = false }: { matchId?: string | null; title?: string; max?: number; compact?: boolean }) {
   // No fixed cap (owner 2026-11-24, "tire todos os limites"): `max` is only the first screenful; "Mostrar mais" adds more.
@@ -60,7 +65,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
   const [full, setFull] = useState(false);
   const q = useQuery({ queryKey: full ? [...key, "full"] : key, queryFn: () => read({ data: { matchId, full } }), placeholderData: (prev) => prev, staleTime: 1000, refetchInterval: 15_000, refetchIntervalInBackground: false });
   const client = useQueryClient();
-  const [min, setMin] = useState<number>(20);
+  const [min, setMin] = useState<number>(100);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
 
@@ -149,7 +154,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
           {MINS.map((m) => (
             <button key={m} type="button" aria-pressed={min === m} onClick={() => setMin(m)}
               className={"min-h-7 rounded-full border px-2 text-[11px] font-semibold " + (min === m ? "border-primary/60 bg-primary/15 text-foreground" : "border-border text-muted-foreground")}>
-              {m === 20 ? "US$ 20+" : `US$ ${m}+`}
+              {`US$ ${m.toLocaleString("pt-BR")}+`}
             </button>
           ))}
         </div>
@@ -204,9 +209,20 @@ function PendingRow({ p, now }: { p: PendingTrade; now: number }) {
   );
 }
 
+/** "Anterior no mercado · Nova compra · Total após compra" (or the sale), in the row's first line. */
+function PositionLine({ t, buy }: { t: Trade; buy: boolean }) {
+  return (
+    <span className="text-[11px] text-muted-foreground" data-position="">
+      Anterior no mercado: <b className="text-foreground">{t.prevUsd != null ? usd(t.prevUsd) : "…"}</b>
+      {" · "}{buy ? "Nova compra" : "Venda"}: <b className={buy ? "text-emerald-300" : "text-red-300"}>{usd(t.usd)}</b>
+      {" · "}{buy ? "Total após compra" : "Total após venda"}: <b className="text-foreground">{t.totalUsd != null ? usd(t.totalUsd) : "…"}</b>
+    </span>
+  );
+}
+
 function TradeRow({ t, now, isNew, showMatch, ended }: { t: Trade; now: number; isNew: boolean; showMatch: boolean; ended: boolean }) {
   const buy = t.side === "BUY";
-  const susp = t.repeatBig || t.marked;
+  const susp = t.marked;
   const h = hue(t.wallet);
   return (
     <li className={"flex items-center gap-2.5 px-3 py-2 text-sm " + (isNew ? (buy ? "trade-in" : "trade-in-sell") : "") + (susp ? " bg-red-500/[0.06]" : "")}>
@@ -218,7 +234,9 @@ function TradeRow({ t, now, isNew, showMatch, ended }: { t: Trade; now: number; 
           <b className="text-foreground">{t.outcome ?? "—"}</b>
           <span className={"rounded px-1.5 py-px text-[10px] font-black uppercase tracking-wide " + marketTone(marketKey(t.market))}>{marketChipText(marketKey(t.market))}</span>
           <span className="text-muted-foreground">a {(t.price * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}¢</span>
-          {susp && <span className="inline-flex items-center gap-0.5 rounded bg-red-500/20 px-1.5 text-[10px] font-black text-red-300"><Siren className="size-3" aria-hidden="true" />{t.repeatBig ? "COMPRAS ALTAS REPETIDAS" : "SUSPEITA"}</span>}
+          {susp && <span className="inline-flex items-center gap-0.5 rounded bg-red-500/20 px-1.5 text-[10px] font-black text-red-300"><Siren className="size-3" aria-hidden="true" />SUSPEITA</span>}
+          {/* Owner 2026-11-25: in place of the old "compras altas repetidas" flag, the wallet's position in this outcome. */}
+          <PositionLine t={t} buy={buy} />
         </p>
         <p className="truncate text-[11px] text-muted-foreground">
           {showMatch && t.match ? <>{t.matchId ? <Link to="/partidas/$matchId" params={{ matchId: t.matchId }} className="hover:underline">{t.match}</Link> : t.match}</> : null}

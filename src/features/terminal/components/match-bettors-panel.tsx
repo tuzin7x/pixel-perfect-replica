@@ -18,12 +18,11 @@ const TAG: Record<string, { label: string; tone: string; hint: string }> = {
   contra_o_fluxo: { label: "contra o fluxo", tone: "border-zinc-400/50 text-zinc-200", hint: "Aposta no lado oposto ao da maioria do dinheiro" },
   saiu_antes_do_jogo: { label: "saiu antes do jogo", tone: "border-orange-500/50 text-orange-300", hint: "Vendeu tudo antes do início" },
   trocou_de_lado: { label: "trocou de lado", tone: "border-orange-500/50 text-orange-300", hint: "Estava num time e passou para o outro" },
-  compras_altas_repetidas: { label: "compras altas repetidas", tone: "border-red-500/60 text-red-300", hint: "Comprou US$ 150 ou mais em 2 ou mais transações neste jogo" },
 };
 const KIND: Record<string, string> = { entrou: "entrou", aumentou: "aumentou", saiu: "saiu", trocou_de_lado: "trocou de lado" };
 
 /** Important tags only ("nova" alone is noise: most wallets are new to the 7x). */
-const SHOWN_TAGS = ["marcada", "reincidente", "compras_altas_repetidas", "grande", "trocou_de_lado", "saiu_antes_do_jogo", "contra_o_fluxo"] as const;
+const SHOWN_TAGS = ["marcada", "reincidente", "grande", "trocou_de_lado", "saiu_antes_do_jogo", "contra_o_fluxo"] as const;
 export const MIN_EVENT_USD = 20;
 
 /** "Quem está apostando" (owner 2026-11-23, simplified): who, which team, how much, how long ago. */

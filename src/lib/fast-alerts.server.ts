@@ -56,7 +56,7 @@ export async function fastLiveAlerts(db: Db, fills: StoredFill[], now = Date.now
     setsCache = { at: now, v: await readSuspiciousSets(db) };
   }
   const sets = setsCache.v;
-  const known = buys.filter((b) => b.usd >= 50 && (sets.marked.has(b.wallet) || sets.followed.has(b.wallet) || sets.repeat.has(b.wallet)));
+  const known = buys.filter((b) => b.usd >= 100 && (sets.marked.has(b.wallet) || sets.followed.has(b.wallet) || sets.repeat.has(b.wallet)));
   let events = 0;
   if (known.length) {
     const { data: before } = await db.from("live_fills").select("wallet,match_id,block_time")

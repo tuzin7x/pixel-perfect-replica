@@ -11,7 +11,7 @@ describe("radar stats", () => {
   it("largest single bet (one order split in fills = one bet), big bets of US$ 2,000+, herd on the series", () => {
     const r = radarStats(input([
       t({ wallet: "whale", size: 3000, price: 0.5, txHash: "0xa" }), t({ wallet: "whale", size: 1000, price: 0.5, txHash: "0xa" }),
-      t({ wallet: "w2", size: 100, txHash: "0xb" }), t({ wallet: "w3", size: 100, txHash: "0xc" }), t({ wallet: "w4", outcomeIndex: 1, size: 100, txHash: "0xd" }),
+      t({ wallet: "w2", size: 300, txHash: "0xb" }), t({ wallet: "w3", size: 300, txHash: "0xc" }), t({ wallet: "w4", outcomeIndex: 1, size: 300, txHash: "0xd" }),
       t({ wallet: "late", size: 9000, price: 0.99, txHash: "0xe" }),
     ]), 5000);
     expect(r.maxBet).toMatchObject({ usd: 2000, wallet: "whale", outcome: "Alpha" });

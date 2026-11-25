@@ -11,16 +11,18 @@ export function BrowserAlertsCard() {
   const t = useBrowserAlertsToggle();
   return (
     <Card className="mt-6 max-w-xl space-y-3 p-6">
-      <div className="flex items-center gap-2"><BellRing className="size-4 text-primary" /><h2 className="font-semibold">Alertas no navegador</h2></div>
+      <div className="flex items-center gap-2"><BellRing className="size-4 text-primary" /><h2 className="font-semibold">Avisos no Windows</h2></div>
       <p className="text-sm text-muted-foreground">
-        Receba um aviso do sistema quando uma carteira suspeita entrar, sair ou trocar de lado num jogo, mesmo com o site em outra aba ou minimizado.
+        Receba um aviso do sistema, mesmo com o site em outra aba ou minimizado, quando num jogo ao vivo ou que vai começar entrar uma aposta de
+        US$ 1.000 ou mais, uma carteira elite (lucro comprovado) ou uma conta nova da Polymarket (até 4 meses), com o valor, o time, o preço e
+        quanto ela já tinha no mercado. Nada abaixo de US$ 100 gera aviso.
         Para receber como aplicativo, instale o 7x pelo menu do navegador ("Instalar app" / "Adicionar à tela inicial").
       </p>
       {!t.supported ? <p className="text-sm text-warning">Este navegador não suporta notificações.</p> : (
         <div className="flex items-center gap-3">
-          <Button variant={t.enabled ? "outline" : "default"} onClick={() => void t.toggle()}>{t.enabled ? "Desativar alertas" : "Ativar alertas"}</Button>
+          <Button variant={t.enabled ? "outline" : "default"} onClick={() => void t.toggle()}>{t.enabled ? "Desativar avisos" : "Ativar avisos"}</Button>
           {t.enabled && <span className="text-xs text-success">Ativado neste navegador.</span>}
-          {t.enabled && t.perm === "granted" && <Button variant="ghost" size="sm" onClick={() => { try { new Notification("7x Intelligence", { body: "Teste: os avisos de carteira suspeita vão aparecer assim." }); } catch { /* blocked */ } }}>Testar aviso</Button>}
+          {t.enabled && t.perm === "granted" && <Button variant="ghost" size="sm" onClick={() => { try { new Notification("Conta nova apostou US$ 1.317 em Milk a 78¢", { body: "FlyQuest RED x Milk · MAPA 2\nAnterior no mercado: US$ 450 · Total após compra: US$ 1.767\nCarteira 0x1234…5678 · conta de 21 dias (teste)" }); } catch { /* blocked */ } }}>Testar aviso</Button>}
         </div>
       )}
       {t.supported && t.perm === "denied" && (
@@ -30,7 +32,7 @@ export function BrowserAlertsCard() {
           <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-muted-foreground">
             <li>Clique no ícone de cadeado (ou de ajustes) à esquerda do endereço do site, no topo do navegador.</li>
             <li>Em <b className="text-foreground">Notificações</b>, escolha <b className="text-foreground">Permitir</b>.</li>
-            <li>Recarregue a página (F5) e clique em <b className="text-foreground">Ativar alertas</b>.</li>
+            <li>Recarregue a página (F5) e clique em <b className="text-foreground">Ativar avisos</b>.</li>
           </ol>
           <p className="mt-1 text-xs text-muted-foreground">No Windows, confira também se as notificações do navegador estão ligadas em Configurações › Sistema › Notificações.</p>
         </div>

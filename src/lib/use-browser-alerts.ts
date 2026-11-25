@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNotifications } from "@/lib/use-social";
 
 const KEY = "7x-browser-alerts-v1";
+const SYSTEM_NOTICES_ONLY_BIG_BETS = true;
 
 export function browserAlertsSupported(): boolean {
   return typeof window !== "undefined" && "Notification" in window;
@@ -22,7 +23,8 @@ export function useBrowserAlerts() {
     if (seen.current === null) { seen.current = new Set(items.map((i: any) => i.id)); return; }
     const fresh = items.filter((i: any) => !seen.current!.has(i.id) && !i.readAt);
     for (const i of items) seen.current.add(i.id);
-    if (!fresh.length || !browserAlertsEnabled() || document.visibilityState === "visible") return;
+    // Owner 2026-11-25: Windows notifications are only for bets of US$ 1,000+ (use-big-bet-alerts); in-app notices stay in the bell.
+    if (!fresh.length || !browserAlertsEnabled() || document.visibilityState === "visible" || SYSTEM_NOTICES_ONLY_BIG_BETS) return;
     for (const i of fresh.slice(0, 3)) {
       try {
         const n = new Notification(i.title ?? "7x Intelligence", { body: i.body ?? "", icon: "/favicon.ico", tag: i.id });
@@ -45,7 +47,7 @@ export function useBrowserAlertsToggle() {
     if (p === "granted") {
       try { localStorage.setItem(KEY, "1"); } catch { /* ignore */ }
       setEnabled(true);
-      try { new Notification("Alertas do 7x ativados", { body: "Você será avisado de palpites fortes e resultados enquanto o site estiver aberto.", icon: "/favicon.ico" }); } catch { /* ignore */ }
+      try { new Notification("Avisos do 7x ativados", { body: "Você será avisado de apostas de US$ 1.000+, carteiras elite e contas novas enquanto o site estiver aberto.", icon: "/favicon.ico" }); } catch { /* ignore */ }
     }
   };
   return { supported: browserAlertsSupported(), enabled, perm, toggle };

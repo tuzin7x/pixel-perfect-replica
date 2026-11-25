@@ -44,11 +44,7 @@ export function AlertCenterView() {
   useEffect(() => {
     if (!q.data) return;
     const keys = new Set(items.map((i) => i.key));
-    if (seen.current && perm === "granted") {
-      for (const i of items) if (!i.read && i.priority <= 2 && !seen.current.has(i.key)) {
-        try { new Notification(i.title, { body: i.detail, tag: i.key }); } catch { /* blocked by the browser */ }
-      }
-    }
+    // Owner 2026-11-25: Windows notifications only for bets of US$ 1,000+ (use-big-bet-alerts), never from this list.
     seen.current = keys;
   }, [q.data, items, perm]);
 

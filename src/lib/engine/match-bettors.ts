@@ -6,9 +6,9 @@
 import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
 
 export const BIG_USD = 1_000;
-/** Owner 2026-11-23: buying several times with high values (US$ 150+ per transaction, 2 or more) is reported as suspicious. */
-export const REPEAT_BIG_USD = 150;
-export const REPEAT_BIG_COUNT = 2;
+/** Owner 2026-11-25: only wallets and movements of US$ 100+ are tracked; smaller ones are ignored (they still count in
+ * a tracked wallet's totals). The "compras altas repetidas" classification ended the same day. */
+export const TRACK_MIN_USD = 100;
 /** A wallet is "fresh" when the 7x first saw it at most this long before its first fill in this match (only when the
  * real join date is not available). */
 export const FRESH_MS = 7 * 86_400_000;
@@ -25,7 +25,7 @@ export function accountAge(joinedAt: number, now: number): string {
   return `${Math.floor(d / 365)} anos`;
 }
 
-export type BettorTag = "nova" | "grande" | "contra_o_fluxo" | "saiu_antes_do_jogo" | "trocou_de_lado" | "marcada" | "compras_altas_repetidas" | "reincidente";
+export type BettorTag = "nova" | "grande" | "contra_o_fluxo" | "saiu_antes_do_jogo" | "trocou_de_lado" | "marcada" | "reincidente";
 export interface BettorEvent { wallet: string; kind: "entrou" | "aumentou" | "saiu" | "trocou_de_lado"; side: Side; usd: number; ts: number; market: string }
 export interface Bettor {
   wallet: string;
@@ -53,8 +53,6 @@ export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<st
   const known = input.trades.filter((t) => (t.receivedAt ?? t.ts) <= asOf && t.ts <= asOf).sort((a, b) => a.ts - b.ts);
   const per = new Map<string, { A: number; B: number; netA: number; netB: number; peak: number; fills: number; first: number; last: number; markets: Set<string>; lastHolding: Side | null; switched: boolean }>();
   const events: BettorEvent[] = [];
-  // Buy money per wallet per transaction (one order fills against several makers: one buy, not several).
-  const buysByTx = new Map<string, Map<string, number>>();
   for (const t of known) {
     const m = marketById.get(t.conditionId);
     const team = m?.outcomeSide[t.outcomeIndex === 1 ? 1 : 0];
@@ -64,10 +62,6 @@ export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<st
     const wasIn = w.netA + w.netB > 1;
     if (t.side === "BUY") {
       if (team === "A") w.netA += usd; else w.netB += usd;
-      const txs = buysByTx.get(t.wallet) ?? new Map<string, number>();
-      const k = t.txHash ?? t.id;
-      txs.set(k, (txs.get(k) ?? 0) + usd);
-      buysByTx.set(t.wallet, txs);
     }
     else { if (team === "A") w.netA = Math.max(0, w.netA - usd); else w.netB = Math.max(0, w.netB - usd); }
     const toward: Side = t.side === "BUY" ? team : team === "A" ? "B" : "A";
@@ -103,28 +97,26 @@ export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<st
     if (w.switched) tags.push("trocou_de_lado");
     if (marked.has(wallet.toLowerCase())) tags.push("marcada");
     if (repeat.has(wallet.toLowerCase())) tags.push("reincidente");
-    if ([...(buysByTx.get(wallet)?.values() ?? [])].filter((v) => v >= REPEAT_BIG_USD).length >= REPEAT_BIG_COUNT) tags.push("compras_altas_repetidas");
     return { wallet, toA: w.A, toB: w.B, usd, holding, netUsd: net, status, fills: w.fills, firstTs: w.first, lastTs: w.last, markets: [...w.markets], tags, joinedAt };
-  }).sort((a, b) => b.usd - a.usd);
-  return { bettors, events: events.sort((a, b) => b.ts - a.ts), leader };
+  }).filter((b) => b.usd >= TRACK_MIN_USD).sort((a, b) => b.usd - a.usd);
+  return { bettors, events: events.filter((e) => e.usd >= TRACK_MIN_USD).sort((a, b) => b.ts - a.ts), leader };
 }
 
 /** Suspicious = marked by an admin, followed, or new-and-big, or switched side / left before kickoff with big money. */
 export function isSuspicious(b: Bettor, followed: Set<string> = new Set()): boolean {
   if (b.tags.includes("marcada") || b.tags.includes("reincidente") || followed.has(b.wallet.toLowerCase())) return true;
   if (b.tags.includes("nova") && b.tags.includes("grande")) return true;
-  if (b.tags.includes("compras_altas_repetidas")) return true;
   return b.tags.includes("grande") && (b.tags.includes("trocou_de_lado") || b.tags.includes("saiu_antes_do_jogo"));
 }
 
 /**
  * Suspicion the wallet earned by its own behaviour in a match (owner 2026-11-24), from the tags stored with each event:
- * marked, repeated high buys, or big money with a side switch / early exit / a fresh wallet. "reincidente" and
+ * marked, or big money with a side switch / early exit / a fresh wallet. "reincidente" and
  * "seguida" never count here, so a repeat offender does not grow its own history just by entering new matches.
  */
 export function genuineSuspicion(tags: readonly string[]): boolean {
   const t = new Set(tags);
-  return t.has("marcada") || t.has("compras_altas_repetidas") || (t.has("grande") && (t.has("trocou_de_lado") || t.has("saiu_antes_do_jogo") || t.has("nova")));
+  return t.has("marcada") || (t.has("grande") && (t.has("trocou_de_lado") || t.has("saiu_antes_do_jogo") || t.has("nova")));
 }
 
 /**

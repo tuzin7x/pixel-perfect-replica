@@ -162,10 +162,7 @@ export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
     toast.custom(() => (
       <SuspectToast group={g} onClose={close} onOpen={() => { close(); if (link) void navigate(link as never); }} />
     ), { id, duration: Infinity, onDismiss: close, position: "top-right" });
-    const w = g.items[0]!.item.wallet!;
-    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      try { new Notification(`${w.kind === "elite" ? "Carteira elite" : "Carteira suspeita"} · ${w.match}`, { body: g.items.length > 1 ? `${g.items.length} movimentos · ${usd(g.usd)}` : `${KIND[w.kind]?.label ?? w.kind} · ${w.team ?? ""} · ${w.market ?? ""} · ${usd(w.usd)}`, tag: id }); } catch { /* blocked */ }
-    }
+    // Owner 2026-11-25: Windows notifications only for bets of US$ 1,000+ (use-big-bet-alerts); this stays on screen.
   }, [navigate]);
   useEffect(() => {
     if (!q.data) return;
