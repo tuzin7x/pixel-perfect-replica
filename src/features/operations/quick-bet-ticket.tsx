@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { friendlyOrderReason } from "@/lib/engine/order-reason";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -84,7 +85,7 @@ function ServerTicket({ target, route }: { target: BetTarget; route: Route }) {
         await new Promise((res) => setTimeout(res, 200));
         const cur: any = await readOrder({ data: { id: o.id } });
         if (cur && !["eligible", "submitted"].includes(cur.status)) {
-          setMsg({ ok: cur.status === "filled" || cur.status === "partially_filled", text: `${STATUS[cur.status] ?? cur.status}${cur.avg_price ? ` a ${cents(Number(cur.avg_price))}` : ""}${cur.reason ? ": " + String(cur.reason).slice(0, 120) : ""}` });
+          setMsg({ ok: cur.status === "filled" || cur.status === "partially_filled", text: `${STATUS[cur.status] ?? cur.status}${cur.avg_price ? ` a ${cents(Number(cur.avg_price))}` : ""}${cur.reason ? ": " + friendlyOrderReason(String(cur.reason)).text.slice(0, 160) : ""}` });
           break;
         }
         if (Date.now() - t0 > 20_000) { setMsg({ ok: false, text: "Sem resposta do servidor; veja em Operações." }); break; }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { friendlyOrderReason } from "@/lib/engine/order-reason";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { KeyRound, ShieldCheck, Wallet } from "lucide-react";
@@ -275,7 +276,7 @@ export function RealTradingPanel() {
                         {STATUS[o.status] ?? o.status}
                       </span>
                       {o.reason && (
-                        <span className="basis-full text-xs text-muted-foreground">{o.reason}</span>
+                        <span className="basis-full text-xs text-muted-foreground" title={friendlyOrderReason(o.reason).tech ?? undefined}>{friendlyOrderReason(o.reason).text}</span>
                       )}
                       {o.status === "detected" && (
                         <button

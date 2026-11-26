@@ -119,7 +119,8 @@ function Learning({ groups }: { groups: LearnGroup[] }) {
  */
 function Trajectory({ bot }: { bot: BotBlock }) {
   const curve = bot.curve ?? [];
-  const [range, setRange] = useState<"hoje" | "7" | "30">("hoje");
+  // Opens on "Hoje" only when today already has a settled pick; otherwise on 7 days, never on an empty chart.
+  const [range, setRange] = useState<"hoje" | "7" | "30">(() => (curve.some((c) => c.at >= dayStart(new Date()).getTime()) ? "hoje" : "7"));
   const [hover, setHover] = useState<number | null>(null);
   const ref = useRef<SVGSVGElement>(null);
   const now = Date.now();

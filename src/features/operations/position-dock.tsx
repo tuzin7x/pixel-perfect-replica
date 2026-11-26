@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- browser Picture-in-Picture APIs and SDK payloads */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { friendlyOrderReason } from "@/lib/engine/order-reason";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -175,7 +176,7 @@ function useSell(p: OpenPosition) {
           const cur: any = await readOrder({ data: { id: o.id } });
           if (cur && !["eligible", "submitted"].includes(cur.status)) {
             const ok = cur.status === "filled" || cur.status === "partially_filled";
-            setState({ busy: false, msg: ok ? `Vendida${cur.avg_price ? ` a ${cents(Number(cur.avg_price))}` : ""}` : String(cur.reason ?? cur.status).slice(0, 100), ok });
+            setState({ busy: false, msg: ok ? `Vendida${cur.avg_price ? ` a ${cents(Number(cur.avg_price))}` : ""}` : (cur.reason ? friendlyOrderReason(String(cur.reason)).text : String(cur.status)).slice(0, 140), ok });
             return;
           }
           if (Date.now() - t0 > 20_000) { setState({ busy: false, msg: "Sem resposta do servidor.", ok: false }); return; }
