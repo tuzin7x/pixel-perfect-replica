@@ -22,21 +22,51 @@ export async function runBotBrain(db: Db, now = Date.now()): Promise<{ matches: 
   const pickIds = new Set((openPicks ?? []).map((x: any) => x.match_id as string));
   const { data: closedRows } = pickIds.size ? await db.from("bot_chat").select("match_id").eq("version", BRAIN.version).eq("key", "fim").in("match_id", [...pickIds]) : { data: [] };
   const closed = new Set((closedRows ?? []).map((x: any) => x.match_id as string));
+  // Finished matches with a pick still without its closing message (they are not in the live list).
+  const pending = [...pickIds].filter((id) => !closed.has(id));
+  if (pending.length) {
+    // Closing line of a finished pick, straight from the pick and the official result (no heavy match read).
+    const { data: fin } = await db.from("matches")
+      .select("id,team1_id,team2_id,winner_team_id,team1_score,team2_score,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .in("id", pending).eq("status", "finished");
+    for (const m of fin ?? []) {
+      try { if (await closeFinished(m)) out.messages++; } catch (e) { console.warn(`bot brain close ${m.id}: ${e instanceof Error ? e.message : String(e)}`); }
+    }
+  }
   const all = await listIntegrityMatches(db, now);
   const rows: { matchId: string; status: string; kickoffMs: number }[] = all
     .filter((r) => r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now <= 3 * 3_600_000))
     .sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.kickoffMs - b.kickoffMs).slice(0, 8);
-  // Finished matches with a pick still without its closing message (they are not in the live list).
-  const pending = [...pickIds].filter((id) => !closed.has(id) && !rows.some((r) => r.matchId === id));
-  if (pending.length) {
-    // First in the run: closing a finished pick is cheap and must not wait behind the live matches.
-    const { data: fin } = await db.from("matches").select("id,status,scheduled_at").in("id", pending).eq("status", "finished");
-    rows.unshift(...(fin ?? []).map((m: any) => ({ matchId: m.id as string, status: "finished", kickoffMs: Date.parse(m.scheduled_at) })));
-  }
   if (!rows.length) return out;
   const BRT = 3 * 3_600_000;
   const dayStart = Math.floor((now - BRT) / 86_400_000) * 86_400_000 + BRT;
   const day = await readBotPicks(db, dayStart, now).then((r) => r.day).catch(() => ({ profit: 0 }));
+  async function closeFinished(m: any): Promise<boolean> {
+    const winner: Side | null = m.winner_team_id ? (m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null) : null;
+    if (!winner) return false;
+    const [{ data: pk }, { data: mv }] = await Promise.all([
+      db.from("fix_paper_entries").select("side,team,price,stake_usd,fee_usd").eq("match_id", m.id).eq("version", FIX_BOT.version).maybeSingle(),
+      db.from("bot_moves").select("kind,usd,price,shares,fee_usd,at").eq("match_id", m.id).eq("version", BRAIN.version),
+    ]);
+    if (!pk || (pk.side !== "A" && pk.side !== "B")) return false;
+    const moves: { kind: string; usd: number; price: number; shares: number; feeUsd: number; at: number }[] = (mv ?? []).map((x: any) => ({ kind: String(x.kind), usd: Number(x.usd), price: Number(x.price), shares: Number(x.shares), feeUsd: Number(x.fee_usd) || 0, at: Date.parse(x.at) }));
+    if (moves.some((x) => x.kind === "venda")) return false;
+    const add = moves.find((x) => x.kind === "reforco");
+    const shares = Number(pk.stake_usd) / Number(pk.price) + (add ? add.shares : 0);
+    const cost = Number(pk.stake_usd) + (add ? add.usd : 0);
+    const won = winner === pk.side;
+    const name = winner === "A" ? m.team1?.name ?? "Time 1" : m.team2?.name ?? "Time 2";
+    const sc = m.team1_score != null && m.team2_score != null ? ` ${m.team1_score}–${m.team2_score}` : "";
+    const money = (x: number) => "US$ " + x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    // Same numbers as the Resultados card (fees included).
+    const profit = botProfit({ side: pk.side, price: Number(pk.price), stakeUsd: Number(pk.stake_usd), feeUsd: Number(pk.fee_usd) || 0, winner, finished: true, moves: moves as any }) ?? (won ? shares - cost : -cost);
+    const text = `ACABOU: ${name} venceu a série${sc}. Fechei a posição: ${won ? `recebi ${money(cost + profit)} pelos ${money(cost)} apostados, lucro de +${money(profit)}.` : `perdi os ${money(cost)} apostados.`}`;
+    const { error, data } = await db.from("bot_chat").upsert([{ match_id: m.id, version: BRAIN.version, key: "fim", kind: "call", action: won ? "segurar" : "passar",
+      text: text.slice(0, 700), state: `Encerrado${sc ? " ·" + sc : ""}`, price: null, at: new Date(now).toISOString() }], { onConflict: "match_id,version,key", ignoreDuplicates: true }).select("id");
+    if (error) throw new Error(error.message);
+    return (data?.length ?? 0) > 0;
+  }
+
   for (const row of rows) {
     // One match failing never stops the others.
     try { await brainOne(row); } catch (e) { console.warn(`bot brain ${row.matchId}: ${e instanceof Error ? e.message : String(e)}`); }
