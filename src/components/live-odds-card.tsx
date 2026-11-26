@@ -52,7 +52,7 @@ function Ring({ share, label }: { share: number | null; label: string }) {
       {share !== null && <circle cx="56" cy="56" r={R} fill="none" strokeWidth="10" strokeLinecap="round" className="stroke-team-a transition-all duration-700"
         strokeDasharray={`${C * share} ${C}`} transform="rotate(-90 56 56)" />}
       <text x="56" y="58" textAnchor="middle" className="fill-foreground font-mono text-[22px] font-black">{share === null ? "—" : `${Math.round(share * 100)}%`}</text>
-      <text x="56" y="76" textAnchor="middle" className="fill-muted-foreground font-mono text-[9px] uppercase tracking-[0.18em]">{label.slice(0, 12)}</text>
+      <text x="56" y="76" textAnchor="middle" className="fill-muted-foreground font-mono text-[8.5px] uppercase tracking-[0.08em]">{label.length > 9 ? label.slice(0, 8) + "…" : label}</text>
     </svg>
   );
 }
