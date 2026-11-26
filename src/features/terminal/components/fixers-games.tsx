@@ -421,7 +421,7 @@ function SidesPanel({ teamA, teamB, money, counts }: { teamA: string; teamB: str
   const side = (name: string, v: number, p: number, n: number, cls: string, right = false) => (
     <div className={"min-w-0 " + (right ? "text-right" : "")}>
       <p className={"truncate text-sm font-bold " + cls}>{name}</p>
-      <p className="font-mono text-2xl font-black tabular-nums sm:text-3xl">{usd(v)}</p>
+      <p className="whitespace-nowrap font-mono text-xl font-black tabular-nums xl:text-2xl">{usd(v)}</p>
       <p className="text-xs text-muted-foreground">{t > 0 ? `${Math.round(p * 100)}% do dinheiro` : "sem dinheiro ainda"} · {n} {n === 1 ? "carteira" : "carteiras"}</p>
     </div>
   );

@@ -618,9 +618,9 @@
   --card-foreground: #f6f6f7;
   --popover: #17191e;
   --popover-foreground: #f6f6f7;
-  --primary: #ededef;
-  --primary-foreground: #0a0a0c;
-  --primary-glow: #d4d4d8;
+  --primary: #e5173f;
+  --primary-foreground: #ffffff;
+  --primary-glow: #ff4d6d;
   --secondary: #1b1d23;
   --secondary-foreground: #efeff2;
   --muted: #1c1e24;
@@ -640,20 +640,20 @@
   --team-b: #74a9ed;
   --border: #292c34;
   --input: #353841;
-  --ring: #d4d4d8;
-  --chart-1: #d4d4d8;
+  --ring: #ff4d6d;
+  --chart-1: #ff4d6d;
   --chart-2: #82b2fc;
   --chart-3: #43d4a3;
   --chart-4: #f3bf70;
   --chart-5: #a1a1aa;
   --sidebar: #0c0d11;
   --sidebar-foreground: #c5c8d0;
-  --sidebar-primary: #d4d4d8;
-  --sidebar-primary-foreground: #0a0a0c;
+  --sidebar-primary: #e5173f;
+  --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #1e2026;
   --sidebar-accent-foreground: #fff;
   --sidebar-border: #22252c;
-  --sidebar-ring: #d4d4d8;
+  --sidebar-ring: #ff4d6d;
   --gradient-signal: linear-gradient(135deg, #d4d4d8, #71717a);
   --gradient-hero: radial-gradient(ellipse 70% 50% at 80% -10%,
   rgb(228 228 231 / 12%), transparent 75%);
