@@ -9,6 +9,7 @@ import type { LiveBoardRow } from "@/lib/live-board.server";
 import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { terminalDate } from "@/features/terminal/components/terminal-shared";
+import { liveSeriesEnded } from "@/lib/engine/live-end";
 
 const odd = (p: number) => (1 / p).toFixed(2).replace(".", ",");
 
@@ -24,7 +25,7 @@ function LiveCard({ m, b }: { m: MatchRow; b: LiveBoardRow | undefined }) {
   const series = b?.series ?? [m.team1_score ?? 0, m.team2_score ?? 0];
   const pA = b?.priceA ?? null;
   return (
-    <article className="relative overflow-hidden rounded-2xl border border-red-500/30 bg-gradient-to-b from-red-500/[0.07] to-card/90 p-4">
+    <article className="relative overflow-hidden rounded-2xl border border-red-500/30 bg-gradient-to-b from-red-500/[0.12] to-card/70 p-4 shadow-[0_0_40px_-14px_rgba(239,68,68,0.55)] backdrop-blur-md">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/20 px-2 py-0.5 font-bold text-red-200">
           <span className="size-1.5 animate-pulse rounded-full bg-red-400" aria-hidden="true" />AO VIVO
@@ -76,7 +77,7 @@ function untilText(iso: string | null | undefined): string {
 function NextCard({ m, timezone }: { m: MatchRow; timezone: string }) {
   const A = m.team1?.name ?? "A definir", B = m.team2?.name ?? "A definir";
   return (
-    <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="flex min-h-16 items-center gap-3 rounded-xl border border-border/70 bg-card/80 px-3 py-2.5 hover:border-primary/50">
+    <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="flex min-h-16 items-center gap-3 rounded-xl border border-white/10 bg-card/60 px-3 py-2.5 backdrop-blur-md transition-colors hover:border-primary/50 hover:bg-card/80">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold">{A} <span className="font-normal text-muted-foreground">vs</span> {B}</p>
         <p className="truncate text-[11px] text-muted-foreground">{m.tournament?.name ?? "Torneio"}{m.format ? " · " + String(m.format).toUpperCase() : ""}</p>
@@ -112,7 +113,7 @@ function countdown(iso: string | null | undefined, now: number): string {
 function BigNext({ m, now, timezone }: { m: MatchRow; now: number; timezone: string }) {
   const A = m.team1?.name ?? "", B = m.team2?.name ?? "";
   return (
-    <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="flex h-full flex-col justify-center rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/15 to-card/90 p-4 hover:border-primary/70">
+    <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="block rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/25 via-card/70 to-card/60 p-4 shadow-[0_0_40px_-12px_rgba(124,58,237,0.6)] backdrop-blur-md hover:border-primary/70">
       <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-primary"><Trophy className="size-3.5" aria-hidden="true" />Próximo jogo grande</p>
       <div className="mt-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-col items-center gap-1 text-center"><Logo url={m.team1?.logo_url} name={A} /><span className="w-full truncate text-xs font-bold">{A}</span></div>
@@ -129,32 +130,46 @@ function BigNext({ m, now, timezone }: { m: MatchRow; now: number; timezone: str
 
 type Closed = { id: string; scheduled_at: string | null; team1_score: number | null; team2_score: number | null; winner_team_id: string | null; team1_id: string | null; team2_id: string | null;
   team1: { name: string | null } | null; team2: { name: string | null } | null; tournament: { name: string | null } | null; status: string };
+type EndedRow = { id: string; a: string; b: string; sa: number; sb: number; winner: "A" | "B" | null; fresh?: boolean };
 
-/** Latest results of the last hours: winner in bold, the score. */
-function JustEnded({ rows }: { rows: Closed[] }) {
+/** Latest results: series that just ended live first, then the official results of the last hours. */
+function JustEnded({ rows }: { rows: EndedRow[] }) {
   return (
-    <section className="rounded-2xl border border-border/70 bg-card/80 p-4" aria-label="Acabou de terminar">
-      <h2 className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground"><CheckCircle2 className="size-3.5" aria-hidden="true" />Acabou de terminar</h2>
+    <section className="rounded-2xl border border-white/10 bg-card/60 p-4 backdrop-blur-md" aria-label="Acabou de terminar">
+      <h2 className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground"><CheckCircle2 className="size-3.5 text-emerald-400" aria-hidden="true" />Acabou de terminar</h2>
       {!rows.length ? <p className="text-xs text-muted-foreground">Nenhum jogo terminou nas últimas horas.</p> : (
-        <ul className="divide-y divide-border/50">
-          {rows.map((r) => {
-            const wA = r.winner_team_id && r.winner_team_id === r.team1_id, wB = r.winner_team_id && r.winner_team_id === r.team2_id;
-            return (
-              <li key={r.id}>
-                <Link to="/partidas/$matchId" params={{ matchId: r.id }} className="flex items-center gap-2 py-2 text-sm hover:text-primary">
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className={wA ? "font-bold" : "text-muted-foreground"}>{r.team1?.name ?? "?"}</span>
-                    <span className="mx-1 text-xs text-muted-foreground">vs</span>
-                    <span className={wB ? "font-bold" : "text-muted-foreground"}>{r.team2?.name ?? "?"}</span>
-                  </span>
-                  <span className="shrink-0 font-mono text-xs font-bold tabular-nums">{r.team1_score ?? 0}–{r.team2_score ?? 0}</span>
-                </Link>
-              </li>
-            );
-          })}
+        <ul className="divide-y divide-white/5">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <Link to="/partidas/$matchId" params={{ matchId: r.id }} className="flex items-center gap-2 py-2 text-sm hover:text-primary">
+                <span className="min-w-0 flex-1 truncate">
+                  <span className={r.winner === "A" ? "font-bold" : "text-muted-foreground"}>{r.a}</span>
+                  <span className="mx-1 text-xs text-muted-foreground">vs</span>
+                  <span className={r.winner === "B" ? "font-bold" : "text-muted-foreground"}>{r.b}</span>
+                </span>
+                {r.fresh && <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px text-[10px] font-bold text-emerald-300">agora</span>}
+                <span className="shrink-0 font-mono text-xs font-bold tabular-nums">{r.sa}–{r.sb}</span>
+              </Link>
+            </li>
+          ))}
         </ul>
       )}
     </section>
+  );
+}
+
+/** Page wallpaper: purple and red glows, a fading tactical grid and a big crosshair. Decorative only. */
+function Wallpaper() {
+  return (
+    <div className="pointer-events-none absolute inset-x-[-2rem] -top-8 bottom-0 -z-10 overflow-hidden" aria-hidden="true">
+      <div className="absolute inset-0 bg-[radial-gradient(55%_45%_at_12%_0%,rgba(124,58,237,0.28),transparent_70%),radial-gradient(45%_40%_at_92%_8%,rgba(239,68,68,0.16),transparent_70%),radial-gradient(60%_45%_at_50%_100%,rgba(56,189,248,0.08),transparent_70%)]" />
+      <div className="absolute inset-0 opacity-[0.35] [background-image:linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:radial-gradient(ellipse_at_top,black_20%,transparent_75%)]" />
+      <svg className="absolute -right-24 -top-24 size-[34rem] text-violet-400/[0.07]" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="2">
+        <circle cx="100" cy="100" r="80" /><circle cx="100" cy="100" r="50" /><circle cx="100" cy="100" r="6" fill="currentColor" />
+        <path d="M100 0v60M100 140v60M0 100h60M140 100h60" />
+      </svg>
+      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-500/60 to-transparent" />
+    </div>
   );
 }
 
@@ -176,11 +191,20 @@ export function HomeView() {
   const pmEnded = usePolymarketEnded(true);
   const endOfDay = new Date(now); endOfDay.setHours(23, 59, 59, 999);
   const startOfDay = new Date(now); startOfDay.setHours(0, 0, 0, 0);
-  const liveAll = all.filter((m) => m.status === "live" && !pmEnded[m.id]);
+  // A series that already ended (live source or maps won) leaves the live list at once, even before the official close.
+  const isOver = (m: MatchRow) => { const b = byId.get(m.id); return liveSeriesEnded(m.format, b?.series ?? null, b?.finished ?? false); };
+  const liveAll = all.filter((m) => m.status === "live" && !pmEnded[m.id] && !isOver(m));
+  const justOver = all.filter((m) => m.status === "live" && (pmEnded[m.id] || isOver(m)));
   const upcomingAll = all.filter((m) => m.status === "upcoming" && known(m) && Date.parse(m.scheduled_at ?? "") >= now - 15 * 60_000);
   const todayUp = upcomingAll.filter((m) => Date.parse(m.scheduled_at ?? "") <= endOfDay.getTime());
   const ended = ((closed.data ?? []) as unknown as Closed[]).filter((r) => r.status === "finished");
-  const endedToday = ended.filter((r) => Date.parse(r.scheduled_at ?? "") >= startOfDay.getTime());
+  const endedRows: EndedRow[] = [
+    ...justOver.map((m) => { const sr = byId.get(m.id)?.series ?? [m.team1_score ?? 0, m.team2_score ?? 0];
+      return { id: m.id, a: m.team1?.name ?? "?", b: m.team2?.name ?? "?", sa: sr[0], sb: sr[1], winner: sr[0] === sr[1] ? null : sr[0] > sr[1] ? "A" as const : "B" as const, fresh: true }; }),
+    ...ended.filter((r) => !justOver.some((m) => m.id === r.id)).map((r) => ({ id: r.id, a: r.team1?.name ?? "?", b: r.team2?.name ?? "?", sa: r.team1_score ?? 0, sb: r.team2_score ?? 0,
+      winner: r.winner_team_id && r.winner_team_id === r.team1_id ? "A" as const : r.winner_team_id && r.winner_team_id === r.team2_id ? "B" as const : null })),
+  ].slice(0, 7);
+  const endedToday = ended.filter((r) => Date.parse(r.scheduled_at ?? "") >= startOfDay.getTime() && !justOver.some((m) => m.id === r.id)).length + justOver.length;
   const tours = [...new Set([...liveAll, ...todayUp].map((m) => m.tournament?.name).filter((x): x is string => !!x))].slice(0, 5);
   const inTour = (m: MatchRow) => !tour || m.tournament?.name === tour;
   const live = liveAll.filter(inTour);
@@ -196,7 +220,8 @@ export function HomeView() {
     </div>
   );
   return (
-    <div className="space-y-5">
+    <div className="relative isolate mx-auto max-w-6xl space-y-5">
+      <Wallpaper />
       <header className="flex flex-wrap items-end gap-x-4 gap-y-1">
         <h1 className="flex items-center gap-2 text-2xl font-black tracking-tight sm:text-3xl">
           <span className="size-2.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />Ao vivo
@@ -209,9 +234,9 @@ export function HomeView() {
         {[
           { n: liveAll.length, l: "ao vivo", c: "text-red-300" },
           { n: todayUp.length, l: "ainda hoje", c: "text-foreground" },
-          { n: endedToday.length, l: "encerrados hoje", c: "text-muted-foreground" },
+          { n: endedToday, l: "encerrados hoje", c: "text-muted-foreground" },
         ].map((x) => (
-          <span key={x.l} className="rounded-xl border border-border/70 bg-card/80 px-3 py-1.5 text-sm"><b className={"font-mono " + x.c}>{x.n}</b> <span className="text-muted-foreground">{x.l}</span></span>
+          <span key={x.l} className="rounded-xl border border-white/10 bg-card/60 px-3 py-1.5 text-sm backdrop-blur-md"><b className={"font-mono " + x.c}>{x.n}</b> <span className="text-muted-foreground">{x.l}</span></span>
         ))}
         {tours.length > 1 && <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />}
         {tours.length > 1 && (
@@ -230,13 +255,11 @@ export function HomeView() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-5">
           {live.length > 0 ? (
-            <section className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-label="Jogos ao vivo">
+            <section className={"grid grid-cols-1 gap-3 " + (live.length > 1 ? "md:grid-cols-2" : "")} aria-label="Jogos ao vivo">
               {live.map((m) => <LiveCard key={m.id} m={m} b={byId.get(m.id)} />)}
-              {/* Odd number of live cards: the next big match fills the free slot beside them. */}
-              {big && live.length % 2 === 1 && <div className="hidden md:block"><BigNext m={big} now={now} timezone={timezone} /></div>}
             </section>
           ) : !matches.isLoading && (
-            <p className="flex items-center gap-2 rounded-2xl border border-dashed border-border p-5 text-sm text-muted-foreground"><Flame className="size-4" aria-hidden="true" />Nenhum jogo ao vivo agora{tour ? " neste campeonato" : ""}. O próximo grande está ao lado.</p>
+            <p className="flex items-center gap-2 rounded-2xl border border-dashed border-border p-5 text-sm text-muted-foreground"><Flame className="size-4" aria-hidden="true" />Nenhum jogo ao vivo agora{tour ? " neste campeonato" : ""}. O próximo grande está à direita.</p>
           )}
           {next.length > 0 && (
             <section className="space-y-3" aria-label="Próximos jogos">
@@ -247,8 +270,8 @@ export function HomeView() {
           )}
         </div>
         <aside className="space-y-4" aria-label="Resumo">
-          {big && <div className={live.length % 2 === 1 ? "md:hidden" : ""}><BigNext m={big} now={now} timezone={timezone} /></div>}
-          <JustEnded rows={ended.slice(0, 6)} />
+          {big && <BigNext m={big} now={now} timezone={timezone} />}
+          <JustEnded rows={endedRows} />
         </aside>
       </div>
     </div>
