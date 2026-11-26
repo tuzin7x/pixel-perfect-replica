@@ -429,9 +429,9 @@
     --card-foreground: #f6f6f7;
     --popover: #17191e;
     --popover-foreground: #f6f6f7;
-    --primary: #ededef;
-    --primary-foreground: #0a0a0c;
-    --primary-glow: #d4d4d8;
+    --primary: #e5173f;
+    --primary-foreground: #ffffff;
+    --primary-glow: #ff4d6d;
     --secondary: #1b1d23;
     --secondary-foreground: #efeff2;
     --muted: #1c1e24;
@@ -451,20 +451,20 @@
     --team-b: #74a9ed;
     --border: #292c34;
     --input: #353841;
-    --ring: #d4d4d8;
-    --chart-1: #d4d4d8;
+    --ring: #ff4d6d;
+    --chart-1: #ff4d6d;
     --chart-2: #82b2fc;
     --chart-3: #43d4a3;
     --chart-4: #f3bf70;
     --chart-5: #a1a1aa;
     --sidebar: #0c0d11;
     --sidebar-foreground: #c5c8d0;
-    --sidebar-primary: #d4d4d8;
-    --sidebar-primary-foreground: #0a0a0c;
+    --sidebar-primary: #e5173f;
+    --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: #1e2026;
     --sidebar-accent-foreground: #fff;
     --sidebar-border: #22252c;
-    --sidebar-ring: #d4d4d8;
+    --sidebar-ring: #ff4d6d;
     --gradient-signal: linear-gradient(135deg, #d4d4d8, #71717a);
     --gradient-hero: radial-gradient(ellipse 70% 50% at 80% -10%,
       rgb(228 228 231 / 12%), transparent 75%);
@@ -481,15 +481,15 @@
 .intel-shell { isolation: isolate; }
 .intel-shell.hud-backdrop::before {
   background:
-    radial-gradient(60rem 42rem at 90% -20%, rgb(228 228 231 / 11%), transparent 75%),
-    radial-gradient(35rem 30rem at -10% 96%, rgb(99 104 116 / 8%), transparent 75%),
-    linear-gradient(90deg, rgb(255 255 255 / 1.8%) 1px, transparent 1px) 0 0 / 64px 64px,
-    linear-gradient(rgb(255 255 255 / 1.8%) 1px, transparent 1px) 0 0 / 64px 64px,
+    radial-gradient(64rem 44rem at 88% -18%, rgb(229 23 63 / 16%), transparent 72%),
+    radial-gradient(40rem 32rem at -8% 104%, rgb(229 23 63 / 7%), transparent 75%),
+    linear-gradient(90deg, rgb(255 255 255 / 2.2%) 1px, transparent 1px) 0 0 / 64px 64px,
+    linear-gradient(rgb(255 255 255 / 2.2%) 1px, transparent 1px) 0 0 / 64px 64px,
     #08090c;
 }
 .intel-shell.hud-backdrop::after { display: none; } /* No expensive blurred hero image behind charts. */
-.intel-topbar { background: rgb(8 9 12 / 94%); border-bottom: 1px solid #292c34; }
-.intel-sidebar { background: #0d0e12; border-right: 1px solid #292c34; }
+.intel-topbar { background: rgb(8 8 10 / 78%); border-bottom: 1px solid rgb(255 255 255 / 7%); backdrop-filter: blur(14px) saturate(140%); }
+.intel-sidebar { background: rgb(10 10 12 / 88%); border-right: 1px solid rgb(255 255 255 / 7%); backdrop-filter: blur(14px); }
 .intel-content { min-height: calc(100vh - 64px); }
 .intel-content > * { animation: intel-enter 420ms cubic-bezier(.2,.7,.2,1) both; }
 .intel-topbar::after {
@@ -513,17 +513,23 @@
   border-radius: 10px; transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 .intel-shell aside nav a[aria-current="page"] {
-  background: linear-gradient(90deg, rgb(228 228 231 / 16%), rgb(228 228 231 / 4%));
-  border: 1px solid rgb(228 228 231 / 22%);
-  box-shadow: inset 2px 0 0 #e4e4e7;
+  background: linear-gradient(90deg, rgb(229 23 63 / 20%), rgb(229 23 63 / 3%));
+  border: 1px solid rgb(229 23 63 / 30%);
+  box-shadow: inset 2px 0 0 #e5173f;
   color: #fff;
 }
 .intel-shell main article, .intel-shell main section, .intel-shell main [data-slot="card"] {
   transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
-.intel-shell main article:hover { border-color: rgb(255 255 255 / 16%); }
+.intel-shell main article:hover { border-color: rgb(229 23 63 / 28%); }
+/* Glass panels (owner 2026-11-26, approved image): the shell's red glow and grid show through every card. */
+.intel-shell main .bg-card, .intel-shell main [class*="bg-card/"] {
+  background-color: rgb(20 20 23 / 72%) !important; backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 5%) inset, 0 18px 44px -30px rgb(0 0 0 / 85%);
+}
+.intel-shell main .border-border, .intel-shell main [class*="border-border/"] { border-color: rgb(255 255 255 / 8%); }
 .intel-shell main .tabular-nums { font-variant-numeric: tabular-nums; }
-.intel-shell main [data-slot="tabs-list"] { border-radius: 12px; background: #15171c; }
+.intel-shell main [data-slot="tabs-list"] { border-radius: 12px; background: rgb(20 20 23 / 72%); backdrop-filter: blur(12px); }
 .intel-shell main [data-state="active"][role="tab"] { box-shadow: inset 0 -2px 0 var(--primary); }
 .intel-shell main button:active, .intel-shell main a:active { transform: scale(.99); }
 .intel-shell main input, .intel-shell main select { transition: border-color 180ms ease, box-shadow 180ms ease; }

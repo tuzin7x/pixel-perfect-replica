@@ -297,6 +297,10 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
       {d && mr && (
         <div className="space-y-3 p-4">
           {row.status === "finished" && <FinalReportCard matchId={row.matchId} />}
+          {/* Money on each side, people per side and the elite wallets in the game, first (owner 2026-11-26). */}
+          <SidesPanel teamA={row.teamA} teamB={row.teamB} money={row.directional ?? { A: 0, B: 0 }} counts={d.sideCounts ?? { A: 0, B: 0 }} />
+          <EliteInGame teamA={row.teamA} teamB={row.teamB} rows={d.eliteWallets ?? []} />
+          <LiveTradesFeed matchId={row.matchId} title="Quem está comprando agora" max={8} compact />
           {/* One summary per game, HeroFixeds-style (owner 2026-11-24: "muita informação, confuso"): level of the fix
               index, the side of the money, the prices and at most 4 reasons. Everything else is under "Mais detalhes". */}
           <section className={"rounded-xl border-2 p-4 " + FIX_BOX[row.fix?.level ?? "normal"]} aria-label="Resumo do jogo">
@@ -364,7 +368,6 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
             ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma carteira observada ainda.</p>}
           </section>
 
-          <LiveTradesFeed matchId={row.matchId} title="Últimas operações" max={10} compact />
 
           <details className="rounded-xl border border-border/60" onToggle={(e) => setMore((e.currentTarget as HTMLDetailsElement).open)}>
             <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Mais detalhes: dinheiro por minuto, sinais e como o 7x avalia</summary>
@@ -409,6 +412,47 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
         </div>
       )}
     </article>
+  );
+}
+
+function SidesPanel({ teamA, teamB, money, counts }: { teamA: string; teamB: string; money: { A: number; B: number }; counts: { A: number; B: number } }) {
+  const t = money.A + money.B;
+  const pA = t > 0 ? money.A / t : 0.5;
+  const side = (name: string, v: number, p: number, n: number, cls: string, right = false) => (
+    <div className={"min-w-0 " + (right ? "text-right" : "")}>
+      <p className={"truncate text-sm font-bold " + cls}>{name}</p>
+      <p className="font-mono text-2xl font-black tabular-nums sm:text-3xl">{usd(v)}</p>
+      <p className="text-xs text-muted-foreground">{t > 0 ? `${Math.round(p * 100)}% do dinheiro` : "sem dinheiro ainda"} · {n} {n === 1 ? "carteira" : "carteiras"}</p>
+    </div>
+  );
+  return (
+    <section className="rounded-xl border border-border/60 bg-background/40 p-4" aria-label="Dinheiro de cada lado">
+      <p className="mb-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Dinheiro de cada lado</p>
+      <div className="grid grid-cols-2 gap-4">{side(teamA, money.A, pA, counts.A, "text-team-a")}{side(teamB, money.B, 1 - pA, counts.B, "text-team-b", true)}</div>
+      <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <div className="bg-team-a transition-all duration-700" style={{ width: `${pA * 100}%` }} />
+        <div className="flex-1 bg-team-b" />
+      </div>
+    </section>
+  );
+}
+
+function EliteInGame({ teamA, teamB, rows }: { teamA: string; teamB: string; rows: { wallet: string; alias: string | null; holding: "A" | "B" | null; usd: number }[] }) {
+  return (
+    <section className={"rounded-xl border p-4 " + (rows.length ? "border-yellow-400/45 bg-yellow-400/[0.05]" : "border-border/60")} aria-label="Carteiras elite neste jogo">
+      <p className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground"><span className="text-yellow-300">♛</span> Elite neste jogo <span className="text-foreground">{rows.length}</span></p>
+      {rows.length ? (
+        <ul className="mt-2 divide-y divide-border/50">
+          {rows.map((w) => (
+            <li key={w.wallet} className="flex items-center gap-2 py-2">
+              <span className="min-w-0 flex-1"><WalletChip address={w.wallet} label={w.alias} /></span>
+              <span className={"text-sm font-semibold " + (w.holding === "A" ? "text-team-a" : w.holding === "B" ? "text-team-b" : "text-muted-foreground")}>{w.holding === "A" ? teamA : w.holding === "B" ? teamB : "saiu"}</span>
+              <span className="w-24 text-right font-mono text-sm font-black tabular-nums">{usd(w.usd)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-1.5 text-sm text-muted-foreground">Nenhuma carteira elite entrou neste jogo até agora.</p>}
+    </section>
   );
 }
 

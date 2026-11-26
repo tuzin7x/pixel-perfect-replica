@@ -113,7 +113,7 @@ function countdown(iso: string | null | undefined, now: number): string {
 function BigNext({ m, now, timezone }: { m: MatchRow; now: number; timezone: string }) {
   const A = m.team1?.name ?? "", B = m.team2?.name ?? "";
   return (
-    <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="block rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/25 via-card/70 to-card/60 p-4 shadow-[0_0_40px_-12px_rgba(124,58,237,0.6)] backdrop-blur-md hover:border-primary/70">
+    <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="block rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/25 via-card/70 to-card/60 p-4 shadow-[0_0_40px_-12px_rgba(229,23,63,0.5)] backdrop-blur-md hover:border-primary/70">
       <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-primary"><Trophy className="size-3.5" aria-hidden="true" />Próximo jogo grande</p>
       <div className="mt-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-col items-center gap-1 text-center"><Logo url={m.team1?.logo_url} name={A} /><span className="w-full truncate text-xs font-bold">{A}</span></div>
@@ -162,12 +162,12 @@ function JustEnded({ rows }: { rows: EndedRow[] }) {
 function Wallpaper() {
   return (
     <div className="pointer-events-none absolute inset-x-0 -top-8 bottom-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent),linear-gradient(to_bottom,black_55%,transparent)] [mask-composite:intersect] [-webkit-mask-composite:source-in]" aria-hidden="true">
-      <div className="absolute inset-0 bg-[radial-gradient(55%_45%_at_12%_0%,rgba(124,58,237,0.28),transparent_70%),radial-gradient(45%_40%_at_92%_8%,rgba(239,68,68,0.16),transparent_70%),radial-gradient(60%_45%_at_50%_100%,rgba(56,189,248,0.08),transparent_70%)]" />
-      <svg className="absolute -right-24 -top-24 size-[34rem] text-violet-400/[0.07]" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="2">
+      <div className="absolute inset-0 bg-[radial-gradient(55%_45%_at_12%_0%,rgba(229,23,63,0.10),transparent_70%),radial-gradient(45%_40%_at_92%_8%,rgba(239,68,68,0.16),transparent_70%),radial-gradient(60%_45%_at_50%_100%,rgba(56,189,248,0.08),transparent_70%)]" />
+      <svg className="absolute -right-24 -top-24 size-[34rem] text-rose-500/[0.06]" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="2">
         <circle cx="100" cy="100" r="80" /><circle cx="100" cy="100" r="50" /><circle cx="100" cy="100" r="6" fill="currentColor" />
         <path d="M100 0v60M100 140v60M0 100h60M140 100h60" />
       </svg>
-      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-500/60 to-transparent" />
+      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-rose-500/50 to-transparent" />
     </div>
   );
 }
