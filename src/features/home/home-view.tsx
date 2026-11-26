@@ -158,12 +158,11 @@ function JustEnded({ rows }: { rows: EndedRow[] }) {
   );
 }
 
-/** Page wallpaper: purple and red glows, a fading tactical grid and a big crosshair. Decorative only. */
+/** Page wallpaper: purple and red glows and a big crosshair over the shell grid (no second grid: it would not line up). */
 function Wallpaper() {
   return (
     <div className="pointer-events-none absolute inset-x-0 -top-8 bottom-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent),linear-gradient(to_bottom,black_55%,transparent)] [mask-composite:intersect] [-webkit-mask-composite:source-in]" aria-hidden="true">
       <div className="absolute inset-0 bg-[radial-gradient(55%_45%_at_12%_0%,rgba(124,58,237,0.28),transparent_70%),radial-gradient(45%_40%_at_92%_8%,rgba(239,68,68,0.16),transparent_70%),radial-gradient(60%_45%_at_50%_100%,rgba(56,189,248,0.08),transparent_70%)]" />
-      <div className="absolute inset-0 opacity-[0.35] [background-image:linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:radial-gradient(ellipse_at_top,black_20%,transparent_75%)]" />
       <svg className="absolute -right-24 -top-24 size-[34rem] text-violet-400/[0.07]" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="2">
         <circle cx="100" cy="100" r="80" /><circle cx="100" cy="100" r="50" /><circle cx="100" cy="100" r="6" fill="currentColor" />
         <path d="M100 0v60M100 140v60M0 100h60M140 100h60" />
