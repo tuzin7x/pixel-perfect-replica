@@ -387,6 +387,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
                 <span className="whitespace-nowrap font-mono text-3xl font-black tabular-nums leading-none">{seriesScore}</span>
                 <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-muted-foreground"><CalendarClock className="size-3" aria-hidden="true"/>
                   {postponed?(revisedTime?"Novo horário: "+revisedTime:"Horário ainda não disponível"):formatDateTime(match.scheduled_at,tz)}</span>
+                {fullView&&<span className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Clock3 className="size-3" aria-hidden="true"/>
+                  Atualizado: {formatDateTime(match.fetched_at,tz)}</span>}
               </div>
               <div className="flex min-w-0 flex-row-reverse items-center gap-2.5 text-right"><TeamMark team={match.team2} size="small" />
                 <span className="min-w-0 truncate text-base font-bold text-team-b" title={B}>{B}</span></div>

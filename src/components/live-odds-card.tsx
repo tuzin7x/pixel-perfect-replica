@@ -6,6 +6,7 @@ import { quoteAgeMs, type MarketSide, type QuoteResult } from "@/lib/polymarket/
 import { formatAge, priceState, showsOdds } from "@/lib/polymarket/odds-board";
 import { useNow } from "@/lib/use-now";
 
+const cents = (p: number | null | undefined) => (p == null ? "—" : Math.round(p * 100) + "¢");
 const fmt = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Direction of the last change of a value (for a short flash), null when unchanged. */
@@ -33,7 +34,8 @@ function Side({ name, side, tone, valid }: { name: string; side: MarketSide | nu
     <div className={"flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 transition-colors duration-500 hover:bg-muted/60 " +
       (move === "up" ? "bg-emerald-500/10" : move === "down" ? "bg-red-500/10" : "")}>
       <span className={"size-2.5 shrink-0 rounded-sm " + (tone === "a" ? "bg-team-a" : "bg-team-b")} aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={name}>{name}</span>
+      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold" title={name}>{name}</span>
+        {side && valid && <span className="block font-mono text-[10px] text-muted-foreground">compra {cents(side.ask)} · venda {cents(side.bid)}</span>}</span>
       {move === "up" && <ArrowUp className="size-3.5 text-emerald-400" aria-label="odd subiu" />}
       {move === "down" && <ArrowDown className="size-3.5 text-red-400" aria-label="odd caiu" />}
       <span className="shrink-0 font-mono text-base font-bold tabular-nums">{chance !== null ? `${chance}%` : "—"}<span className="text-muted-foreground"> · </span>{odd ? fmt(odd) : "—"}</span>
