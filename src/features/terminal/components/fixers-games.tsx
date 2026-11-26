@@ -1,4 +1,5 @@
 import { FixSteps } from "./fix-steps";
+import { MatchCharts } from "./match-charts";
 import { PolymarketLink } from "@/components/polymarket-link";
 import { MoneySplit } from "./money-split";
 import { PlayerFormPanel } from "./player-form-panel";
@@ -16,11 +17,9 @@ import { moneyRead, type MoneyRead } from "@/lib/engine/money-read";
 import { FIX_LEVEL_LABEL, type FixLevel } from "@/lib/engine/fix-score";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
-import { MatchLiveStatus } from "@/components/match-live-status";
 import { LiveTradesFeed } from "./live-trades-feed";
 import { MatchMarketsPanel } from "./match-markets-panel";
 import { FinalReportCard } from "./final-report-card";
-import { MatchBetPanel } from "@/features/operations/match-bet-panel";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalState, terminalDate } from "./terminal-shared";
 
@@ -78,24 +77,6 @@ function ScoreRing({ score, verdict, size = 40 }: { score: number; verdict: Verd
 }
 
 /** Money on each side, all markets or one of them (owner 2026-11-24: filter "Mapa 1", "ML"…). */
-function MarketMoney({ teamA, teamB, total, byMarket }: { teamA: string; teamB: string; total: { A: number; B: number }; byMarket: { key: string; label: string; A: number; B: number }[] }) {
-  const [pick, setPick] = useState("all");
-  const cur = pick === "all" ? total : byMarket.find((m) => m.key === pick) ?? total;
-  return (
-    <div className="mt-3 space-y-2">
-      {byMarket.length > 1 && (
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Mercado do dinheiro">
-          {[{ key: "all", label: "Todos" }, ...byMarket].map((m) => (
-            <button key={m.key} type="button" aria-pressed={pick === m.key} onClick={() => setPick(m.key)}
-              className={"min-h-7 rounded-full border px-2.5 text-[11px] font-semibold " + (pick === m.key ? "border-primary/60 bg-primary/15" : "border-border text-muted-foreground")}>{m.label}</button>
-          ))}
-        </div>
-      )}
-      <MoneySplit teamA={teamA} teamB={teamB} A={cur.A} B={cur.B} />
-    </div>
-  );
-}
-
 function MiniBar({ A, B }: { A: number; B: number }) {
   const t = A + B;
   if (!(t > 0)) return <div className="h-1.5 rounded-full bg-muted" />;
@@ -247,18 +228,6 @@ export function FixersGamesView() {
 
 const odd = (p: number) => (p > 0.001 && p < 0.999 ? (1 / p).toFixed(2).replace(".", ",") : "—");
 /** Live price from the last observed trade (owner 2026-11-23: odds in real time from the collector). */
-function LastTrade({ t, teamA, teamB }: { t: { at: number; pA: number; market: string }; teamA: string; teamB: string }) {
-  const [, tick] = useState(0);
-  useEffect(() => { const i = window.setInterval(() => tick((n) => n + 1), 5000); return () => window.clearInterval(i); }, []);
-  return (
-    <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-black/20 px-2.5 py-1.5 text-xs">
-      <span className="font-bold uppercase tracking-wider text-muted-foreground">Último negócio</span>
-      <span><b className="text-team-a">{teamA}</b> <span className="font-mono font-bold">{odd(t.pA)}</span></span>
-      <span><b className="text-team-b">{teamB}</b> <span className="font-mono font-bold">{odd(1 - t.pA)}</span></span>
-      <span className="ml-auto text-muted-foreground">{relativeTime(t.at)}</span>
-    </p>
-  );
-}
 
 function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
   const read = useServerFn(getMatchDecision);
@@ -297,10 +266,6 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
       {d && mr && (
         <div className="space-y-3 p-4">
           {row.status === "finished" && <FinalReportCard matchId={row.matchId} />}
-          {/* Money on each side, people per side and the elite wallets in the game, first (owner 2026-11-26). */}
-          <SidesPanel teamA={row.teamA} teamB={row.teamB} money={row.directional ?? { A: 0, B: 0 }} counts={d.sideCounts ?? { A: 0, B: 0 }} />
-          <EliteInGame teamA={row.teamA} teamB={row.teamB} rows={d.eliteWallets ?? []} />
-          <LiveTradesFeed matchId={row.matchId} title="Quem está comprando agora" max={8} compact />
           {/* One summary per game, HeroFixeds-style (owner 2026-11-24: "muita informação, confuso"): level of the fix
               index, the side of the money, the prices and at most 4 reasons. Everything else is under "Mais detalhes". */}
           <section className={"rounded-xl border-2 p-4 " + FIX_BOX[row.fix?.level ?? "normal"]} aria-label="Resumo do jogo">
@@ -315,11 +280,10 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
             </h3>
             <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
               {mr.share != null && <span className="rounded-full border border-border px-2 py-0.5">{Math.round(mr.share * 100)}% do dinheiro</span>}
-              {mr.oddsNow && <span className="rounded-full border border-border px-2 py-0.5">odd agora <b className="font-mono">{mr.oddsNow.toFixed(2).replace(".", ",")}</b></span>}
-              {mr.fairOdds && <span className="rounded-full border border-border px-2 py-0.5">odd justa {mr.fairOdds.toFixed(2).replace(".", ",")}</span>}
               {d.suspiciousCount > 0 && <span className="rounded-full border border-red-500/50 px-2 py-0.5 text-red-300">{d.suspiciousCount} carteira(s) suspeita(s)</span>}
             </div>
-            <MarketMoney teamA={row.teamA} teamB={row.teamB} total={row.directional ?? { A: 0, B: 0 }} byMarket={d?.byMarket ?? []} />
+            {/* Money on each side and wallets per side, inside the summary (owner 2026-11-26: suspicion on top, nothing repeated). */}
+            <SidesPanel flat teamA={row.teamA} teamB={row.teamB} money={row.directional ?? { A: 0, B: 0 }} counts={d.sideCounts ?? { A: 0, B: 0 }} />
             {row.fix && row.fix.reasons.length > 0 ? (
               <ul className="mt-3 space-y-1.5 text-sm">
                 {row.fix.reasons.slice(0, 4).map((x) => (
@@ -328,7 +292,6 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
               </ul>
             ) : <p className="mt-3 text-sm text-muted-foreground">Nenhum sinal de fix neste jogo até agora.</p>}
             {row.fix && <FixSteps steps={row.fix.steps} />}
-            {d.lastTrade && <LastTrade t={d.lastTrade} teamA={row.teamA} teamB={row.teamB} />}
           </section>
 
           <div className="grid grid-cols-1 gap-2">
@@ -337,11 +300,9 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
             </Link>
           </div>
 
-          {row.status !== "finished" && <MatchBetPanel matchId={row.matchId} />}
-          <PlayerFormPanel matchId={row.matchId} />
-          {row.status === "live" && quote && <MatchLiveStatus quote={quote} team1={row.teamA} team2={row.teamB} tz={timezone} preMatchA={row.fix?.openA ?? null} />}
-
-          {/* Markets, money per side and top entries/holders always visible (owner 2026-11-24). */}
+          {/* Below the summary (owner 2026-11-26): elite in the game, who is buying now, money and holders per market. */}
+          <EliteInGame teamA={row.teamA} teamB={row.teamB} rows={d.eliteWallets ?? []} />
+          <LiveTradesFeed matchId={row.matchId} title="Quem está comprando agora" max={8} compact />
           <MatchMarketsPanel matchId={row.matchId} />
 
           <section className="rounded-xl border border-border/60 p-3" aria-label="Carteiras">
@@ -367,6 +328,9 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
               </ul>
             ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma carteira observada ainda.</p>}
           </section>
+
+          <MatchCharts matchId={row.matchId} />
+          <PlayerFormPanel matchId={row.matchId} />
 
 
           <details className="rounded-xl border border-border/60" onToggle={(e) => setMore((e.currentTarget as HTMLDetailsElement).open)}>
@@ -415,7 +379,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
   );
 }
 
-function SidesPanel({ teamA, teamB, money, counts }: { teamA: string; teamB: string; money: { A: number; B: number }; counts: { A: number; B: number } }) {
+function SidesPanel({ teamA, teamB, money, counts, flat = false }: { teamA: string; teamB: string; money: { A: number; B: number }; counts: { A: number; B: number }; flat?: boolean }) {
   const t = money.A + money.B;
   const pA = t > 0 ? money.A / t : 0.5;
   const side = (name: string, v: number, p: number, n: number, cls: string, right = false) => (
@@ -426,7 +390,7 @@ function SidesPanel({ teamA, teamB, money, counts }: { teamA: string; teamB: str
     </div>
   );
   return (
-    <section className="rounded-xl border border-border/60 bg-background/40 p-4" aria-label="Dinheiro de cada lado">
+    <section className={flat ? "mt-3" : "rounded-xl border border-border/60 bg-background/40 p-4"} aria-label="Dinheiro de cada lado">
       <p className="mb-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Dinheiro de cada lado</p>
       <div className="grid grid-cols-2 gap-4">{side(teamA, money.A, pA, counts.A, "text-team-a")}{side(teamB, money.B, 1 - pA, counts.B, "text-team-b", true)}</div>
       <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-muted" aria-hidden="true">
