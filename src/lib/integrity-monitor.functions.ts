@@ -297,6 +297,36 @@ export const getMatchPhases = createServerFn({ method: "GET" })
     });
   });
 
+/** Price candles of team A and money-by-hour heat map of one match (owner 2026-11-26), Fixers only. Cached 60 s. */
+export const getMatchChart = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { matchId: string }) => {
+    const id = String(i?.matchId ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Partida inválida.");
+    return { matchId: id };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached(`match-chart-v1:${data.matchId}`, { ttlMs: 60_000, staleMs: 10 * 60_000 }, async () => {
+      const { loadIntegrityInput } = await import("./integrity-monitor.server");
+      const { candlesFrom, moneyHeat } = await import("./engine/market-candles");
+      const now = Date.now();
+      const loaded = await loadIntegrityInput(supabaseAdmin as any, data.matchId, now);
+      if (!loaded) return null;
+      const input = loaded.input;
+      const series = input.markets.find((m) => m.kind === "series" && m.outcomeSide.includes("A"));
+      if (!series) return { candles: [], bucketMin: 0, heat: moneyHeat([], now) };
+      const fills = input.trades.filter((t) => t.conditionId === series.conditionId).map((t) => ({
+        ts: t.ts, price: series.outcomeSide[t.outcomeIndex === 1 ? 1 : 0] === "A" ? t.price : 1 - t.price, usd: t.size * t.price,
+      }));
+      const all = input.trades.map((t) => ({ ts: t.ts, price: t.price, usd: t.size * t.price }));
+      return { ...candlesFrom(fills, 48), heat: moneyHeat(all, now, -180, 6) };
+    });
+  });
+
 /** Live chat of the bot on one match (owner 2026-11-25), for every approved account. */
 export const getBotChat = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
