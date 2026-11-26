@@ -15,19 +15,19 @@ const odd = (p: number) => (1 / p).toFixed(2).replace(".", ",");
 
 function Logo({ url, name }: { url?: string | null | undefined; name: string }) {
   return url
-    ? <img src={url} alt="" className="size-10 shrink-0 object-contain sm:size-12" loading="lazy" />
-    : <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-gradient-to-br from-muted to-card text-sm font-black text-muted-foreground sm:size-12" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>;
+    ? <img src={url} alt="" className="size-8 shrink-0 object-contain" loading="lazy" />
+    : <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-gradient-to-br from-muted to-card text-[11px] font-black text-muted-foreground" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>;
 }
 
 /** Ring with team A's live chance (team colours), as in the approved image. */
 function ChanceRing({ pA }: { pA: number }) {
   const R = 26, C = 2 * Math.PI * R;
   return (
-    <svg width="68" height="68" viewBox="0 0 64 64" className="shrink-0" role="img" aria-label={`Chance ao vivo: ${Math.round(pA * 100)}%`}>
+    <svg width="44" height="44" viewBox="0 0 64 64" className="shrink-0" role="img" aria-label={`Chance ao vivo: ${Math.round(pA * 100)}%`}>
       <circle cx="32" cy="32" r={R} fill="none" strokeWidth="6" className="stroke-team-b" opacity=".9" />
       <circle cx="32" cy="32" r={R} fill="none" strokeWidth="6" strokeLinecap="round" className="stroke-team-a transition-all duration-700"
         strokeDasharray={`${C * pA} ${C}`} transform="rotate(-90 32 32)" style={{ filter: "drop-shadow(0 0 4px var(--team-a))" }} />
-      <text x="32" y="36" textAnchor="middle" className="fill-foreground font-mono text-[13px] font-bold">{Math.round(pA * 100)}%</text>
+      <text x="32" y="36" textAnchor="middle" className="fill-foreground font-mono text-[15px] font-bold">{Math.round(pA * 100)}%</text>
     </svg>
   );
 }
@@ -38,24 +38,23 @@ function LiveCard({ m, b }: { m: MatchRow; b: LiveBoardRow | undefined }) {
   const series = b?.series ?? [m.team1_score ?? 0, m.team2_score ?? 0];
   const pA = b?.priceA ?? null;
   return (
-    <article className="relative overflow-hidden rounded-2xl border border-red-500/30 bg-gradient-to-b from-red-500/[0.12] to-card/70 p-4 shadow-[0_0_40px_-14px_rgba(239,68,68,0.55)] backdrop-blur-md">
+    <article className="relative overflow-hidden rounded-xl border border-red-500/25 bg-card/70 p-3 backdrop-blur-md">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/20 px-2 py-0.5 font-bold text-red-200">
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-red-500/20 px-2 py-0.5 font-bold text-red-200">
           <span className="size-1.5 animate-pulse rounded-full bg-red-400" aria-hidden="true" />AO VIVO
         </span>
         <span className="min-w-0 truncate">{m.tournament?.name ?? "Torneio"}{m.format ? " · " + String(m.format).toUpperCase() : ""}</span>
       </div>
-      <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <div className="flex min-w-0 flex-col items-center gap-1.5 text-center"><Logo url={m.team1?.logo_url} name={A} /><span className="w-full truncate text-sm font-bold text-team-a">{A}</span></div>
+      <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2"><Logo url={m.team1?.logo_url} name={A} /><span className="min-w-0 truncate text-sm font-bold text-team-a">{A}</span></div>
         <div className="text-center">
-          <p className="font-mono text-4xl font-black tabular-nums leading-none">{series[0]}<span className="mx-1 text-muted-foreground">:</span>{series[1]}</p>
-          <p className="mt-1 text-[11px] uppercase tracking-wide text-muted-foreground">série</p>
-          {b?.map && <p className="mt-1.5 rounded-full bg-muted px-2 py-0.5 font-mono text-xs font-bold">Mapa {b.map}{b.rounds ? ` · ${b.rounds[0]}–${b.rounds[1]}` : ""}</p>}
+          <p className="font-mono text-2xl font-black tabular-nums leading-none">{series[0]}<span className="mx-1 text-muted-foreground">:</span>{series[1]}</p>
+          {b?.map && <p className="mt-1 rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] font-bold">Mapa {b.map}{b.rounds ? ` · ${b.rounds[0]}–${b.rounds[1]}` : ""}</p>}
         </div>
-        <div className="flex min-w-0 flex-col items-center gap-1.5 text-center"><Logo url={m.team2?.logo_url} name={B} /><span className="w-full truncate text-sm font-bold text-team-b">{B}</span></div>
+        <div className="flex min-w-0 flex-row-reverse items-center gap-2 text-right"><Logo url={m.team2?.logo_url} name={B} /><span className="min-w-0 truncate text-sm font-bold text-team-b">{B}</span></div>
       </div>
       {!!b?.played?.length && (
-        <ul className="mt-3 flex flex-wrap justify-center gap-1.5" aria-label="Mapas jogados">
+        <ul className="mt-2 flex flex-wrap justify-center gap-1" aria-label="Mapas jogados">
           {b.played.map((x) => (
             <li key={x.seq} className="rounded-md border border-border/70 px-1.5 py-0.5 font-mono text-[11px]">
               M{x.seq} <b className={x.a > x.b ? "text-team-a" : "text-muted-foreground"}>{x.a}</b>–<b className={x.b > x.a ? "text-team-b" : "text-muted-foreground"}>{x.b}</b>
@@ -64,20 +63,19 @@ function LiveCard({ m, b }: { m: MatchRow; b: LiveBoardRow | undefined }) {
         </ul>
       )}
       {pA !== null && (
-        <div className="mt-4 flex items-center gap-4">
+        <div className="mt-2 flex items-center gap-3">
           <ChanceRing pA={pA} />
           <div className="min-w-0 flex-1">
-            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Chance ao vivo</p>
-            <div className="mt-1.5 flex justify-between font-mono text-xs font-bold"><span className="text-team-a">{Math.round(pA * 100)}%{pA > 0.03 && pA < 0.97 ? ` · ${odd(pA)}` : ""}</span><span className="text-team-b">{pA > 0.03 && pA < 0.97 ? `${odd(1 - pA)} · ` : ""}{Math.round((1 - pA) * 100)}%</span></div>
-            <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-muted"><div className="bg-team-a transition-all duration-700" style={{ width: `${pA * 100}%` }} /><div className="flex-1 bg-team-b" /></div>
+            <div className="flex justify-between font-mono text-xs font-bold"><span className="text-team-a">{Math.round(pA * 100)}%{pA > 0.03 && pA < 0.97 ? ` · ${odd(pA)}` : ""}</span><span className="text-team-b">{pA > 0.03 && pA < 0.97 ? `${odd(1 - pA)} · ` : ""}{Math.round((1 - pA) * 100)}%</span></div>
+            <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted"><div className="bg-team-a transition-all duration-700" style={{ width: `${pA * 100}%` }} /><div className="flex-1 bg-team-b" /></div>
           </div>
         </div>
       )}
-      <div className="mt-4 flex gap-2">
-        <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground hover:opacity-90">
-          <Play className="size-4" aria-hidden="true" />Assistir
+      <div className="mt-2.5 flex gap-2">
+        <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground hover:opacity-90">
+          <Play className="size-3.5" aria-hidden="true" />Assistir
         </Link>
-        {b?.url && <a href={b.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted">Polymarket <ExternalLink className="size-3.5" aria-hidden="true" /></a>}
+        {b?.url && <a href={b.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold hover:bg-muted">Polymarket <ExternalLink className="size-3.5" aria-hidden="true" /></a>}
       </div>
     </article>
   );
@@ -175,20 +173,6 @@ function JustEnded({ rows }: { rows: EndedRow[] }) {
   );
 }
 
-/** Page wallpaper: purple and red glows and a big crosshair over the shell grid (no second grid: it would not line up). */
-function Wallpaper() {
-  return (
-    <div className="pointer-events-none absolute inset-x-0 -top-8 bottom-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent),linear-gradient(to_bottom,black_55%,transparent)] [mask-composite:intersect] [-webkit-mask-composite:source-in]" aria-hidden="true">
-      <div className="absolute inset-0 bg-[radial-gradient(55%_45%_at_12%_0%,rgba(229,23,63,0.10),transparent_70%),radial-gradient(45%_40%_at_92%_8%,rgba(239,68,68,0.16),transparent_70%),radial-gradient(60%_45%_at_50%_100%,rgba(56,189,248,0.08),transparent_70%)]" />
-      <svg className="absolute -right-24 -top-24 size-[34rem] text-rose-500/[0.06]" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="2">
-        <circle cx="100" cy="100" r="80" /><circle cx="100" cy="100" r="50" /><circle cx="100" cy="100" r="6" fill="currentColor" />
-        <path d="M100 0v60M100 140v60M0 100h60M140 100h60" />
-      </svg>
-      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-rose-500/50 to-transparent" />
-    </div>
-  );
-}
-
 /**
  * "Ao vivo" (owner 2026-11-25/26: "só para assistir o jogo… tá meio vazio"): live matches as cards (series score, live
  * map and rounds, maps played, each team's chance every few seconds); beside them today's summary with a tournament
@@ -236,8 +220,7 @@ export function HomeView() {
     </div>
   );
   return (
-    <div className="relative isolate mx-auto max-w-6xl space-y-5">
-      <Wallpaper />
+    <div className="space-y-5">
       <header className="flex flex-wrap items-end gap-x-4 gap-y-1">
         <h1 className="flex items-center gap-2 text-2xl font-black tracking-tight sm:text-3xl">
           <span className="size-2.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />Ao vivo
@@ -271,7 +254,7 @@ export function HomeView() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-5">
           {live.length > 0 ? (
-            <section className={"grid grid-cols-1 gap-3 " + (live.length > 1 ? "md:grid-cols-2" : "")} aria-label="Jogos ao vivo">
+            <section className={"grid grid-cols-1 items-start gap-3 sm:grid-cols-2 2xl:grid-cols-3"} aria-label="Jogos ao vivo">
               {live.map((m) => <LiveCard key={m.id} m={m} b={byId.get(m.id)} />)}
             </section>
           ) : !matches.isLoading && (

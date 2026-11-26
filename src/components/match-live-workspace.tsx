@@ -68,6 +68,7 @@ import { PolymarketMatchOddsView } from "@/components/polymarket-odds";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { MarketAnalysisPanel } from "@/components/market-analysis-panel";
 import { StreamPanel } from "@/components/match-stream-panel";
+import { MatchChanceChart } from "@/components/match-chance-chart";
 
 import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 import { friendlyErrorMessage } from "@/lib/friendly-error";
@@ -340,12 +341,23 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
 
   // Clean view by default; the full analysis mounts on demand (owner, 2026-11-16).
   const [fullView, setFullView] = useState(false);
+  const live=effectiveStatus==="live";
+  const open=match.status==="live"||match.status==="upcoming";
+  const A=match.team1?.name??"A definir", B=match.team2?.name??"A definir";
+  // Layout of the approved image (owner 2026-11-26: "quando eu aperto em um game não tem nada parecido"):
+  // title, stream + score on the left with the chance over time; live chance + markets and the team duel on the
+  // right; FACEIT players across; summary and the full analysis below.
   return (
-    <div className="space-y-2">
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.75fr)]">
-        <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {/* Clean view (owner, 2026-11-16): following each team is in the full analysis. */}
+    <div className="space-y-3">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {live&&<span className="size-2.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden="true"/>}
+        <h1 className="min-w-0 text-xl font-black tracking-tight sm:text-2xl [overflow-wrap:anywhere]">
+          <span className="text-team-a">{A}</span> <span className="font-normal text-muted-foreground">vs</span> <span className="text-team-b">{B}</span>
+        </h1>
+        <p className="min-w-0 text-sm text-muted-foreground" title={heading.title}>
+          {heading.title}{heading.stage?` · ${heading.stage}`:""}{match.format?` · ${String(match.format).toUpperCase()}`:""}
+        </p>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
         {fullView && [match.team1, match.team2].map((team) =>
           team ? <Button key={team.id} type="button" size="sm"
             className="h-11 px-3 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
@@ -361,30 +373,32 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
           disabled={favorites.isPending} onClick={() => favorites.toggleMatch(match.id)}>
           {isFavorite ? "★ Nos favoritos" : "☆ Favoritar partida"}
         </Button>
-        <PolymarketLink url={quote?.marketUrl} className="h-11 sm:h-7" />
-      </div>
-      <Card className="overflow-hidden border-primary/15">
-        <div className="flex items-start justify-between gap-3 border-b bg-muted/20 px-3 py-3 sm:px-4">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <Trophy className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <h2 className="max-w-full min-w-0 text-sm font-bold leading-5 text-foreground sm:text-base"
-                    title={heading.title}>
-                  {heading.title}
-                </h2>
-                {heading.stage && <span className="whitespace-nowrap text-[10px] font-medium text-muted-foreground">
-                  {heading.stage}
-                </span>}
+          <PolymarketLink url={quote?.marketUrl} className="h-11 sm:h-7" />
+        </div>
+      </header>
+
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)]">
+        <div className="min-w-0 space-y-3">
+          <Card className="overflow-hidden">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5"><TeamMark team={match.team1} size="small" />
+                <span className="min-w-0 truncate text-base font-bold text-team-a" title={A}>{A}</span></div>
+              <div className="flex flex-col items-center">
+                <span className="whitespace-nowrap font-mono text-3xl font-black tabular-nums leading-none">{seriesScore}</span>
+                <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-muted-foreground"><CalendarClock className="size-3" aria-hidden="true"/>
+                  {postponed?(revisedTime?"Novo horário: "+revisedTime:"Horário ainda não disponível"):formatDateTime(match.scheduled_at,tz)}</span>
+                {fullView&&<span className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Clock3 className="size-3" aria-hidden="true"/>
+                  Atualizado: {formatDateTime(match.fetched_at,tz)}</span>}
               </div>
-              {match.format && <div className="mt-1"><Badge variant="muted">{match.format}</Badge></div>}
+              <div className="flex min-w-0 flex-row-reverse items-center gap-2.5 text-right"><TeamMark team={match.team2} size="small" />
+                <span className="min-w-0 truncate text-base font-bold text-team-b" title={B}>{B}</span></div>
             </div>
-          </div>
-          {pmEnded ? <Badge variant="success">ENCERRADA</Badge> : <Badge variant={effectiveStatus === "live" ? "danger" : effectiveStatus === "unconfirmed" || awaitingLive || postponed ? "warning" : effectiveStatus === "finished" ? "success" : "muted"}>
+            <div className="flex items-center justify-center border-t px-3 py-1.5">
+              {pmEnded ? <Badge variant="success">ENCERRADA</Badge> : <Badge variant={effectiveStatus === "live" ? "danger" : effectiveStatus === "unconfirmed" || awaitingLive || postponed ? "warning" : effectiveStatus === "finished" ? "success" : "muted"}>
             {effectiveStatus === "live" && <Radio className="mr-1 size-3 animate-pulse" />}
             {status}
           </Badge>}
-        </div>
+            </div>
         {pmEnded && (
           <div role="status" className="border-b border-success/30 bg-success/5 px-4 py-2.5 text-xs font-semibold text-success">
             Partida encerrada na Polymarket{pmEnded.leader ? ` · mercado fechou em ${pmEnded.leader} (${(pmEnded.leaderPrice! * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)` : ""}.
@@ -397,56 +411,62 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
               : "Partida adiada · Horário ainda não disponível"}
           </div>
         )}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-3 sm:gap-4 sm:px-4 sm:py-4">
-          <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 text-center">
-            <TeamMark team={match.team1} size="small" />
-            <h1 className="flex min-h-10 w-full min-w-0 items-center justify-center break-words px-1 text-center text-sm font-semibold leading-5 text-team-a [overflow-wrap:anywhere] sm:text-base"
-                title={match.team1?.name ?? "A definir"}>
-              {match.team1?.name ?? "A definir"}
-            </h1>
-          </div>
-          <div className="flex min-w-[70px] flex-col items-center justify-center gap-0.5 text-center sm:min-w-[82px]">
-            <span className="whitespace-nowrap text-xl font-bold tabular-nums leading-7 sm:text-2xl">{seriesScore}</span>
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Série</span>
-          </div>
-          <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 text-center">
-            <TeamMark team={match.team2} size="small" />
-            <h1 className="flex min-h-10 w-full min-w-0 items-center justify-center break-words px-1 text-center text-sm font-semibold leading-5 text-team-b [overflow-wrap:anywhere] sm:text-base"
-                title={match.team2?.name ?? "A definir"}>
-              {match.team2?.name ?? "A definir"}
-            </h1>
-          </div>
+          </Card>
+          <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
+          {/* Live sports state of the linked Polymarket event (R52): display only, keyed by fixture. */}
+          {(effectiveStatus==="live"||awaitingLive)&&<MatchLiveStatus key={match.id} quote={quote}
+            team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"} tz={tz}/>}
+          {open&&<MatchChanceChart tokenId={quote?.token1} team={match.team1?.name??"Equipe 1"} kickoff={match.scheduled_at} live={live} tz={tz}/>}
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t bg-muted/10 px-3 py-2 text-[11px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1"><CalendarClock className="size-3.5" />
-            {postponed ? (revisedTime ? "Novo horário: " + revisedTime
-              : "Horário ainda não disponível") : formatDateTime(match.scheduled_at, tz)}</span>
-          {fullView && <span className="inline-flex items-center gap-1"><Clock3 className="size-3.5" />
-            Atualizado: {formatDateTime(match.fetched_at, tz)}</span>}
-        </div>
-      </Card>
+        <aside className="min-w-0 space-y-3">
+          {open&&(quote?oddsView:liveOdds.isPending?<div aria-hidden="true" data-odds-placeholder=""
+            className="min-h-[180px] animate-pulse rounded-2xl border border-border/40 bg-muted/10"/>:oddsView)}
+          {/* Every market of the match, Polymarket-style (owner 2026-11-24). A click opens the ticket. */}
+          {open&&<MatchBetPanel matchId={match.id} />}
+          <TeamDuel teamA={match.team1?.name ?? "Equipe 1"} teamB={match.team2?.name ?? "Equipe 2"} idA={match.team1_id} idB={match.team2_id}
+            games={finished} h2h={h2h} before={historyCutoff} />
+          {fullView && <Card className="overflow-hidden">
+            <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>
+              <span className="text-[10px] text-muted-foreground">Dados verificados</span>
+            </div>
+            {historyCutoff===null&&<p className="border-b px-3 py-2 text-[11px] text-muted-foreground">
+              Sem data oficial desta partida: o histórico anterior a ela não pode ser determinado.</p>}
+            <Tabs defaultValue="form">
+              <TabsList className="flex h-auto w-full justify-start rounded-none bg-transparent p-1 [&_button]:min-h-11 [&_button]:px-2.5 [&_button]:text-[11px] sm:[&_button]:min-h-0">
+                <TabsTrigger value="form">Forma</TabsTrigger>
+                <TabsTrigger value="map">Map pool</TabsTrigger>
+                <TabsTrigger value="h2h">H2H</TabsTrigger>
+                <TabsTrigger value="teams">Equipes</TabsTrigger>
+              </TabsList>
+              <div className="border-t px-3 pb-2">
+                <TabsContent value="form" className="mt-1">
+                  <TeamHistory label={match.team1?.name??"Equipe 1"} teamId={match.team1_id} games={finished} before={match.scheduled_at} tz={tz}/>
+                  <div className="border-t"/>
+                  <TeamHistory label={match.team2?.name??"Equipe 2"} teamId={match.team2_id} games={finished} before={match.scheduled_at} tz={tz}/>
+                </TabsContent>
+                <TabsContent value="map" className="mt-2">
+                  <MapPool mapIds={mapIds} rows={mapStatRows} team1Id={match.team1_id} team2Id={match.team2_id} compact/>
+                </TabsContent>
+                <TabsContent value="h2h" className="mt-2"><HeadToHead matches={h2h.slice(0,3)} tz={tz}/></TabsContent>
+                <TabsContent value="teams" className="mt-2">
+                  <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                    <div className="rounded-md bg-muted/20 p-2"><p className="truncate text-muted-foreground">{match.team1?.name}</p>
+                      <strong>{rate1!==null?formatPct(rate1,0):"—"}</strong></div>
+                    <div className="rounded-md bg-muted/20 p-2"><p className="truncate text-muted-foreground">{match.team2?.name}</p>
+                      <strong>{rate2!==null?formatPct(rate2,0):"—"}</strong></div>
+                  </div>
+                  <p className="mt-1 text-[10px] text-muted-foreground">Vitórias históricas registradas, não probabilidades.</p>
+                </TabsContent>
+              </div>
+            </Tabs>
+          </Card>}
+        </aside>
+      </div>
 
-      {/* Phones (< md): the pick box sits above the odds card so the decision is in the
-          first screen (designer review 2026-11-09: it was at y=969 on a 844-px screen).
-          Same component and inputs as the summary box, which is shown from md up. */}
-      {/* No picks on the match page (owner 2026-11-23: "tira tudo sobre palpites"). */}
+      {match.team1 && match.team2 && <PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} />}
 
-      {(match.status==="live"||match.status==="upcoming")&&(oddsUsable||quote?oddsView:
-        // Space for the Polymarket card while its query loads (CLS review
-        // 2026-11-09: it arrived ~1-5 s late and pushed the tabs down 252 px;
-        // ~93% of open fixtures have a book). Collapses if no usable quote.
-        liveOdds.isPending?<div aria-hidden="true" data-odds-placeholder=""
-          className="min-h-[292px] animate-pulse rounded-lg border border-border/40 bg-muted/10 sm:min-h-[241px]"/>:null)}
-
-      {/* Every market of the match, Polymarket-style, right under the odds (owner 2026-11-24: "todos os mercados,
-          bem simplificado, igual betando na Polymarket"). A click bets at once. */}
-      {(match.status==="live"||match.status==="upcoming") && <MatchBetPanel matchId={match.id} />}
-
-      {/* Live sports state of the linked Polymarket event (R52): display only, keyed by fixture so a
-          different match starts from nothing; never the odds card and never a pick input. */}
-      {(effectiveStatus==="live"||awaitingLive)&&<MatchLiveStatus key={match.id} quote={quote}
-        team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"} tz={tz}/>}
-
+      <div className="min-w-0 space-y-3">
       {pandaContext.isPending && isAdmin && match.source_id === "pandascore" && (
         <p className="text-xs text-muted-foreground">Consultando confrontos anteriores e jogadores na PandaScore…</p>
       )}
@@ -456,9 +476,6 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
         </p>
       )}
 
-          {/* Clean view by default (owner, 2026-11-16: "quando clicar pra ver a partida, não ter aquele 1 milhão
-              de informações"): pick, odd and the short summary only; the full analysis (tabs, models, market,
-              maps, players, history) mounts only when asked, so it costs nothing until then. */}
           {!fullView ? (
             <div className="space-y-2" data-clean-view="">
               <SectionCard title="Resumo da partida" icon={<Swords className="size-3.5" />}>
@@ -604,58 +621,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
 
           </Tabs>
           </div>)}
-          {/* Without a usable odd the book card goes below the summary so the pick stays above the fold (designer review 2026-11-09). */}
-          {(match.status==="live"||match.status==="upcoming")&&!oddsUsable&&!quote&&oddsView}
-          {/* Left column carries the on-demand panels so both columns end aligned (owner 2026-11-24: "alinhadinho"). */}
           {leftFooter}
-        </div>
-
-        <aside className="min-w-0 space-y-2.5">
-          <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
-          {/* Watching the game (owner 2026-11-25): the two teams side by side and each player's FACEIT form. */}
-          <TeamDuel teamA={match.team1?.name ?? "Equipe 1"} teamB={match.team2?.name ?? "Equipe 2"} idA={match.team1_id} idB={match.team2_id}
-            games={finished} h2h={h2h} before={historyCutoff} />
-          {match.team1 && match.team2 && <PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} />}
-          {/* Live data only from Polymarket (owner 2026-11-23): the CitoAPI live card left the page; staff see
-              the bettors of this match from the on-chain collector. Past statistics stay PandaScore/Cito. */}
-          {/* Simpler order (owner 2026-11-24): who is betting, the last operations, then the markets on demand. */}
-          {fullView && <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
-              <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>
-              <span className="text-[10px] text-muted-foreground">Dados verificados</span>
-            </div>
-            {historyCutoff===null&&<p className="border-b px-3 py-2 text-[11px] text-muted-foreground">
-              Sem data oficial desta partida: o histórico anterior a ela não pode ser determinado.</p>}
-            <Tabs defaultValue="form">
-              <TabsList className="flex h-auto w-full justify-start rounded-none bg-transparent p-1 [&_button]:min-h-11 [&_button]:px-2.5 [&_button]:text-[11px] sm:[&_button]:min-h-0">
-                <TabsTrigger value="form">Forma</TabsTrigger>
-                <TabsTrigger value="map">Map pool</TabsTrigger>
-                <TabsTrigger value="h2h">H2H</TabsTrigger>
-                <TabsTrigger value="teams">Equipes</TabsTrigger>
-              </TabsList>
-              <div className="border-t px-3 pb-2">
-                <TabsContent value="form" className="mt-1">
-                  <TeamHistory label={match.team1?.name??"Equipe 1"} teamId={match.team1_id} games={finished} before={match.scheduled_at} tz={tz}/>
-                  <div className="border-t"/>
-                  <TeamHistory label={match.team2?.name??"Equipe 2"} teamId={match.team2_id} games={finished} before={match.scheduled_at} tz={tz}/>
-                </TabsContent>
-                <TabsContent value="map" className="mt-2">
-                  <MapPool mapIds={mapIds} rows={mapStatRows} team1Id={match.team1_id} team2Id={match.team2_id} compact/>
-                </TabsContent>
-                <TabsContent value="h2h" className="mt-2"><HeadToHead matches={h2h.slice(0,3)} tz={tz}/></TabsContent>
-                <TabsContent value="teams" className="mt-2">
-                  <div className="grid grid-cols-2 gap-2 text-center text-xs">
-                    <div className="rounded-md bg-muted/20 p-2"><p className="truncate text-muted-foreground">{match.team1?.name}</p>
-                      <strong>{rate1!==null?formatPct(rate1,0):"—"}</strong></div>
-                    <div className="rounded-md bg-muted/20 p-2"><p className="truncate text-muted-foreground">{match.team2?.name}</p>
-                      <strong>{rate2!==null?formatPct(rate2,0):"—"}</strong></div>
-                  </div>
-                  <p className="mt-1 text-[10px] text-muted-foreground">Vitórias históricas registradas, não probabilidades.</p>
-                </TabsContent>
-              </div>
-            </Tabs>
-          </Card>}
-        </aside>
       </div>
     </div>
   );
