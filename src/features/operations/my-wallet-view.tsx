@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { friendlyOrderReason } from "@/lib/engine/order-reason";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { KeyRound, Lock, LockOpen, ShieldCheck, Trash2, Wallet } from "lucide-react";
@@ -210,7 +211,7 @@ function UnlockedPanel({ onLock, signer, unlockedAt }: { onLock: () => void; sig
         {d.orders.length ? (
           <ul className="mt-2 divide-y divide-border/60 text-sm">
             {d.orders.map((o: { id: string; created_at: string; source: string; outcome: string | null; amount_cents: number; limit_price: number; status: string; reason: string | null }) => (
-              <li key={o.id} className="py-1.5">{new Date(o.created_at).toLocaleString("pt-BR")} · {o.source === "copytrade" ? "cópia" : "manual"} · {o.outcome ?? "—"} · {usd(o.amount_cents)} até {Math.round(Number(o.limit_price) * 100)}¢ · <b>{STATUS[o.status] ?? o.status}</b>{o.reason ? <span className="block text-xs text-muted-foreground">{o.reason}</span> : null}</li>
+              <li key={o.id} className="py-1.5">{new Date(o.created_at).toLocaleString("pt-BR")} · {o.source === "copytrade" ? "cópia" : "manual"} · {o.outcome ?? "—"} · {usd(o.amount_cents)} até {Math.round(Number(o.limit_price) * 100)}¢ · <b>{STATUS[o.status] ?? o.status}</b>{o.reason ? <span className="block text-xs text-muted-foreground" title={friendlyOrderReason(o.reason).tech ?? undefined}>{friendlyOrderReason(o.reason).text}</span> : null}</li>
             ))}
           </ul>
         ) : <p className="mt-1 text-sm text-muted-foreground">Nenhuma ordem ainda.</p>}
