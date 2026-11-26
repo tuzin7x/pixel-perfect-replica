@@ -19,6 +19,19 @@ function Logo({ url, name }: { url?: string | null | undefined; name: string }) 
     : <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-gradient-to-br from-muted to-card text-sm font-black text-muted-foreground sm:size-12" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>;
 }
 
+/** Ring with team A's live chance (team colours), as in the approved image. */
+function ChanceRing({ pA }: { pA: number }) {
+  const R = 26, C = 2 * Math.PI * R;
+  return (
+    <svg width="68" height="68" viewBox="0 0 64 64" className="shrink-0" role="img" aria-label={`Chance ao vivo: ${Math.round(pA * 100)}%`}>
+      <circle cx="32" cy="32" r={R} fill="none" strokeWidth="6" className="stroke-team-b" opacity=".9" />
+      <circle cx="32" cy="32" r={R} fill="none" strokeWidth="6" strokeLinecap="round" className="stroke-team-a transition-all duration-700"
+        strokeDasharray={`${C * pA} ${C}`} transform="rotate(-90 32 32)" style={{ filter: "drop-shadow(0 0 4px var(--team-a))" }} />
+      <text x="32" y="36" textAnchor="middle" className="fill-foreground font-mono text-[13px] font-bold">{Math.round(pA * 100)}%</text>
+    </svg>
+  );
+}
+
 /** One live match: series score, live map and rounds, each team's chance right now, watch and Polymarket. */
 function LiveCard({ m, b }: { m: MatchRow; b: LiveBoardRow | undefined }) {
   const A = m.team1?.name ?? "A definir", B = m.team2?.name ?? "A definir";
@@ -51,9 +64,13 @@ function LiveCard({ m, b }: { m: MatchRow; b: LiveBoardRow | undefined }) {
         </ul>
       )}
       {pA !== null && (
-        <div className="mt-4">
-          <div className="flex justify-between font-mono text-xs font-bold"><span className="text-team-a">{Math.round(pA * 100)}%{pA > 0.03 && pA < 0.97 ? ` · ${odd(pA)}` : ""}</span><span className="text-team-b">{pA > 0.03 && pA < 0.97 ? `${odd(1 - pA)} · ` : ""}{Math.round((1 - pA) * 100)}%</span></div>
-          <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-muted"><div className="bg-team-a transition-all duration-700" style={{ width: `${pA * 100}%` }} /><div className="flex-1 bg-team-b" /></div>
+        <div className="mt-4 flex items-center gap-4">
+          <ChanceRing pA={pA} />
+          <div className="min-w-0 flex-1">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Chance ao vivo</p>
+            <div className="mt-1.5 flex justify-between font-mono text-xs font-bold"><span className="text-team-a">{Math.round(pA * 100)}%{pA > 0.03 && pA < 0.97 ? ` · ${odd(pA)}` : ""}</span><span className="text-team-b">{pA > 0.03 && pA < 0.97 ? `${odd(1 - pA)} · ` : ""}{Math.round((1 - pA) * 100)}%</span></div>
+            <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-muted"><div className="bg-team-a transition-all duration-700" style={{ width: `${pA * 100}%` }} /><div className="flex-1 bg-team-b" /></div>
+          </div>
         </div>
       )}
       <div className="mt-4 flex gap-2">
