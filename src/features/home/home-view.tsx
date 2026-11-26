@@ -112,7 +112,7 @@ function countdown(iso: string | null | undefined, now: number): string {
 function BigNext({ m, now, timezone }: { m: MatchRow; now: number; timezone: string }) {
   const A = m.team1?.name ?? "", B = m.team2?.name ?? "";
   return (
-    <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="block rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/15 to-card/90 p-4 hover:border-primary/70">
+    <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="flex h-full flex-col justify-center rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/15 to-card/90 p-4 hover:border-primary/70">
       <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-primary"><Trophy className="size-3.5" aria-hidden="true" />Próximo jogo grande</p>
       <div className="mt-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-col items-center gap-1 text-center"><Logo url={m.team1?.logo_url} name={A} /><span className="w-full truncate text-xs font-bold">{A}</span></div>
@@ -181,7 +181,7 @@ export function HomeView() {
   const todayUp = upcomingAll.filter((m) => Date.parse(m.scheduled_at ?? "") <= endOfDay.getTime());
   const ended = ((closed.data ?? []) as unknown as Closed[]).filter((r) => r.status === "finished");
   const endedToday = ended.filter((r) => Date.parse(r.scheduled_at ?? "") >= startOfDay.getTime());
-  const tours = [...new Set([...liveAll, ...todayUp].map((m) => m.tournament?.name).filter((x): x is string => !!x))].slice(0, 8);
+  const tours = [...new Set([...liveAll, ...todayUp].map((m) => m.tournament?.name).filter((x): x is string => !!x))].slice(0, 5);
   const inTour = (m: MatchRow) => !tour || m.tournament?.name === tour;
   const live = liveAll.filter(inTour);
   const next = upcomingAll.filter(inTour).slice(0, 12);
@@ -232,6 +232,8 @@ export function HomeView() {
           {live.length > 0 ? (
             <section className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-label="Jogos ao vivo">
               {live.map((m) => <LiveCard key={m.id} m={m} b={byId.get(m.id)} />)}
+              {/* Odd number of live cards: the next big match fills the free slot beside them. */}
+              {big && live.length % 2 === 1 && <div className="hidden md:block"><BigNext m={big} now={now} timezone={timezone} /></div>}
             </section>
           ) : !matches.isLoading && (
             <p className="flex items-center gap-2 rounded-2xl border border-dashed border-border p-5 text-sm text-muted-foreground"><Flame className="size-4" aria-hidden="true" />Nenhum jogo ao vivo agora{tour ? " neste campeonato" : ""}. O próximo grande está ao lado.</p>
@@ -245,7 +247,7 @@ export function HomeView() {
           )}
         </div>
         <aside className="space-y-4" aria-label="Resumo">
-          {big && <BigNext m={big} now={now} timezone={timezone} />}
+          {big && <div className={live.length % 2 === 1 ? "md:hidden" : ""}><BigNext m={big} now={now} timezone={timezone} /></div>}
           <JustEnded rows={ended.slice(0, 6)} />
         </aside>
       </div>
