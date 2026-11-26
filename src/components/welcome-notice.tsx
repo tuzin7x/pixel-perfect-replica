@@ -46,8 +46,6 @@ export function WelcomeNotice() {
       <div className="welcome-card relative w-full max-w-lg rounded-3xl p-[1.5px]">
         <div className="relative overflow-hidden rounded-3xl bg-card px-6 pb-6 pt-7 sm:px-8">
           <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-zinc-600/30 blur-3xl" />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.06]"
-            style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.7) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.7) 1px,transparent 1px)", backgroundSize: "26px 26px" }} />
           <button type="button" onClick={close} aria-label="Fechar aviso"
             className="absolute right-3 top-3 z-10 flex size-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-muted-foreground transition hover:rotate-90 hover:bg-white/10 hover:text-foreground">
             <X className="size-4" aria-hidden="true" />
