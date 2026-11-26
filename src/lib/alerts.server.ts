@@ -1,4 +1,5 @@
 import { FIX_MODEL_VERSION } from "./engine/fix-score";
+import { friendlyOrderReason } from "./engine/order-reason";
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped PostgREST rows (new 0185 tables) */
 /**
  * Alert center (7x NEXT): one inbox derived on read from what is already recorded, never a new judgement:
@@ -320,7 +321,7 @@ async function alertItems(db: Db, now: number, hours: number): Promise<{ items: 
     items.push({
       key: `real:${o.id}:${o.status}`, kind: "copytrade", at: Date.parse(o.created_at), priority: o.status === "filled" ? 3 : 1,
       title: o.status === "detected" ? `Cópia aguardando sua aprovação · ${v}` : o.status === "filled" ? `Ordem real executada · ${v}` : `Ordem real ${o.status === "failed" ? "falhou" : "recusada"} · ${v}`,
-      detail: o.reason ?? (o.source === "copytrade" ? "Copytrade real." : "Ordem manual."),
+      detail: o.reason ? friendlyOrderReason(o.reason).text : o.source === "copytrade" ? "Copytrade real." : "Ordem manual.",
       link: { to: "/operacoes" },
     });
   }

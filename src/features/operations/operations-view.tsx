@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { friendlyOrderReason } from "@/lib/engine/order-reason";
 import { WalletChip } from "@/components/wallet-chip";
 import { CopytradeRealSettings, RealTradingPanel, useTradingStatus } from "./real-trading-panel";
 import { unfollowTerminalWallet } from "@/lib/pro-terminal.functions";
@@ -316,7 +317,7 @@ function RealCopyOrders() {
       {rows.length ? (
         <ul className="mt-2 divide-y divide-border/60 text-sm">
           {rows.map((o: { id: string; created_at: string; outcome: string | null; amount_cents: number; limit_price: number; status: string; reason: string | null }) => (
-            <li key={o.id} className="py-1.5">{new Date(o.created_at).toLocaleString("pt-BR")} · {o.outcome ?? "—"} · US$ {(o.amount_cents / 100).toFixed(2)} até {Math.round(Number(o.limit_price) * 100)}¢ · <b>{o.status}</b>{o.reason ? <span className="block text-xs text-muted-foreground">{o.reason}</span> : null}</li>
+            <li key={o.id} className="py-1.5">{new Date(o.created_at).toLocaleString("pt-BR")} · {o.outcome ?? "—"} · US$ {(o.amount_cents / 100).toFixed(2)} até {Math.round(Number(o.limit_price) * 100)}¢ · <b>{o.status}</b>{o.reason ? <span className="block text-xs text-muted-foreground" title={friendlyOrderReason(o.reason).tech ?? undefined}>{friendlyOrderReason(o.reason).text}</span> : null}</li>
           ))}
         </ul>
       ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma ordem real de copytrade ainda.</p>}

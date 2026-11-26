@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { friendlyOrderReason } from "@/lib/engine/order-reason";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { placeOrder } from "@/lib/trading.functions";
 import { useTradingStatus } from "./real-trading-panel";
@@ -126,7 +127,7 @@ function RealSend({ tokenId, conditionId, outcome, stake, maxPrice, bestAsk }: {
         </div>
       )}
       {m.isError && <p role="alert" className="text-sm text-red-300">{(m.error as Error).message}</p>}
-      {res && <p role="status" className="text-sm">Resultado: <b>{res.status}</b>{res.reason ? ` · ${res.reason}` : ""}. Veja o histórico em Operações.</p>}
+      {res && <p role="status" className="text-sm">Resultado: <b>{res.status}</b>{res.reason ? ` · ${friendlyOrderReason(res.reason).text}` : ""}. Veja o histórico em Operações.</p>}
     </div>
   );
 }
