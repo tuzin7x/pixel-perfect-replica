@@ -1,9 +1,7 @@
-import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, Eye, Fingerprint, Radio, ScanSearch, ShieldAlert, Siren, Skull, Users, Wallet } from "lucide-react";
-import operatorImg from "@/assets/hero-operator.jpg";
+import { ArrowRight, Eye, Fingerprint, Radio, ScanSearch, ShieldAlert, Siren, Users, Wallet } from "lucide-react";
 import { getPublicMonitorStats, type PublicMonitorStats } from "@/lib/public-monitor.functions";
 import { useHasLocalSession } from "@/lib/use-local-session";
 import { CountUp } from "./showcase";
@@ -20,44 +18,51 @@ export function usePublicMonitorStats(initial?: PublicMonitorStats | null) {
     ...(initial ? { initialData: initial, initialDataUpdatedAt: Date.parse(initial.updatedAt) || Date.now() } : {}) });
 }
 
-/** Terminal lines built only from real numbers (R10: nothing simulated). */
-function terminalLines(s: PublicMonitorStats | undefined): { t: string; tone?: "red" | "green" | "dim" }[] {
-  if (!s) return [{ t: "> conectando ao monitor…", tone: "dim" }];
-  const ago = s.lastTradeAt ? Math.max(0, Math.round((Date.now() - Date.parse(s.lastTradeAt)) / 60_000)) : null;
-  return [
-    { t: "> 7x.intel --watch cs2 --source polymarket", tone: "dim" },
-    { t: `[ok] ${s.monitored14d} partidas com mercado vigiadas nos últimos 14 dias`, tone: "green" },
-    { t: `[ok] ${n(s.wallets)} carteiras rastreadas`, tone: "green" },
-    { t: `[feed] ${n(s.trades24h)} operações lidas nas últimas 24 h${s.usd24h != null ? ` · ${usdShort(s.usd24h)}` : ""}` },
-    ...(ago != null ? [{ t: `[feed] última operação capturada há ${ago} min` }] : []),
-    ...s.ticker.filter((m) => m.status === "live").slice(0, 3).map((m) => ({ t: `[live] ${m.teamA} x ${m.teamB} · fluxo ao vivo`, tone: "red" as const })),
-    { t: `[!] ${s.flagged7d} partida(s) com índice de suspeita alto em 7 dias`, tone: "red" },
-    { t: "> aguardando a próxima entrada de dinheiro", tone: "dim" },
-  ];
-}
-
-function Terminal({ s }: { s: PublicMonitorStats | undefined }) {
-  const lines = terminalLines(s);
-  const [shown, setShown] = useState(1);
-  useEffect(() => {
-    if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setShown(lines.length); return; }
-    setShown(1);
-    const id = window.setInterval(() => setShown((k) => (k >= lines.length ? k : k + 1)), 90); // owner 2026-11-25: no visible wait
-    return () => window.clearInterval(id);
-  }, [lines.length]);
+/**
+ * Tilted monitor preview (owner 2026-11-26, approved image): only real numbers and real fixtures from the public stats
+ * (R10: nothing simulated), shown as a glass terminal in perspective with two floating cards.
+ */
+function MonitorPreview({ s }: { s: PublicMonitorStats | undefined }) {
+  const rows = (s?.ticker ?? []).slice(0, 5);
   return (
-    <div className="relative overflow-hidden rounded-xl border border-[#ff1f3d]/30 bg-black/80 shadow-[0_0_80px_-20px_rgba(255,31,61,0.55)]">
-      <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5">
-        <span className="size-2.5 rounded-full bg-[#ff1f3d]" /><span className="size-2.5 rounded-full bg-zinc-600" /><span className="size-2.5 rounded-full bg-zinc-700" />
-        <span className="ml-2 font-mono text-[11px] uppercase tracking-[0.25em] text-zinc-500">7x://monitor/live</span>
-        <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#ff1f3d]"><span className="hx-pulse size-2 rounded-full bg-[#ff1f3d]" />REC</span>
+    <div className="relative mx-auto max-w-[620px] [perspective:1800px] lg:mx-0">
+      <div className="origin-left rounded-2xl border border-white/10 bg-[#0d0d10]/85 shadow-[0_60px_120px_-40px_rgba(0,0,0,0.9),0_0_90px_-30px_rgba(229,23,63,0.6)] backdrop-blur-xl lg:[transform:rotateY(-14deg)_rotateX(6deg)]">
+        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+          <span className="flex size-6 items-center justify-center rounded-md bg-gradient-to-br from-[#e5173f] to-[#ff4d6d] font-mono text-[10px] font-black text-white">7x</span>
+          <span className="text-sm font-bold">Ao vivo</span>
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] text-zinc-400"><span className="size-1.5 rounded-full bg-emerald-400" />tempo real</span>
+        </div>
+        <div className="grid grid-cols-3 gap-px bg-white/5">
+          {([["Operações 24 h", s ? n(s.trades24h) : "—"], ["Volume 24 h", s?.usd24h != null ? usdShort(s.usd24h) : "—"], ["Carteiras", s ? n(s.wallets) : "—"]] as const).map(([l, v]) => (
+            <div key={l} className="bg-[#0d0d10] px-4 py-3"><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">{l}</p><p className="mt-1 font-mono text-lg font-bold tabular-nums">{v}</p></div>
+          ))}
+        </div>
+        <ul className="divide-y divide-white/5">
+          {rows.length ? rows.map((m) => (
+            <li key={m.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+              {m.status === "live"
+                ? <span className="inline-flex w-14 items-center gap-1 font-mono text-[11px] font-bold text-[#ff4d6d]"><span className="size-1.5 rounded-full bg-[#ff4d6d]" />AO VIVO</span>
+                : <span className="w-14 font-mono text-[11px] text-zinc-500">{hhmm(m.at)}</span>}
+              <span className="min-w-0 flex-1 truncate font-semibold">{m.teamA} <span className="font-normal text-zinc-500">x</span> {m.teamB}</span>
+              <span className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-[#3b82f6]/80 sm:block"><span className="block h-full w-1/2 bg-[#f97316]" /></span>
+            </li>
+          )) : <li className="px-4 py-6 text-sm text-zinc-500">Conectando ao monitor…</li>}
+        </ul>
       </div>
-      <div className="relative min-h-[17rem] px-4 py-4 font-mono text-[12.5px] leading-6 sm:text-[13px]">
-        <div className="hx-sweep pointer-events-none" aria-hidden="true" />
-        {lines.slice(0, shown).map((l, i) => (
-          <p key={i} className={"hx-line break-words " + (l.tone === "red" ? "text-[#ff4d63]" : l.tone === "green" ? "text-[#39ff88]" : l.tone === "dim" ? "text-zinc-500" : "text-zinc-200") + (i === shown - 1 ? " hx-caret" : "")}>{l.t}</p>
-        ))}
-      </div>
+      {s && (
+        <div className="absolute -bottom-6 left-2 w-64 rounded-xl border border-white/10 bg-[#141417]/90 p-3.5 shadow-2xl backdrop-blur-xl sm:left-6">
+          <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#ff4d6d]"><span className="size-1.5 rounded-full bg-[#ff4d6d]" />Índice de suspeita alto</p>
+          <p className="mt-1 text-sm font-bold">{s.flagged7d} partida(s) nos últimos 7 dias</p>
+          <p className="mt-0.5 text-xs text-zinc-400">Cada uma com as evidências: quem apostou, quando e quanto.</p>
+        </div>
+      )}
+      {s && (
+        <div className="absolute -top-5 right-2 hidden w-56 rounded-xl border border-yellow-400/30 bg-[#141417]/90 p-3.5 shadow-2xl backdrop-blur-xl sm:block">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-yellow-300">♛ Carteiras rastreadas</p>
+          <p className="mt-1 text-sm font-bold">{n(s.wallets)} carteiras</p>
+          <p className="mt-0.5 text-xs text-zinc-400">{s.monitored14d} partidas vigiadas em 14 dias</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -82,69 +87,63 @@ export function IntelLanding({ initialStats = null }: { initialStats?: PublicMon
     <div className="relative min-h-screen overflow-x-hidden bg-[#050506] text-zinc-100">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0">
         <div className="hx-grid absolute inset-0 opacity-60" style={{ maskImage: "radial-gradient(ellipse 80% 60% at 50% 10%, #000 20%, transparent 75%)", WebkitMaskImage: "radial-gradient(ellipse 80% 60% at 50% 10%, #000 20%, transparent 75%)" }} />
-        <img src={operatorImg} alt="" className="absolute right-0 top-0 hidden h-[860px] w-[62%] object-cover opacity-[0.28] grayscale contrast-125 lg:block"
-          style={{ maskImage: "radial-gradient(ellipse 70% 70% at 70% 35%, #000 20%, transparent 72%)", WebkitMaskImage: "radial-gradient(ellipse 70% 70% at 70% 35%, #000 20%, transparent 72%)" }} />
-        <div className="absolute right-0 top-0 hidden h-[860px] w-[62%] bg-[#ff1f3d] opacity-[0.10] mix-blend-color lg:block" style={{ maskImage: "radial-gradient(ellipse 70% 70% at 70% 35%, #000 20%, transparent 72%)", WebkitMaskImage: "radial-gradient(ellipse 70% 70% at 70% 35%, #000 20%, transparent 72%)" }} />
+        <div className="absolute right-[-10%] top-[-20%] size-[900px] rounded-full bg-[#e5173f]/[0.13] blur-[160px]" />
         <div className="absolute -left-40 top-10 size-[520px] rounded-full bg-[#ff1f3d]/10 blur-[140px]" />
-        <div className="hx-scan absolute inset-0" />
         <div className="hx-vignette absolute inset-0" />
       </div>
 
       <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-5 sm:px-6">
         <Link to="/" className="flex items-center gap-2.5" aria-label="7x Intelligence">
-          <span className="relative flex size-9 items-center justify-center rounded-md border border-[#ff1f3d]/60 bg-black font-mono text-sm font-black text-[#ff1f3d] shadow-[0_0_20px_-4px_rgba(255,31,61,0.7)]">7x</span>
-          <span className="font-mono text-sm font-bold uppercase tracking-[0.28em]">Intelligence</span>
+          <span className="relative flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#e5173f] to-[#ff4d6d] text-sm font-black text-white shadow-[0_10px_30px_-10px_rgba(229,23,63,0.9)]">7x</span>
+          <span className="leading-tight"><span className="block text-[15px] font-extrabold">7x Intelligence</span><span className="block font-mono text-[9.5px] tracking-[0.3em] text-zinc-500">MARKET INTELLIGENCE</span></span>
         </Link>
         <nav className="flex items-center gap-2 whitespace-nowrap">
           {!signedIn && <Link to="/auth" className="inline-flex min-h-11 items-center px-3 font-mono text-sm text-zinc-400 transition hover:text-white">login</Link>}
-          <Link to={cta.to} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-[#ff1f3d] bg-[#ff1f3d] px-4 font-mono text-sm font-bold uppercase tracking-wider text-black transition hover:bg-[#ff4d63]">
-            {signedIn ? "terminal" : "acessar"} <ArrowRight className="size-4" aria-hidden="true" />
+          <Link to={cta.to} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-br from-[#e5173f] to-[#ff4d6d] px-4 text-sm font-bold text-white transition hover:brightness-110">
+            {signedIn ? "Entrar no terminal" : "Acessar"} <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </nav>
       </header>
 
       <section className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-4 pb-12 pt-6 sm:px-6 lg:grid-cols-[1.08fr_1fr] lg:pt-14">
         <div className="min-w-0">
-          <p className="lp-up inline-flex items-center gap-2 rounded border border-[#ff1f3d]/40 bg-[#ff1f3d]/10 px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#ff4d63]">
-            <Skull className="size-3.5" aria-hidden="true" /> CS2 · Polymarket · match-fixing monitor
+          <p className="lp-up inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3 text-[13px] text-zinc-400 backdrop-blur" >
+            <span className="rounded-full bg-[#e5173f]/20 px-2.5 py-0.5 font-mono text-[11px] font-bold tracking-[0.12em] text-[#ff4d6d]">AO VIVO</span> CS2 · Polymarket · monitor de manipulação
           </p>
-          <h1 className="lp-up mt-6 font-mono text-[2.6rem] font-black uppercase leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "0.1s" }}>
-            <span className="hx-glitch" data-text="7x">7x</span>{" "}
-            <span className="hx-glitch text-[#ff1f3d]" data-text="Intelligence">Intelligence</span>
+          <h1 className="lp-up mt-6 text-[2.8rem] font-black leading-[0.98] tracking-[-0.045em] sm:text-6xl lg:text-7xl" style={{ animationDelay: "0.1s" }}>
+            O dinheiro sabe antes.<br />
+            <span className="bg-gradient-to-r from-[#e5173f] to-[#ff6b86] bg-clip-text text-transparent">Nós vemos o dinheiro.</span>
           </h1>
-          <p className="lp-up mt-6 max-w-xl text-xl font-semibold leading-snug text-zinc-100 sm:text-2xl" style={{ animationDelay: "0.2s" }}>
-            O dinheiro sabe antes. <span className="text-[#ff4d63]">Nós vemos o dinheiro.</span>
-          </p>
-          <p className="lp-up mt-4 max-w-xl text-base text-zinc-400" style={{ animationDelay: "0.3s" }}>
+          <p className="lp-up mt-6 max-w-xl text-lg leading-relaxed text-zinc-400" style={{ animationDelay: "0.3s" }}>
             Cada operação nos mercados de CS2 da Polymarket é capturada, ligada à partida e à carteira que a fez. Entrada concentrada,
             conta nova apostando alto, troca de lado no meio do jogo: o 7x mostra na hora e explica por quê.
           </p>
           <div className="lp-up mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "0.4s" }}>
-            <Link to={cta.to} className="group inline-flex items-center justify-center gap-2 rounded-md bg-[#ff1f3d] px-6 py-3.5 font-mono text-base font-black uppercase tracking-wider text-black shadow-[0_0_50px_-10px_rgba(255,31,61,0.9)] transition hover:bg-[#ff4d63]">
+            <Link to={cta.to} className="group inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#e5173f] to-[#ff4d6d] px-6 py-3.5 text-base font-bold text-white shadow-[0_14px_40px_-14px_rgba(229,23,63,0.9)] transition hover:brightness-110">
               {cta.label} <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
             </Link>
             {!signedIn && (
-              <Link to="/auth" search={{ mode: "signup" }} className="inline-flex items-center justify-center rounded-md border border-white/15 bg-white/5 px-6 py-3.5 font-mono text-base font-semibold uppercase tracking-wider transition hover:border-white/30">
+              <Link to="/auth" search={{ mode: "signup" }} className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-semibold backdrop-blur transition hover:border-white/30">
                 Criar acesso
               </Link>
             )}
           </div>
-          <dl className="lp-up mt-10 grid max-w-xl grid-cols-2 gap-2 sm:grid-cols-4" style={{ animationDelay: "0.5s" }}>
+          <dl className="lp-up mt-10 grid max-w-xl grid-cols-2 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur sm:grid-cols-4" style={{ animationDelay: "0.5s" }}>
             {([
               ["Ao vivo", s?.live ?? null, true],
               ["Próximas 24 h", s?.upcoming24h ?? null, false],
               ["Operações 24 h", s?.trades24h ?? null, false],
               ["Carteiras", s?.wallets ?? null, false],
             ] as const).map(([l, v, hot]) => (
-              <div key={l} className={"rounded-md border bg-black/60 p-3 " + (hot ? "border-[#ff1f3d]/50" : "border-white/10")}>
+              <div key={l} className="border-white/10 p-4 [&:not(:last-child)]:border-r">
                 <dd><CountUp value={v} format={(x) => n(x)} className={"block font-mono text-2xl font-black tabular-nums " + (hot ? "text-[#ff4d63]" : "")} /></dd>
-                <dt className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">{l}</dt>
+                <dt className="text-xs text-zinc-500">{l}</dt>
               </div>
             ))}
           </dl>
         </div>
         <div className="lp-up min-w-0" style={{ animationDelay: "0.25s" }}>
-          <Terminal s={s} />
+          <MonitorPreview s={s} />
           {q.isError && !s && <p className="mt-2 font-mono text-xs text-zinc-500">[erro] números ao vivo indisponíveis agora.</p>}
         </div>
       </section>
@@ -168,10 +167,9 @@ export function IntelLanding({ initialStats = null }: { initialStats?: PublicMon
         <p className="font-mono text-[11px] font-bold uppercase tracking-[0.3em] text-[#ff4d63]">// o que você vê lá dentro</p>
         <h2 className="mt-2 max-w-2xl text-3xl font-black tracking-tight sm:text-4xl">Nenhuma aposta grande passa despercebida.</h2>
         <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(({ icon: Icon, title, text }, i) => (
-            <div key={title} className="group relative overflow-hidden rounded-lg border border-white/10 bg-black/60 p-5 transition hover:border-[#ff1f3d]/50 hover:shadow-[0_0_40px_-14px_rgba(255,31,61,0.8)]">
-              <span className="absolute right-4 top-3 font-mono text-xs text-zinc-700">0{i + 1}</span>
-              <Icon className="size-6 text-[#ff1f3d]" aria-hidden="true" />
+          {FEATURES.map(({ icon: Icon, title, text }) => (
+            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur transition hover:border-[#e5173f]/50 hover:shadow-[0_0_40px_-14px_rgba(229,23,63,0.8)]">
+                            <span className="flex size-10 items-center justify-center rounded-xl bg-[#e5173f]/15"><Icon className="size-5 text-[#ff4d6d]" aria-hidden="true" /></span>
               <h3 className="mt-3 font-bold">{title}</h3>
               <p className="mt-1.5 text-sm text-zinc-400">{text}</p>
             </div>
