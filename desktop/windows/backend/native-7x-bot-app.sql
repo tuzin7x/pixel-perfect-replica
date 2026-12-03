@@ -83,12 +83,43 @@ GRANT EXECUTE ON FUNCTION public.sevenx_bot_add_elite(text,text) TO authenticate
 CREATE OR REPLACE TRIGGER sevenx_native_event AFTER INSERT ON public.sevenx_bot_decisions
   FOR EACH STATEMENT EXECUTE FUNCTION native_7x.publish_change();
 
+CREATE OR REPLACE FUNCTION native_7x.sync_bot_notifications(p_entries jsonb)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
+  WITH events AS (
+    SELECT r.id,r.fixture,r.market,r.pick,r.odds,r.phase,r.profit,r.opened_at AS event_at,'entry' AS event
+    FROM jsonb_to_recordset(p_entries) r(id text,fixture text,market text,pick text,odds numeric,phase text,
+      profit numeric,opened_at timestamptz,closed_at timestamptz,state text)
+    WHERE r.opened_at>=now()-interval '3 days'
+    UNION ALL
+    SELECT r.id,r.fixture,r.market,r.pick,r.odds,r.phase,r.profit,r.closed_at,r.state
+    FROM jsonb_to_recordset(p_entries) r(id text,fixture text,market text,pick text,odds numeric,phase text,
+      profit numeric,opened_at timestamptz,closed_at timestamptz,state text)
+    WHERE r.closed_at>=now()-interval '3 days' AND r.state IN ('sell','win','loss','void')
+  )
+  INSERT INTO public.notifications(user_id,kind,title,body,link,dedupe_key,created_at)
+  SELECT a.user_id,'system',left('7x · '||CASE e.event
+    WHEN 'entry' THEN CASE WHEN e.phase='live' THEN 'Entrada ao vivo' ELSE 'Entrada pré-match' END
+    WHEN 'sell' THEN 'Venda' WHEN 'win' THEN 'Vitória' WHEN 'loss' THEN 'Perda' ELSE 'Mercado anulado' END
+    ||' · '||coalesce(e.pick,'7x'),120),
+    left(concat_ws(E'\n',e.fixture,e.market||' → '||e.pick||' · odd '||to_char(e.odds,'FM999990.00'),
+      CASE WHEN e.event='entry' THEN 'Entrada simulada · stake US$ 20,00'
+        ELSE 'Resultado simulado: US$ '||to_char(e.profit,'FM999990.00') END),400),
+    NULL,'sevenx-bank:'||e.id||':'||e.event,e.event_at
+  FROM events e CROSS JOIN public.account_approvals a JOIN public.profiles p ON p.id=a.user_id
+  WHERE (SELECT auth.jwt()->>'role')='service_role' AND a.status='approved'
+    AND e.id~'^[a-zA-Z0-9_-]{1,36}$' AND e.event_at<=now()
+  ON CONFLICT (user_id,dedupe_key) DO NOTHING;
+$$;
+REVOKE ALL ON FUNCTION native_7x.sync_bot_notifications(jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION native_7x.sync_bot_notifications(jsonb) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.sevenx_bot_save_dashboard(p_entries jsonb)
 RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 BEGIN
   IF (SELECT auth.jwt()->>'role') IS DISTINCT FROM 'service_role' OR jsonb_typeof(p_entries)<>'array' OR jsonb_array_length(p_entries)>1000 THEN RETURN false; END IF;
   INSERT INTO public.shared_cache AS c(key,payload,computed_at) VALUES('7x-native:bot-dashboard:v1',p_entries,now())
   ON CONFLICT(key) DO UPDATE SET payload=EXCLUDED.payload,computed_at=EXCLUDED.computed_at WHERE c.payload IS DISTINCT FROM EXCLUDED.payload;
+  PERFORM native_7x.sync_bot_notifications(p_entries);
   RETURN true;
 END;
 $$;

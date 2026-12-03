@@ -13,6 +13,8 @@ internal sealed partial class SevenXWindow
 {
     private int botPeriod = 1;
     private string botWalletSearch = "";
+    private int walletVisiblePage;
+    private const int WalletCardsPerPage = 15;
 
     private static string BotLabel(string value)
     {
@@ -23,6 +25,8 @@ internal sealed partial class SevenXWindow
             case "fix": return "Fix";
             case "sinal_simulado": return "EV positivo em avaliação";
             case "entrada_simulada": return "Entrada simulada";
+            case "venda_simulada": return "Venda simulada";
+            case "revisao_venda": return "Revisão após o resultado";
             case "sem_valor": return "Sem valor na odd atual";
             case "modelo_indisponivel": return "Aguardando modelo";
             case "cotacao_indisponivel": return "Aguardando cotação";
@@ -112,7 +116,7 @@ internal sealed partial class SevenXWindow
             if (phase == "–") phase = BotLabel(Cell(row,"mode"));
             var button = new DailyTicket {
                 Team1 = a, Team2 = b, Pick = Cell(row,"pick"), Meta = phase + " · " + Cell(row,"market"),
-                Odd = odds, Status = state=="win"?"Ganhou":state=="loss"?"Perdeu":state=="sell"?"Vendeu":"Aberta",
+                Odd = odds, Status = state=="win"?"Ganhou":state=="loss"?"Perdeu":state=="sell"?"Vendeu":state=="void"?"Anulada":"Aberta",
                 Profit = state=="open"?"":BotNumber(row,"profit").ToString("+0.00;-0.00;0.00",PtBr)+" USD",
                 Tone = state=="win"?Green:state=="loss"?Red:state=="sell"?Violet:Muted,
                 Font = strong, SecondaryFont = small, Height = 69,
@@ -345,37 +349,61 @@ internal sealed partial class SevenXWindow
     private void RenderBotWallets(Panel area, Row[] rows, int offset, bool more)
     {
         var root=BotStack(area);
+        root.SuspendLayout();
         var controls=Flow(false); controls.Dock=DockStyle.None; controls.Height=40;
         var filter=new TextBox { Width=230,AccessibleName="Buscar carteira",BackColor=Raised,ForeColor=Ink,Margin=new Padding(0,8,12,0) };
-        var previous=Compact("Anterior",false); previous.Enabled=offset>0;
-        var next=Compact("Próxima",false); next.Enabled=more;
-        previous.Click+=async delegate { await Navigate(Operations,Pages.Wallets,Math.Max(0,offset-Pages.PageSize)); };
-        next.Click+=async delegate { await Navigate(Operations,Pages.Wallets,offset+Pages.PageSize); };
-        controls.Controls.AddRange(new Control[]{filter,previous,next});
+        var previous=Compact("Anterior",false);
+        var next=Compact("Próxima",false);
+        var tally=Caption("",small,Muted); tally.Margin=new Padding(6,9,0,0);
+        controls.Controls.AddRange(new Control[]{filter,previous,next,tally});
         AddSized(root,controls);
         AddSized(root,Caption("Carteiras por última atividade registrada",strong,Ink));
-        var cards=new List<Tuple<Button,string>>();
-        foreach(Row row in rows)
+        var list=Flow(true);list.Dock=DockStyle.None;
+        AddSized(root,list);
+        var valid=rows.Where(row=>System.Text.RegularExpressions.Regex.IsMatch(Cell(row,"address"),"^0x[0-9a-fA-F]{40}$")).ToArray();
+        Action draw=delegate
         {
-            string addr=Cell(row,"address"), alias=Cell(row,"alias");
-            if (!System.Text.RegularExpressions.Regex.IsMatch(addr,"^0x[0-9a-fA-F]{40}$")) continue;
-            string shortAddr=addr.Substring(0,9)+"…"+addr.Substring(addr.Length-5);
-            var card=BotRow(alias=="–"?shortAddr:alias+"  ·  "+shortAddr,
-                "Última atividade: "+FormatValue(row,"last_activity_at")+(Cell(row,"is_watched")=="True"?"  ·  Monitorada":""),"Abrir perfil na Polymarket ↗");
-            card.Click+=delegate
+            string term=filter.Text.Trim();
+            var matching=valid.Where(row=>term.Length==0||(Cell(row,"address")+" "+Cell(row,"alias"))
+                .IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+            int last=Math.Max(0,(matching.Length-1)/WalletCardsPerPage);
+            walletVisiblePage=Math.Min(walletVisiblePage,last);
+            previous.Enabled=walletVisiblePage>0||offset>0;
+            next.Enabled=walletVisiblePage<last||more;
+            tally.Text=matching.Length==0?"0 carteiras":(walletVisiblePage*WalletCardsPerPage+1)+"–"+
+                Math.Min((walletVisiblePage+1)*WalletCardsPerPage,matching.Length)+" de "+matching.Length;
+            list.SuspendLayout();
+            Clear(list);
+            foreach(Row row in matching.Skip(walletVisiblePage*WalletCardsPerPage).Take(WalletCardsPerPage))
             {
-                try { Process.Start(new ProcessStartInfo("https://polymarket.com/profile/"+addr){UseShellExecute=true}); }
-                catch { MessageBox.Show(this,"Não foi possível abrir o perfil.",Text); }
-            };
-            cards.Add(Tuple.Create(card,addr+" "+alias));
-            AddSized(root,card);
-        }
-        filter.TextChanged+=delegate {
-            botWalletSearch=filter.Text;
-            foreach(var item in cards) item.Item1.Visible=item.Item2.IndexOf(filter.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0;
+                string addr=Cell(row,"address"), alias=Cell(row,"alias");
+                string shortAddr=addr.Substring(0,9)+"…"+addr.Substring(addr.Length-5);
+                var card=BotRow(alias=="–"?shortAddr:alias+"  ·  "+shortAddr,
+                    "Última atividade: "+FormatValue(row,"last_activity_at")+(Cell(row,"is_watched")=="True"?"  ·  Monitorada":""),"Abrir perfil na Polymarket ↗");
+                card.Click+=delegate
+                {
+                    try { Process.Start(new ProcessStartInfo("https://polymarket.com/profile/"+addr){UseShellExecute=true}); }
+                    catch { MessageBox.Show(this,"Não foi possível abrir o perfil.",Text); }
+                };
+                AddSized(list,card);
+            }
+            if(matching.Length==0) AddSized(list,Caption("Nenhuma carteira disponível.",small,Muted));
+            list.Height=Math.Max(26, list.Controls.Cast<Control>().Sum(item=>item.Height+item.Margin.Vertical));
+            list.ResumeLayout(true);
         };
         filter.Text=botWalletSearch;
-        if (cards.Count==0) AddSized(root,Caption("Nenhuma carteira disponível.",small,Muted));
+        filter.TextChanged+=delegate{botWalletSearch=filter.Text;walletVisiblePage=0;draw();};
+        previous.Click+=async delegate{
+            if(walletVisiblePage>0){walletVisiblePage--;draw();}
+            else if(offset>0){walletVisiblePage=0;await Navigate(Operations,Pages.Wallets,Math.Max(0,offset-Pages.PageSize));}
+        };
+        next.Click+=async delegate{
+            int current=walletVisiblePage;
+            walletVisiblePage++;draw();
+            if(walletVisiblePage==current&&more){walletVisiblePage=0;await Navigate(Operations,Pages.Wallets,offset+Pages.PageSize);}
+        };
+        draw();
+        root.ResumeLayout(true);
     }
 
     private void RenderEliteCards(Panel area,Page page,Row[] rows,SevenXApi session,int version,int offset)

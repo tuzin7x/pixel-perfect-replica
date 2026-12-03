@@ -144,8 +144,12 @@ Bun.serve({
         const result = await sendMenu(chat);
         return Response.json({ delivered: result.ok === true }, { status: result.ok ? 200 : 502 });
       }
-      if (path === "/internal/bank/open") return Response.json(bank.openPositions().map(r=>({id:r.id,matchId:r.match_id,
-        conditionId:r.condition_id,teamSlot:r.team_slot,odds:r.odds,entryPhase:r.entry_phase,openedAt:r.opened_at})));
+      if (path === "/internal/bank/open"||path==="/internal/bank/sales") return Response.json(
+        (path==="/internal/bank/open"?bank.openPositions():bank.unreviewedSales()).map(r=>({id:r.id,matchId:r.match_id,
+        conditionId:r.condition_id,teamSlot:r.team_slot,odds:r.odds,entryPhase:r.entry_phase,openedAt:r.opened_at,
+        contract:r.contract?JSON.parse(r.contract):null,tokenId:r.token_id,market:r.market,pick:r.pick,
+        soldCents:r.state==="sell"?r.returned_cents:null})));
+      if (path === "/internal/bank/exposure") return Response.json(bank.exposedMatches());
       if (path === "/internal/bank/snapshot") return Response.json(bank.dashboardRows().map(r=>({ id:r.id,match_id:r.match_id,
         fixture:r.fixture,market:r.market,pick:r.pick,mode:r.mode,phase:r.entry_phase,odds:r.odds,stake:STAKE_CENTS/100,
         state:r.state,opened_at:new Date(r.opened_at).toISOString(),closed_at:r.closed_at?new Date(r.closed_at).toISOString():null,
@@ -178,6 +182,7 @@ Bun.serve({
         }
       }
       if (path === "/internal/bank/entry" && validEntry(payload)) return Response.json({ status: bank.add.immediate(payload) });
+      if (path === "/internal/bank/review-sale" && validClosure(payload)) return Response.json({ reviewed:bank.reviewSale(payload) });
       if (path === "/internal/bank/close" && validClosure(payload)) return Response.json({ status: bank.close.immediate(payload) });
       return new Response(null, { status: 422 });
     }

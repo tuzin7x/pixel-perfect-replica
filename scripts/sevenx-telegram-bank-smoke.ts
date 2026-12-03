@@ -5,6 +5,19 @@ const bank = openTelegramBank(":memory:");
 const time = Date.now() - 2000;
 const row: Entry = { id: "fixture-1", fixture: "Equipe A × Equipe B", mode: "fix", market: "Série",
   pick: "Equipe A", odds: 2, link: "https://polymarket.com/event/exemplo", evidence: ["Fluxo observado"], recordedAt: time,entryPhase:"live" };
+const portfolio=openTelegramBank(":memory:");
+const marketEntry:Entry={...row,matchId:"11111111-1111-4111-8111-111111111111",conditionId:"0x"+"a".repeat(64),
+  teamSlot:1,contract:{kind:"handicap",line:-1.5},tokenId:"1".repeat(40)};
+const conflict:Entry={...marketEntry,id:"fixture-2",conditionId:"0x"+"b".repeat(64),contract:{kind:"total",line:2.5}};
+assert.ok(validEntry(marketEntry));
+assert.equal(portfolio.add.immediate(marketEntry),"recorded");
+assert.equal(portfolio.add.immediate(conflict),"fixture_exposed");
+const resale={id:marketEntry.id,kind:"sell" as const,netReturnCents:2500,evidence:["Cotação executável"],recordedAt:time+500};
+assert.equal(portfolio.close.immediate(resale),"recorded");
+assert.equal(portfolio.add.immediate(conflict),"fixture_exposed");
+assert.ok(portfolio.reviewSale({...resale,kind:"loss",netReturnCents:0,recordedAt:time+1000}));
+assert.equal(portfolio.unreviewedSales().length,0);
+assert.equal(portfolio.balance().profit,500);
 assert.equal(bank.balance().cash, 15000);
 assert.ok(validEntry(row));
 assert.ok(!validEntry({ ...row, link: "https://polymarket.com.fake/event/exemplo" }));

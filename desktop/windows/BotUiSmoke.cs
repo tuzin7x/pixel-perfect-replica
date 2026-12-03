@@ -2,7 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Row = System.Collections.Generic.Dictionary<string, object>;
 
@@ -10,7 +15,12 @@ internal static class BotUiSmoke
 {
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic;
     [STAThread]
-    private static void Main()
+    private static int Main()
+    {
+        try { Run(); return 0; }
+        catch(Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+    private static void Run()
     {
         Application.EnableVisualStyles();
         using (var app = new SevenXWindow(new Uri("https://localhost/")))
@@ -48,7 +58,72 @@ internal static class BotUiSmoke
                 throw new InvalidOperationException("O laboratório não deve usar rolagem dentro dos cartões.");
             if(visual) Save(area,"lab-visual-117");
         }
+        CheckNavigation();
         Console.WriteLine("Resultados, carteiras e laboratório renderizaram com controles acessíveis.");
+    }
+    private static void CheckNavigation()
+    {
+        AppDomain.CurrentDomain.FirstChanceException+=delegate(object sender,System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs args)
+        {
+            if(args.Exception.StackTrace!=null&&args.Exception.StackTrace.Contains("SevenXWindow"))
+                Console.Error.WriteLine(args.Exception);
+        };
+        var url=new Uri("https://7x.test/");
+        using(var session=new SevenXApi(url,new NavigationBackend()))
+        using(var window=new SevenXWindow(url))
+        {
+            Task.Run(()=>session.SignIn("navigation@example.test","fixture")).GetAwaiter().GetResult();
+            typeof(SevenXWindow).GetField("api",Instance).SetValue(window,session);
+            window.StartPosition=FormStartPosition.Manual; window.Location=new Point(-20000,-20000);
+            window.ShowInTaskbar=false; window.Show();
+            Call(window,"ShowDashboard","navigation@example.test",true);
+            Click(window,"Operações");
+            Pump(()=>Tree(window).Any(x=>x.Visible&&x.Text.Contains("Carteira Integrada 001")), "lista de carteiras com 100 registros");
+            Click(window,"Próxima");
+            Pump(()=>Tree(window).Any(x=>x.Visible&&x.Text.Contains("Carteira Integrada 016")), "página seguinte de carteiras");
+            foreach(var name in new[]{"Movimentações","Posições","Ao vivo","Resultados","Partidas encerradas","Com mercado na Polymarket",
+                "Fixers","Carteira elite","Sugestões de carteiras","7x Predict","Notificações","Ajustes","Operações"})
+            {
+                Click(window,name);
+                Application.DoEvents();
+                if(window.IsDisposed||!window.Visible)throw new InvalidOperationException("Navegação fechou o 7x em "+name);
+            }
+            try { Pump(()=>Tree(window).Any(x=>x.Visible&&x.Text.Contains("Carteira Integrada")), "retorno para Operações"); }
+            catch
+            {
+                Console.Error.WriteLine(String.Join(" | ",Tree(window).Where(x=>x.Visible && !String.IsNullOrEmpty(x.Text)).Select(x=>x.Text).Take(30)));
+                throw;
+            }
+        }
+    }
+    private static void Click(Control root,string name)
+    {
+        Tree(root).OfType<Button>().First(x=>x.Visible&&(x.AccessibleName==name||x.Text==name)).PerformClick();
+    }
+    private static void Pump(Func<bool> complete,string description)
+    {
+        var start=DateTime.UtcNow;
+        while(!complete())
+        {
+            if(DateTime.UtcNow-start>TimeSpan.FromSeconds(5))throw new InvalidOperationException(description);
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+    }
+    private sealed class NavigationBackend : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)
+        {
+            string path=request.RequestUri.AbsolutePath;
+            string data="[]";
+            if(path.EndsWith("/token",StringComparison.Ordinal))
+                data="{\"access_token\":\"fixture\",\"refresh_token\":\"fixture\",\"expires_in\":3600}";
+            else if(path.EndsWith("/wallet_addresses",StringComparison.Ordinal))
+                data=new JavaScriptSerializer().Serialize(Enumerable.Range(1,100).Select(i=>new Row {
+                    {"address","0x"+i.ToString("x40")},{"alias","Carteira Integrada "+i.ToString("000")},{"is_watched",i%2==0},
+                    {"last_activity_at",DateTimeOffset.UtcNow.ToString("o")} }).ToArray());
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(data)});
+        }
     }
     private static void Save(Control area,string name)
     {

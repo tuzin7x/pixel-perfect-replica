@@ -630,6 +630,25 @@ internal sealed partial class SevenXWindow : Form
 
     private async Task Navigate(Section section, Page page, int offset = 0)
     {
+        if(IsDisposed||Disposing)return;
+        if(InvokeRequired)
+        {
+            BeginInvoke(new Action(async delegate { await Navigate(section,page,offset); }));
+            return;
+        }
+        if(!(System.Threading.SynchronizationContext.Current is WindowsFormsSynchronizationContext))
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        try { await NavigateCore(section,page,offset); }
+        catch (Exception error)
+        {
+            if (IsDisposed || active!=section || current!=page || body==null || body.IsDisposed) return;
+            reading=false;
+            if(connection!=null&&!connection.IsDisposed)connection.Text="Não foi possível abrir "+section.Name+" · "+Explain(error);
+        }
+    }
+
+    private async Task NavigateCore(Section section, Page page, int offset)
+    {
         if (api == null || IsDisposed) return;
         active = section;
         current = page;
@@ -649,7 +668,7 @@ internal sealed partial class SevenXWindow : Form
         SevenXApi session = api;
         Panel host = body;
         TableLayoutPanel view = CreateLayout(1, section.Tabs.Length > 1 ? 3 : 2);
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 65 : 91));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 71 : 108));
         if (section.Tabs.Length > 1) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         TableLayoutPanel heading = CreateLayout(1, 1);
@@ -657,13 +676,13 @@ internal sealed partial class SevenXWindow : Form
         var headingFrame = new SectionHeader { Dock=DockStyle.Fill, Hue=hue, Margin=new Padding(0,0,0,7) };
         FlowLayoutPanel copy = Flow(true);
         copy.BackColor=Color.Transparent;
-        copy.Padding=new Padding(14,section==Home?7:6,9,4);
+        copy.Padding=new Padding(16,section==Home?11:10,9,6);
         Label label = Caption(section.Name, title, Ink);
-        label.Margin = new Padding(0, 0, 0, 4);
+        label.Margin = new Padding(0, 0, 0, 9);
         if (section != Home)
         {
             Label eyebrow = Caption(section.Symbol + "  " + section.Name.ToUpper(PtBr), small, hue);
-            eyebrow.Margin = new Padding(0, 0, 0, 3);
+            eyebrow.Margin = new Padding(0, 0, 0, 5);
             copy.Controls.Add(eyebrow);
             label.Text = page.Title;
         }
@@ -744,8 +763,16 @@ internal sealed partial class SevenXWindow : Form
             return;
         }
         Row[] rows = await ReadPage(session, page, offset);
-        if (version != requestVersion || IsDisposed || area.IsDisposed) return;
-        RenderRecords(section, page, area, session, version, offset, rows);
+        Action show=delegate
+        {
+            if (version != requestVersion || IsDisposed || area.IsDisposed || session != api) return;
+            RenderRecords(section, page, area, session, version, offset, rows);
+        };
+        if(InvokeRequired)
+        {
+            if(!IsDisposed&&!Disposing&&IsHandleCreated)Invoke(show);
+        }
+        else show();
     }
 
     private void RenderRecords(Section section, Page page, Panel area, SevenXApi session, int version, int offset, Row[] rows)

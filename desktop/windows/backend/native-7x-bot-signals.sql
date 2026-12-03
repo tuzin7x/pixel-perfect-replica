@@ -33,6 +33,8 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     'memory1',mem_a.matches,'memory2',mem_b.matches,
     'archive1',coalesce(memory_a.facts,'[]'::jsonb),'archive2',coalesce(memory_b.facts,'[]'::jsonb),
     'bomb',live.bomb_planted,'roundEvents',coalesce(round_events.events,'[]'::jsonb),
+    'mapSlot',CASE WHEN (catalog.positions->>native_7x.cito_map_slug(live.map_name))::integer=catalog.started_position
+      THEN catalog.started_position END,
     'trained',coalesce(models.m,'{}'::jsonb))
   FROM native_7x.bot_observation_input() x
   JOIN public.matches m ON m.id=(x->>'id')::uuid
@@ -51,6 +53,7 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
   LEFT JOIN native_7x.cito_live_odds latest ON latest.match_id=m.id AND latest.provider='polymarket'
     AND latest.market='h2h' AND latest.condition_id=market.b->>'condition'
   LEFT JOIN native_7x.cito_live_state live ON live.match_id=m.id
+  LEFT JOIN native_7x.cito_live_map_catalog catalog ON catalog.match_id=m.id
   LEFT JOIN LATERAL (
     SELECT jsonb_agg(to_jsonb(re)) events FROM (
       SELECT e.kind,e.round_number,e.actor,e.extra,e.official FROM native_7x.cito_game_events e
@@ -103,18 +106,24 @@ GRANT EXECUTE ON FUNCTION public.sevenx_bot_signal_input(uuid[]) TO service_role
 CREATE OR REPLACE FUNCTION native_7x.bot_settlement_inputs(p_ids uuid[])
 RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
   SELECT jsonb_build_object('id',m.id,'team1',m.team1_id,'team2',m.team2_id,'winner',m.winner_team_id,
-    'score1',m.team1_score,'score2',m.team2_score,'format',m.format,'condition',b->>'condition',
+    'score1',m.team1_score,'score2',m.team2_score,'format',m.format,'condition',lower(s.condition_id),
     'token1',b->>CASE WHEN s.provider_swapped THEN 'token2' ELSE 'token1' END,
     'token2',b->>CASE WHEN s.provider_swapped THEN 'token1' ELSE 'token2' END,
     'status',m.status,'endedAt',m.fetched_at,'fixLevel',f.level,'fixScore',f.score,
-    'rounds',logs.rounds)
+    'rounds',logs.rounds,'provider1',pa.external_id,'provider2',pb.external_id,'maps',coalesce(archive.maps,'[]'::jsonb))
   FROM public.matches m JOIN native_7x.cito_polymarket_scope s ON s.match_id=m.id
-  CROSS JOIN LATERAL jsonb_array_elements(s.poly_books) b
+  LEFT JOIN LATERAL (SELECT v b FROM jsonb_array_elements(s.poly_books) v
+     WHERE v->>'market'='h2h' AND v->>'condition'=lower(s.condition_id) LIMIT 1) series ON true
+  LEFT JOIN public.sevenx_cito_match_memory archive ON archive.cito_id=s.cito_id
+  LEFT JOIN LATERAL (SELECT e.external_id FROM public.external_ids e WHERE e.entity_type='team' AND e.source_id='cito'
+    AND e.entity_id=m.team1_id AND e.external_id IN (archive.team_a,archive.team_b) ORDER BY e.external_id LIMIT 1) pa ON true
+  LEFT JOIN LATERAL (SELECT e.external_id FROM public.external_ids e WHERE e.entity_type='team' AND e.source_id='cito'
+    AND e.entity_id=m.team2_id AND e.external_id IN (archive.team_a,archive.team_b) ORDER BY e.external_id LIMIT 1) pb ON true
   LEFT JOIN LATERAL (SELECT z.level,z.score FROM public.fix_snapshots z WHERE z.match_id=m.id ORDER BY z.as_of DESC LIMIT 1) f ON true
   LEFT JOIN LATERAL (SELECT count(*) rounds FROM native_7x.cito_game_events g WHERE g.match_id=m.id AND g.kind='round' AND g.official) logs ON true
   WHERE (SELECT auth.jwt()->>'role')='service_role' AND coalesce(cardinality(p_ids),0) BETWEEN 1 AND 50
     AND m.id=ANY(p_ids) AND m.source_id='cito' AND m.status='finished' AND m.winner_team_id IS NOT NULL
-    AND b->>'market'='h2h' AND b->>'condition'=lower(s.condition_id);
+    AND NOT coalesce((archive.fact->>'isForfeit')::boolean,false);
 $$;
 REVOKE ALL ON FUNCTION native_7x.bot_settlement_inputs(uuid[]) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION native_7x.bot_settlement_inputs(uuid[]) TO service_role;
@@ -124,6 +133,26 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $
 $$;
 REVOKE ALL ON FUNCTION public.sevenx_bot_settlement_inputs(uuid[]) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.sevenx_bot_settlement_inputs(uuid[]) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.sevenx_bot_record_book_samples(p_samples jsonb)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  IF (SELECT auth.jwt()->>'role') IS DISTINCT FROM 'service_role'
+     OR jsonb_typeof(p_samples)<>'array' OR jsonb_array_length(p_samples)>200 THEN RETURN false; END IF;
+  INSERT INTO native_7x.bot_quote_history AS q(condition_id,sample_bucket,observed_at,odd1,odd2)
+  SELECT condition,floor(at/10000.0),min(to_timestamp(at/1000.0)),max(odd1),max(odd2)
+  FROM jsonb_to_recordset(p_samples) r(condition text,at bigint,odd1 numeric,odd2 numeric)
+  WHERE condition~'^0x[0-9a-f]{64}$' AND to_timestamp(at/1000.0) BETWEEN now()-interval '2 minutes' AND now()
+    AND (odd1 IS NULL OR odd1>1) AND (odd2 IS NULL OR odd2>1)
+  GROUP BY condition,floor(at/10000.0)
+  ON CONFLICT (condition_id,sample_bucket) DO UPDATE
+    SET odd1=coalesce(q.odd1,EXCLUDED.odd1),odd2=coalesce(q.odd2,EXCLUDED.odd2)
+    WHERE (q.odd1 IS NULL AND EXCLUDED.odd1 IS NOT NULL) OR (q.odd2 IS NULL AND EXCLUDED.odd2 IS NOT NULL);
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.sevenx_bot_record_book_samples(jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_bot_record_book_samples(jsonb) TO service_role;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;
