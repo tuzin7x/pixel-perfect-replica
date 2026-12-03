@@ -22,6 +22,7 @@ type Forecast = {
   probability: number;
   teamId: string;
   observedAt: number;
+  pregameMaxAgeMs?: number;
 };
 
 type SignalInput = {
@@ -64,8 +65,9 @@ export function assessSevenXSignal(input: SignalInput) {
   if (!evidence.some(row => row.source === (mode === "fix" ? "fix" : "cito"))) {
     return { status: "evidencia_indisponivel" } as const;
   }
-  if (!forecast || !forecast.version || !forecast.teamId || !recent(forecast.observedAt, now,
-      matchStatus === "live" ? MAX_LIVE_STATE_AGE : 3 * 3600_000) ||
+  const maxForecastAge = matchStatus === "live" ? MAX_LIVE_STATE_AGE :
+    Math.min(12 * 3600_000, forecast?.pregameMaxAgeMs ?? 3 * 3600_000);
+  if (!forecast || !forecast.version || !forecast.teamId || !recent(forecast.observedAt, now, maxForecastAge) ||
       !(forecast.probability > 0.5 && forecast.probability < 1)) {
     return { status: "modelo_indisponivel" } as const;
   }

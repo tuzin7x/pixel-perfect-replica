@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SEVENX_FEATURE_VERSION, trainSevenXChallenger, type LearningExample, type SportingFeatures } from "../src/lib/engine/sevenx-learning.ts";
 import type { SevenXEvidence, SevenXMode } from "../src/lib/engine/sevenx-signal.ts";
+import { values, type Fixture as SignalFixture } from "./sevenx-bot-signal-runner.ts";
 
 type Player = { team_id: string; alive: boolean };
 type Fixture = {
@@ -47,12 +48,12 @@ const recent = (value: string | null, maxAge: number) => {
 const delta = (a: number | null, b: number | null, denominator: number) =>
   a === null || b === null ? null : Math.min(1, Math.max(-1, (a - b) / denominator));
 
-function build(f: Fixture) {
+function build(f: Fixture, enriched?: SignalFixture) {
   const upcoming = f.status === "upcoming";
   const hasRound = !upcoming && recent(f.liveAt, 30_000) && f.round1 !== null && f.round2 !== null;
   const hasPlayers = hasRound && recent(f.playersAt, 30_000) && !!f.providerTeam1 && !!f.providerTeam2 && !!f.players?.length;
   const alive = (id: string | null) => f.players?.filter(p => p.team_id === id && p.alive).length ?? 0;
-  const features: SportingFeatures = {
+  const features: SportingFeatures = enriched ? values(enriched, now) : {
     prior: f.prior ?? NaN,
     recentForm: f.formSampleA >= 3 && f.formSampleB >= 3 ? f.formA / f.formSampleA - f.formB / f.formSampleB : null,
     mapForm: null, rosterContinuity: null, rank: null,
@@ -70,8 +71,10 @@ function build(f: Fixture) {
     description: `${f.map ?? "Mapa em jogo"}, round ${f.round ?? "—"}: ${f.round1}–${f.round2}.` });
   if (hasPlayers) evidence.push({ source: "cito", observedAt: timestamp(f.playersAt),
     description: `Jogadores vivos: ${alive(f.providerTeam1)}–${alive(f.providerTeam2)}.` });
-  if (f.priorVersion && recent(f.priorAt, 24 * 3600_000)) evidence.push({ source: "model", observedAt: timestamp(f.priorAt),
-    description: `Probabilidade pré-jogo registrada por ${f.priorVersion}.` });
+  const version=enriched?.priorVersion??f.priorVersion;
+  const priorAt=enriched?.priorAt??f.priorAt;
+  if (version && recent(priorAt, 24 * 3600_000)) evidence.push({ source: "model", observedAt: timestamp(priorAt),
+    description: `Probabilidade pré-jogo registrada por ${version}.` });
   const kickoff = timestamp(f.scheduledAt);
   if (!Number.isFinite(kickoff) || !evidence.length) return [];
   const row = { match_id: f.id, phase, bucket: Math.floor(now / (upcoming ? 300_000 : 60_000)),
@@ -97,8 +100,14 @@ if (process.argv.includes("--train")) {
   console.log(JSON.stringify({ mode: "treino", eligible: rows.length,
     statuses: results.map(row => [row.mode, row.result.status]) }));
 } else {
-  const input = await (await rest("rpc/sevenx_bot_observation_input")).json() as Fixture[];
-  const records = input.flatMap(build);
+  const [input, marketFixtures] = await Promise.all([
+    rest("rpc/sevenx_bot_observation_input").then(async response => await response.json() as Fixture[]),
+    rest("rpc/sevenx_bot_signal_input", { p_ids: null })
+      .then(async response => await response.json() as SignalFixture[])
+      .catch(error => {console.warn(String(error));return [];}),
+  ]);
+  const marketById = new Map(marketFixtures.map(fixture => [fixture.id, fixture]));
+  const records = input.flatMap(fixture => build(fixture, marketById.get(fixture.id)));
   if (records.length) await rest("sevenx_bot_observations", records);
   console.log(JSON.stringify({ fixtures: input.length, observations: records.length, mode: "observacao" }));
 }
