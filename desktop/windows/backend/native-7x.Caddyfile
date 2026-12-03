@@ -2,10 +2,11 @@
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
-		Referrer-Policy no-referrer
 		Cache-Control no-store
 		-Server
 	}
+	@outside_room not path /windows/match-room
+	header @outside_room Referrer-Policy no-referrer
 
 	@login {
 		method POST
@@ -19,6 +20,7 @@
 	@read {
 		method GET
 		path /rest/v1/account_approvals /rest/v1/matches /rest/v1/pregame_opinions /rest/v1/fix_snapshots /rest/v1/wallet_addresses /rest/v1/wallet_trades /rest/v1/notifications /rest/v1/liquipedia_map_results /rest/v1/teams /rest/v1/tournaments /rest/v1/wallet_positions /rest/v1/elite_wallets /rest/v1/rpc/sevenx_ml_forecasts /rest/v1/rpc/sevenx_fix_simulation /rest/v1/rpc/sevenx_list_approvals /rest/v1/rpc/sevenx_elo_estimates /rest/v1/rpc/sevenx_ml_archive /rest/v1/rpc/sevenx_ml_registry /rest/v1/rpc/sevenx_elo_archive /rest/v1/rpc/sevenx_data_status /rest/v1/rpc/sevenx_cito_match_board /rest/v1/rpc/sevenx_cito_ranking
+		path /rest/v1/rpc/sevenx_cito_match_room
 	}
 	handle @read {
 		uri strip_prefix /rest/v1
@@ -38,6 +40,16 @@
 		reverse_proxy 127.0.0.1:17650 {
 			flush_interval -1
 		}
+	}
+
+	handle /windows/match-room {
+		header {
+			>Referrer-Policy strict-origin-when-cross-origin
+			Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://api.citoapi.com; frame-src https://player.twitch.tv https://www.youtube.com https://player.kick.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		}
+		root * /var/www/7x-match-room
+		rewrite * /index.html
+		file_server
 	}
 
 	handle /health {

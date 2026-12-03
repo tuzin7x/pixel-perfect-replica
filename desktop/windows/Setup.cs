@@ -22,6 +22,7 @@ internal static class Setup
     [STAThread]
     private static int Main(string[] args)
     {
+        MatchRoomRuntime.Register();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         try

@@ -21,6 +21,8 @@ internal sealed partial class SevenXWindow
     private Row[] recentResults = new Row[0];
     private DateTime recentChecked;
     private string fixSelection;
+    private MatchRoom matchRoom;
+    private string unavailableMatch;
 
     private async Task UpdateRanking(SevenXApi session, int version)
     {
@@ -76,6 +78,15 @@ internal sealed partial class SevenXWindow
 
     private async Task LoadLiveBoard(Panel area, SevenXApi session, int version)
     {
+        MatchRoom displayed = matchRoom;
+        if (displayed != null && !displayed.IsDisposed)
+        {
+            Row[] live = await session.Read("rpc/sevenx_cito_match_board?id=eq." + displayed.Fixture);
+            if (version != requestVersion || displayed != matchRoom || displayed.IsDisposed) return;
+            if (live.Length > 0) await displayed.Update(RoomMatch(live[0]), session);
+            else displayed.LiveUnavailable();
+            return;
+        }
         Task<Row[]> matches = session.Read("rpc/sevenx_cito_match_board");
         Task<Row[]> results = DateTime.UtcNow - recentChecked >= TimeSpan.FromSeconds(30)
             ? session.Read(Pages.Results.Query) : Task.FromResult(recentResults);
@@ -96,10 +107,16 @@ internal sealed partial class SevenXWindow
     private void RenderLiveBoard(Panel area)
     {
         if (area.IsDisposed) return;
+        Row selection = liveBoard.FirstOrDefault(row => Cell(row, "id") == selectedMatch);
+        Guid id;
+        if (selection != null && api != null && unavailableMatch != selectedMatch && Guid.TryParse(selectedMatch, out id))
+        {
+            ShowMatchRoom(area, selection, id);
+            return;
+        }
         int scroll = ScrollOffset(area);
         area.SuspendLayout();
         Clear(area);
-        Row selection = liveBoard.FirstOrDefault(row => Cell(row, "id") == selectedMatch);
         FlowLayoutPanel scroller = Flow(true);
         scroller.AutoScroll = true;
         scroller.Padding = new Padding(0, 0, 13, 12);
@@ -121,8 +138,38 @@ internal sealed partial class SevenXWindow
     {
         selectedMatch = Cell(row, "id");
         RenderLiveBoard(area);
-        var scroll = area.Controls.OfType<ScrollableControl>().First();
-        scroll.AutoScrollPosition = Point.Empty;
+        var scroll = area.Controls.OfType<ScrollableControl>().FirstOrDefault();
+        if (scroll != null) scroll.AutoScrollPosition = Point.Empty;
+    }
+
+    private Row RoomMatch(Row row)
+    {
+        return new Row(row) { { "label1", Ranked(Cell(row, "team1")) }, { "label2", Ranked(Cell(row, "team2")) } };
+    }
+
+    private async void ShowMatchRoom(Panel area, Row row, Guid id)
+    {
+        Clear(area);
+        var layout = CreateLayout(1, 2);
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var controls = Flow(false);
+        Button back = Compact("‹  Todas as partidas", false);
+        back.Click += async delegate { selectedMatch = ""; await Navigate(Home, null); };
+        controls.Controls.Add(back);
+        layout.Controls.Add(controls, 0, 0);
+        var player = new MatchRoom(id.ToString("D"));
+        matchRoom = player;
+        player.PlaybackUnavailable += delegate
+        {
+            if (area.IsDisposed || matchRoom != player) return;
+            unavailableMatch = selectedMatch;
+            RenderLiveBoard(area);
+        };
+        layout.Controls.Add(player, 0, 1);
+        area.Controls.Add(layout);
+        SevenXApi session = api;
+        await Task.WhenAll(player.Connect(), player.Update(RoomMatch(row), session));
     }
 
     private void BuildLobby(FlowLayoutPanel view, Panel area)

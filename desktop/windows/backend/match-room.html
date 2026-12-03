@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>7x Intelligence · Sala da partida</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0b0e;--card:#131419;--line:#282a32;--muted:#a4a9b5;--ink:#f6f6f9;--red:#ff456a;--blue:#48d1f4;--gold:#ffa065;--green:#54df98}
+*{box-sizing:border-box}body{margin:0;padding:7px 12px 20px;background:var(--bg);color:var(--ink);font:14px "Segoe UI",sans-serif}button,select{font:inherit;color:var(--ink);background:#1b1d24;border:1px solid #343643;border-radius:8px;padding:6px 9px}button,a,select{cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid var(--red)}a{color:inherit}h2,h3,p{margin:0}h2{font-size:22px}h3{font-size:14px}small,.muted{color:var(--muted)}.card{background:var(--card);border:1px solid var(--line);border-radius:13px;overflow:hidden;min-width:0}.heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}.hero{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:14px;margin-bottom:12px;text-align:center}.score{white-space:nowrap;font:700 25px Consolas,monospace}.hero small{display:block;margin-top:4px}.status{display:inline-block;font-size:11px;color:var(--red);margin-left:5px}.columns{display:grid;grid-template-columns:minmax(410px, 1.61fr) minmax(265px,1fr);gap:12px}.stack{display:flex;flex-direction:column;gap:12px;min-width:0}.a{color:var(--blue)}.b{color:var(--gold)}.controls{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:8px 10px}.controls a{margin-left:auto;font-size:12px}.screen{margin:0 9px 9px;position:relative;aspect-ratio:16/9;min-height:300px;background:#0b0d12;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:grid;place-items:center;color:var(--muted)}iframe{border:0;width:100%;height:100%;position:absolute;inset:0}.frame-placeholder{text-align:center;padding:12px}.body{padding:10px 12px}.round{font-weight:650;margin-bottom:8px}.rosters{display:grid;grid-template-columns:1fr 1fr;gap:7px}.team{display:flex;justify-content:space-between;gap:2px;min-width:0}.player{text-align:center;min-width:0;flex:1;font-size:11px}.portrait{display:grid;place-items:center;margin:0 auto 4px;width:34px;height:34px;overflow:hidden;border-radius:50%;background:#202330;border:1px solid currentColor;font-weight:700}.portrait img{width:100%;height:100%;object-fit:cover;object-position:top}.eliminated .portrait{filter:grayscale(1);opacity:.48}.nick{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;font-weight:600;color:var(--ink)}.hp{height:3px;margin:3px auto;background:#343641;width:85%;border-radius:99px;overflow:hidden}.hp span{display:block;height:100%;background:var(--green)}.event{padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}.record{display:grid;grid-template-columns:1.3fr .85fr .85fr;gap:6px;align-items:center;text-align:center;padding:6px 0;border-bottom:1px solid var(--line)}.record:last-child{border:0}.record span:first-child{text-align:left}.quote{padding:5px 4px;border-radius:6px;background:#202431;font:600 13px Consolas,monospace}.chance{display:flex;align-items:center;gap:12px}.circle{--pct:50%;width:74px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--blue) var(--pct),var(--gold) 0);flex:none}.circle strong{border-radius:50%;background:var(--card);display:grid;place-items:center;width:60px;height:60px;font-size:19px}.comparison{display:grid;grid-template-columns:1fr 1fr;gap:5px}.metric{text-align:center;margin:8px 0}.track{height:6px;background:#252733;border-radius:8px;overflow:hidden}.track i{display:block;height:100%;background:var(--blue);margin-left:auto}.track.right i{background:var(--gold);margin:0}.duel-heading{display:flex;justify-content:space-between;font-weight:700;gap:7px}.tabs{display:flex;gap:4px}.tabs button{flex:1;font-size:12px}.tabs [aria-selected=true]{border-color:var(--red);background:#341722}canvas{width:100%;height:76px;margin-top:6px}.series{padding:6px 0;border-bottom:1px solid var(--line);font-size:12px}.series:last-child{border:0}#analysis{font-size:12px}.stack .card{margin:0}[hidden]{display:none!important}
+.columns>.stack:first-child{position:sticky;top:7px;align-self:start}
+.team-title{display:flex;align-items:center;justify-content:center;gap:9px;min-width:0}.team-logo{width:32px;height:32px;object-fit:contain;flex:none}.team-title span{overflow:hidden;text-overflow:ellipsis}.form-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.form-col{min-width:0}.form-col+.form-col{border-left:1px solid var(--line);padding-left:12px}.form-name{padding:6px 0;font-weight:700;font-size:13px}.form-name .team-logo{width:24px;height:24px}.form-game{padding:8px 0;border-top:1px solid var(--line)}.form-opponent{display:flex;align-items:center;gap:5px;font-size:13px}.form-date,.form-event{display:block;margin:3px 0 0 26px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.form-pill{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-weight:700;background:#38232c;color:#ff8ca5;flex:none}.form-pill.win{color:#77e7a7;background:#183b2c}.form-rate{padding:7px 0;text-align:center;border-top:1px solid var(--line);font-weight:700}.direct{margin:12px 0 4px}
+@media(max-width:720px){.columns{grid-template-columns:1fr}.columns>.stack:first-child{position:static}.screen{min-height:300px}}
+</style>
+<header class="card hero"><h2 class="a team-title"><img id="logoHome" class="team-logo" alt="" hidden><span id="home"></span></h2><div><div id="series" class="score">—</div><small id="matchMeta"></small></div><h2 class="b team-title"><span id="away"></span><img id="logoAway" class="team-logo" alt="" hidden></h2></header>
+<main class="columns">
+  <section class="stack">
+    <section class="card">
+      <div class="heading"><h3>Transmissão ao vivo</h3><small>Twitch · YouTube · Kick</small></div>
+      <div class="controls"><select id="languages" aria-label="Idioma da transmissão" hidden></select><select id="channels" aria-label="Canal da transmissão" hidden></select><a id="openVideo" target="_blank" rel="noopener" hidden>Abrir canal oficial ↗</a></div>
+      <div id="screen" class="screen"><div id="streamStatus" class="frame-placeholder">Buscando transmissões…</div></div>
+    </section>
+    <section class="card">
+      <div class="heading"><h3>Acompanhamento ao vivo</h3><small id="updated">CitoAPI</small></div>
+      <div class="body"><div id="round" class="round"></div><div id="rosters" class="rosters"></div><div id="log"></div></div>
+    </section>
+  </section>
+  <section class="stack">
+    <section class="card"><div class="heading"><h3>Chance implícita</h3><small id="chanceTime"></small></div><div class="body" id="chance"></div></section>
+    <section class="card"><div class="heading"><h3>Odds da série e dos mapas</h3><small>CitoAPI</small></div><div id="odds" class="body"></div></section>
+    <section class="card"><div class="heading"><h3>Duelo dos times</h3><small>Até 10 séries anteriores</small></div><div id="duel" class="body"></div></section>
+    <section class="card"><div class="heading"><div class="tabs" role="tablist"><button role="tab" data-tab="resumo" aria-selected="true">Resumo</button><button role="tab" data-tab="mapas" aria-selected="false">Mapas</button><button role="tab" data-tab="confrontos" aria-selected="false">Confrontos</button></div></div><div id="analysis" class="body"></div></section>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const node = (tag, text, className) => { const e = document.createElement(tag); if(text != null)e.textContent=text;if(className)e.className=className;return e };
+const number = n => typeof n==="number"&&Number.isFinite(n);
+const time = value => value ? new Date(value).toLocaleTimeString("pt-BR") : "—";
+const date = value => value ? new Date(value).toLocaleDateString("pt-BR") : "—";
+const pct = n => number(n) ? Math.round(n*100)+"%" : "—";
+const price = n => number(n) ? n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}) : "—";
+const langs = new Map([["pt","Português"],["en","English"],["es","Español"],["ru","Русский"],["fr","Français"],["de","Deutsch"],["pl","Polski"],["tr","Türkçe"],["uk","Українська"],["zh","中文"]]);
+const platforms = new Map([["twitch","player.twitch.tv"],["youtube","www.youtube.com"],["kick","player.kick.com"]]);
+let detail={}, match={}, tab="resumo", streamList=[], renderedStreams, channel="", language="", playerFrame, lastPlayers=new Map(), lastRound="", lastBomb=false, events=[], oldSnapshot, oldOdds;
+const groups=[node("div",null,"team a"),node("div",null,"team b")], cards=new Map();
+const noPlayers=node("small","Aguardando cobertura de jogadores.");
+$("rosters").append(...groups,noPlayers);
+function publicUrl(value, hosts){
+  try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&hosts.includes(u.hostname)?u:null}catch{return null}
+}
+function logo(image,value){
+  const url=publicUrl(value,["api.citoapi.com"]);
+  const source=url&&/^\/(img\/m\/|api\/v1\/public\/images\/)/.test(url.pathname)?url.href:null;
+  if(!source){image.hidden=true;return}
+  if(image.src!==source){image.onerror=()=>{image.hidden=true};image.src=source;image.hidden=false}
+}
+function selectStreams(){
+  const data=streamList.filter(s=>!language||(s.language||"?")===language);
+  $("channels").replaceChildren(...data.map(s=>new Option((s.channel||s.platform)+" · "+s.platform+(s.official?" · oficial":""),s.url)));
+  const item=data.find(s=>s.url===channel)||data.find(s=>s.official)||data[0];
+  $("channels").hidden=!item;
+  $("openVideo").hidden=!item;
+  if(!item){
+    if(playerFrame)playerFrame.remove();
+    playerFrame=null;
+    $("streamStatus").hidden=false;
+    $("streamStatus").textContent=detail.loaded?"A Cito ainda não informou uma transmissão para esta partida.":"Buscando transmissões…";
+    return;
+  }
+  $("channels").value=channel=item.url;
+  $("openVideo").href=item.url;
+  $("openVideo").textContent="Abrir canal ↗";
+  const href=new URL(item.embed);
+  if(item.platform==="twitch"){href.searchParams.set("autoplay","true");href.searchParams.set("muted","true");}
+  if(item.platform==="youtube"){href.searchParams.set("autoplay","1");href.searchParams.set("mute","1");}
+  if(playerFrame&&playerFrame.src===href.href)return;
+  if(playerFrame)playerFrame.remove();
+  $("streamStatus").hidden=true;
+  playerFrame=node("iframe");playerFrame.src=href.href;playerFrame.title="Transmissão de "+(item.channel||item.platform);
+  playerFrame.allow="autoplay; fullscreen; picture-in-picture";playerFrame.allowFullscreen=true;
+  playerFrame.referrerPolicy="strict-origin-when-cross-origin";$("screen").append(playerFrame);
+}
+function refreshStreams(){
+  const list=detail.streams||[];
+  const key=JSON.stringify([list,detail.loaded]);
+  if(key===renderedStreams)return;
+  renderedStreams=key;
+  streamList=list.filter(s=>platforms.has(s.platform)&&publicUrl(s.embed,[platforms.get(s.platform)])&&
+    publicUrl(s.url,["www.twitch.tv","twitch.tv","www.youtube.com","youtube.com","youtu.be","kick.com","www.kick.com"]));
+  const values=new Set(streamList.map(s=>s.language||"?"));
+  if(!values.has(language)) language="";
+  if(!channel&&values.has("pt"))language="pt";
+  $("languages").replaceChildren(new Option("Todos os idiomas",""),...[...values].map(v=>new Option(langs.get(v)|| (v==="?"?"Idioma não informado":v.toUpperCase()),v)));
+  $("languages").hidden=values.size===0;$("languages").value=language;selectStreams();
+}
+$("languages").onchange=()=>{language=$("languages").value;selectStreams()};
+$("channels").onchange=()=>{channel=$("channels").value;selectStreams()};
+function showLive(){
+  $("home").textContent=match.label1||match.team1||"";
+  $("away").textContent=match.label2||match.team2||"";
+  logo($("logoHome"),detail.logo_a);logo($("logoAway"),detail.logo_b);
+  const hasSeries=number(match.series1)&&number(match.series2);
+  const hasRounds=number(match.round1)&&number(match.round2);
+  $("series").textContent=hasSeries?match.series1+" : "+match.series2:"—";
+  const status=match.liveUnavailable?"ACOMPANHAMENTO INDISPONÍVEL":match.status==="live"?"● AO VIVO":"AGENDADA";
+  $("matchMeta").replaceChildren(document.createTextNode((match.tournament||"CS2")+" · Mapas ganhos"),node("span",status,"status"));
+  $("updated").textContent="CitoAPI"+(match.players_at?" · jogadores "+time(match.players_at):"");
+  const rounds=hasRounds;
+  $("round").textContent=rounds?[String(match.map_name||"").replace(/^de_/,""),match.round1+" : "+match.round2,"Round "+match.current_round,match.bomb_planted?"Bomba plantada":""].filter(Boolean).join("   ·   "):"Aguardando o placar do mapa.";
+  const players=match.players||[], pictures=new Map((detail.portraits||[]).map(x=>[x.id,x.url]));
+  const current=match.map_name+":"+match.current_round, now=match.players_at||match.captured_at;
+  if(rounds&&current!==lastRound){if(lastRound)events.unshift([time(now),"Round "+match.current_round+" · "+match.round1+"–"+match.round2]);lastPlayers.clear();lastBomb=false;lastRound=current}
+  if(match.bomb_planted&&!lastBomb&&now)events.unshift([time(now),"Bomba plantada"]);lastBomb=match.bomb_planted;
+  const nextRoster=new Map();
+  for(const p of players){
+    const id=p.id||((p.team||p.side||"")+":"+p.nickname);
+    if(lastPlayers.get(id)===true&&p.alive===false)events.unshift([time(now),p.nickname+" eliminado"]);
+    nextRoster.set(id,p.alive);
+  }
+  if(players.length)lastPlayers=nextRoster;
+  events=events.slice(0,4);
+  const visible=new Set();
+  for(const p of players){
+    const id=p.id||((p.team||p.side||"")+":"+p.nickname);
+    visible.add(id);
+    const group=p.team===match.team2||!p.team&&p.side==="T"?groups[1]:groups[0];
+    if(!cards.has(id)){
+      const card=node("div",null,"player"),portrait=node("div",null,"portrait"),nickname=node("span",null,"nick");
+      const hp=node("div",null,"hp"),fill=node("span"),stats=node("small");
+      hp.append(fill);card.append(portrait,nickname,hp,stats);cards.set(id,{card,portrait,nickname,fill,stats,photo:undefined});
+    }
+    const {card,portrait,nickname,fill,stats}=cards.get(id);
+    card.classList.toggle("eliminated",p.alive===false);
+    nickname.textContent=p.nickname;
+    const url=publicUrl(pictures.get(p.id),["api.citoapi.com"]);
+    const photo=url&&/^\/(img\/m\/|api\/v1\/public\/images\/)/.test(url.pathname)?url.href:null;
+    if(cards.get(id).photo!==photo){
+      cards.get(id).photo=photo;
+      const initials=(p.nickname||"?").slice(0,2).toUpperCase();
+      portrait.textContent=initials;
+      if(photo){
+        const img=node("img");img.alt="Foto de "+p.nickname;
+        img.onload=()=>{if(cards.get(id)?.photo===photo)portrait.replaceChildren(img)};
+        img.src=photo;
+      }
+    }
+    fill.style.width=number(p.hp)?Math.min(100,Math.max(0,p.hp))+"%":"0";
+    const kd=[p.kills,p.deaths,p.assists].map(v=>number(v)?v:"—").join("/");
+    card.title=p.nickname+" · "+(p.alive===false?"Eliminado · ":"")+"HP "+(p.hp??"—")+" · A/M/A "+kd+(p.weapon?" · "+p.weapon:"");
+    stats.textContent=p.alive===false?"Eliminado":(p.hp??"—")+" HP · "+kd;
+    if(card.parentElement!==group)group.append(card);
+  }
+  for(const [id,row] of cards)if(!visible.has(id)){row.card.remove();cards.delete(id)}
+  noPlayers.hidden=players.length>0;
+  for(const group of groups)group.hidden=!players.length;
+  $("log").replaceChildren(...events.map(e=>node("div",e.join("  ·  "),"event")));
+}
+function showOdds(){
+  const key=JSON.stringify(match.odds||[]);
+  if(key===oldOdds)return;
+  oldOdds=key;
+  const order=new Map();
+  for(const q of match.odds||[]){
+    const prev=order.get(q.market);
+    if(!prev || q.provider==="prediction_market"&&prev.provider!=="prediction_market" ||
+      q.provider===prev.provider&&new Date(q.source_at)>new Date(prev.source_at))order.set(q.market,q);
+  }
+  $("odds").replaceChildren(...[...order.values()].map(q=>{
+    const row=node("div",null,"record");
+    const market=q.market==="h2h"?"Série":q.market.replace("map_h2h_","Mapa ");
+    row.title=(q.provider||"CitoAPI")+" · "+time(q.source_at)+" · "+(q.market_status==="open"?"Aberto":"Sem cotação aberta");
+    row.append(node("span",market),node("span",q.market_status==="open"?price(q.team1_odds):"—","quote a"),node("span",q.market_status==="open"?price(q.team2_odds):"—","quote b"));
+    return row;
+  }));
+  if(!order.size)$("odds").append(node("small","Aguardando cotações."));
+  const q=order.get("h2h");
+  $("chanceTime").textContent=q?time(q.source_at):"";
+  $("chance").replaceChildren();
+  if(!q||q.market_status!=="open"||!(q.team1_odds>1&&q.team2_odds>1)){ $("chance").append(node("small","Sem odds abertas para os dois times.")); return; }
+  const p=(1/q.team1_odds)/(1/q.team1_odds+1/q.team2_odds);
+  const card=node("div",null,"chance"), ring=node("div",null,"circle"), names=node("div");
+  ring.style.setProperty("--pct",pct(p));ring.append(node("strong",pct(p)));
+  names.append(node("div",match.team1+" · "+pct(p),"a"),node("div",match.team2+" · "+pct(1-p),"b"),
+    node("small","Normalizada pelas odds da série"));
+  card.append(ring,names);$("chance").append(card);
+}
+function summarize(list){
+  const f=list.reduce((v,x)=>v+x.maps_for,0),g=list.reduce((v,x)=>v+x.maps_against,0);
+  let streak=0;let running=0;
+  for(const item of list){if(item.won!==list[0].won)break;streak++}
+  return {win:list.length?list.filter(x=>x.won).length/list.length:null,maps:f+g?f/(f+g):null,streak,
+    tail:[0,...[...list].reverse().map(row=>running+=row.won?1:-1)]};
+}
+function showDuel(){
+  const a=detail.team_a||[],b=detail.team_b||[],sa=summarize(a),sb=summarize(b);
+  const heading=node("div",null,"duel-heading");
+  heading.append(node("span",match.team1,"a"),node("span",match.team2,"b"));$("duel").replaceChildren(heading);
+  if(!a.length&&!b.length){$("duel").append(node("small","Sem séries anteriores confirmadas no histórico."));return}
+  for(const [label,av,bv] of [["Vitórias",sa.win,sb.win],["Mapas ganhos",sa.maps,sb.maps],["Sequência atual",sa.streak/10,sb.streak/10]]){
+    const streak=label==="Sequência atual";
+    const format=(v,list)=>streak?(list.length?Math.round(v*10)+(list[0].won?"V":"D"):"—"):pct(v);
+    const group=node("div",null,"metric"),bars=node("div",null,"comparison");
+    group.append(node("small",format(av,a)+"   ·   "+label+"   ·   "+format(bv,b)));
+    [av,bv].forEach((v,i)=>{const track=node("div",null,"track"+(i?" right":""));const fill=node("i");fill.style.width=pct(v??0);track.append(fill);bars.append(track)});
+    group.append(bars);$("duel").append(group);
+  }
+  const chart=node("canvas");chart.width=480;chart.height=86;chart.setAttribute("aria-label","Momento: saldo acumulado de vitórias e derrotas");
+  const ctx=chart.getContext("2d"),max=Math.max(...sa.tail.map(Math.abs),...sb.tail.map(Math.abs),1);
+  ctx.strokeStyle="#424552";ctx.beginPath();ctx.moveTo(0,43);ctx.lineTo(480,43);ctx.stroke();
+  [sa.tail,sb.tail].forEach((points,i)=>{if(points.length<2)return;ctx.beginPath();ctx.strokeStyle=i?"#ffa065":"#48d1f4";ctx.lineWidth=3;
+    points.forEach((v,j)=>{const x=8+j*(464/(points.length-1)),y=43-v*35/max;j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()});
+  $("duel").append(node("small","Momento · vitórias menos derrotas"),chart);
+}
+function showAnalysis(){
+  const root=$("analysis");root.replaceChildren();
+  if(tab==="mapas"){
+    const maps=detail.map_form||[];
+    for(const row of maps){const line=node("div",null,"record");
+      line.append(node("span",row.map_name),node("span",row.a_total?pct(row.a_wins/row.a_total)+" · "+row.a_total:"—","a"),node("span",row.b_total?pct(row.b_wins/row.b_total)+" · "+row.b_total:"—","b"));root.append(line)}
+    root.prepend(node("small",maps.length?"Vitórias · nº de mapas nos últimos 90 dias · histórico 7x":"Sem mapas confirmados nesta janela."));
+  }else if(tab==="confrontos"){
+    const pair=node("div",null,"form-pair");
+    for(const [index,name,photo,history] of [[0,match.team1,detail.logo_a,detail.team_a||[]],[1,match.team2,detail.logo_b,detail.team_b||[]]]){
+      const group=node("div",null,"form-col"),heading=node("div",null,"team-title form-name "+(index?"b":"a"));
+      const image=node("img",null,"team-logo");image.alt="";image.hidden=true;logo(image,photo);
+      heading.append(image,node("span",name));group.append(heading);
+      const recent=history.slice(0,5);
+      for(const row of recent){
+        const entry=node("div",null,"form-game"),line=node("div",null,"form-opponent");
+        const badge=node("span",row.won?"V":"D","form-pill"+(row.won?" win":""));
+        badge.title=row.won?"Vitória":"Derrota";
+        line.append(badge,node("strong",row.maps_for+":"+row.maps_against),node("span","× "+row.opponent));
+        entry.append(line,node("small",date(row.scheduled_at),"form-date"));
+        if(row.tournament){const event=node("small",row.tournament,"form-event");event.title=row.tournament;entry.append(event)}
+        group.append(entry);
+      }
+      group.append(node("div",recent.length?pct(recent.filter(row=>row.won).length/recent.length)+" de vitórias":"Sem resultados no histórico","form-rate"));
+      pair.append(group);
+    }
+    root.append(pair,node("h3","Duelos diretos","direct"));
+    const direct=detail.head_to_head||[];
+    for(const row of direct) {
+      const result=node("div",null,"series");
+      result.append(node("div",row.home+" "+row.team1_score+" : "+row.team2_score+" "+row.away),
+        node("small",[date(row.scheduled_at),row.tournament].filter(Boolean).join(" · ")));
+      root.append(result);
+    }
+    if(!direct.length)root.append(node("small","Sem confrontos diretos confirmados no histórico."));
+  }else{
+    for(const [name,items] of [[match.team1,detail.team_a||[]],[match.team2,detail.team_b||[]]]){
+      const recent=items.slice(0,5),wins=recent.filter(x=>x.won).length;
+      root.append(node("div",name+" · "+(recent.length?wins+"V / "+(recent.length-wins)+"D":"Sem resultados no histórico"),"series"));
+      if(recent.length){const latest=recent[0];root.append(node("small","Última: "+(latest.won?"vitória":"derrota")+" contra "+latest.opponent+" · "+latest.maps_for+":"+latest.maps_against))}
+    }
+  }
+}
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll("[data-tab]").forEach(item=>item.setAttribute("aria-selected",item===b));showAnalysis()});
+window.chrome.webview.addEventListener("message", e=>{
+  if(!e.data||!e.data.match)return;
+  match=e.data.match;detail=e.data.detail||{};
+  refreshStreams();showLive();showOdds();
+  const snapshot=JSON.stringify([detail.team_a,detail.team_b,detail.map_form,detail.head_to_head,detail.logo_a,detail.logo_b,match.team1,match.team2]);
+  if(snapshot!==oldSnapshot){showDuel();showAnalysis();oldSnapshot=snapshot}
+});
+window.chrome.webview.postMessage("room-ready");
+</script>
+</html>

@@ -26,7 +26,7 @@ async function rpc(name: string, body: object) {
     const error = await response.json().catch(() => ({}));
     throw new Error(name + " HTTP " + response.status + " " + (error.code ?? ""));
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 
 const label = (value: unknown, max: number) => typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
@@ -100,6 +100,95 @@ async function rankings() {
 void rankings();
 setInterval(() => { void rankings(); }, 60 * 60_000);
 
+const roomHost = "7x.70-34-199-35.sslip.io";
+const videoPlatforms = new Map([
+  ["twitch", { embed: "player.twitch.tv", watch: ["www.twitch.tv", "twitch.tv"] }],
+  ["youtube", { embed: "www.youtube.com", watch: ["www.youtube.com", "youtube.com", "youtu.be"] }],
+  ["kick", { embed: "player.kick.com", watch: ["kick.com", "www.kick.com"] }],
+]);
+function officialUrl(value: unknown, hosts: string[]) {
+  if (typeof value !== "string" || value.length > 480) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port && hosts.includes(url.hostname)
+      ? url.toString() : null;
+  } catch { return null; }
+}
+
+async function cito(path: string) {
+  const response = await fetch(upstream + path, { headers, signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw new Error("Cito sala HTTP " + response.status);
+  const result = await response.json();
+  if (result.success !== true) throw new Error("Dados da sala Cito indisponíveis");
+  return result.data;
+}
+let learning = false;
+let checkingFacts = false;
+let lastFacts = 0;
+const activeMaps = new Map<string, string>();
+async function updateMatchFacts() {
+  if (checkingFacts || Date.now() - lastFacts < 10_000) return;
+  checkingFacts = true;
+  lastFacts = Date.now();
+  try {
+    const list = await cito("/live");
+    if (!Array.isArray(list)) return;
+    const entries = list.slice(0, 60).flatMap(match => {
+      const id = match.matchId ?? match.id;
+      if (typeof id !== "string" || !/^cs2-match-\d+$/.test(id)) return [];
+      const teams = match.teams ?? {};
+      return [{
+        id, score1: int(match.score?.team1 ?? match.team1Score, 5),
+        score2: int(match.score?.team2 ?? match.team2Score, 5),
+        logo1: teams.team1LogoIsPlaceholder ? null : officialUrl(teams.team1DarkUiLogoUrl ?? teams.team1LogoUrl, ["api.citoapi.com"]),
+        logo2: teams.team2LogoIsPlaceholder ? null : officialUrl(teams.team2DarkUiLogoUrl ?? teams.team2LogoUrl, ["api.citoapi.com"]),
+      }];
+    });
+    if (entries.length) await rpc("receive_match_facts", { entries });
+  } catch (error) { console.warn(String(error)); }
+  finally { checkingFacts = false; }
+}
+void updateMatchFacts();
+setInterval(() => { void updateMatchFacts(); }, 65_000);
+async function updateRoomMetadata() {
+  if (learning) return;
+  learning = true;
+  try {
+    const [work] = await rpc("room_work", {});
+    if (!work) return;
+    if (work.player_ids.length) {
+      const ids: string[] = work.player_ids;
+      const profiles = await cito("/players?ids=" + encodeURIComponent(ids.join(",")));
+      if (!Array.isArray(profiles)) throw new Error("Formato dos perfis da Cito inválido");
+      const byId = new Map(profiles.map(profile => [profile.id, profile]));
+      const entries = ids.filter(id => byId.has(id)).map(id => {
+        const profile = byId.get(id);
+        return { id, url: profile.imageIsPlaceholder === true ? null : officialUrl(profile.imageUrl, ["api.citoapi.com"]) };
+      });
+      if (entries.length) await rpc("receive_portraits", { entries });
+    }
+    await Promise.allSettled(work.match_ids.map(async (id: string) => {
+      try {
+        const data = await cito("/matches/" + encodeURIComponent(id) + "/streams?parent=" + roomHost);
+        if (!Array.isArray(data?.streams)) return;
+        const entries = data.streams.slice(0, 40).flatMap((stream: any) => {
+          const platform = videoPlatforms.get(stream.platform);
+          if (!platform || stream.kind === "clip" || stream.kind === "video") return [];
+          const url = officialUrl(stream.url, platform.watch);
+          const embed = officialUrl(stream.embedUrl, [platform.embed]);
+          if (!url || !embed || stream.platform === "youtube" && !new URL(embed).pathname.startsWith("/embed/")) return [];
+          return [{ platform: stream.platform, url, embed, channel: label(stream.label ?? stream.channel, 80),
+            language: label(stream.language, 16), official: stream.official === true }];
+        });
+        await rpc("receive_broadcasts", { cito_match: id, entries });
+      } catch (error) { console.warn(String(error)); }
+    }));
+  } catch (error) { console.warn(String(error)); }
+  finally { learning = false; }
+}
+void updateRoomMetadata();
+setInterval(() => { void updateRoomMetadata(); }, 65_000);
+
 function receive(value: any, rooms: Set<string>) {
   const data = value.data ?? value.match ?? value;
   const id = data.matchId ?? value.matchId;
@@ -124,6 +213,10 @@ function receive(value: any, rooms: Set<string>) {
   const map = label(typeof rawMap === "object" ? rawMap?.name : rawMap, 40);
   const round = int(data.currentRound, 200);
   if (map === null || round === null) return;
+  if (activeMaps.get(id) !== map) {
+    activeMaps.set(id, map);
+    void updateMatchFacts();
+  }
   const score1 = int(data.roundScore?.team1 ?? (value.type === "cs2.live.update" ? data.team1Score : null), 200);
   const score2 = int(data.roundScore?.team2 ?? (value.type === "cs2.live.update" ? data.team2Score : null), 200);
   if (score1 !== null && score2 !== null) enqueue(id, "", data.capturedAt, "receive_live", {
@@ -131,6 +224,7 @@ function receive(value: any, rooms: Set<string>) {
   });
   if (!Array.isArray(data.players)) return;
   const roster = data.players.slice(0, 20).filter((p: any) => p && label(p.nickname, 80)).map((p: any) => ({
+    id: typeof p.id === "string" && /^cs2-player-[0-9]+$/.test(p.id) ? p.id : null,
     nickname: label(p.nickname, 80), team_id: label(p.teamId, 50), side: label(p.side, 10), alive: flag(p.alive),
     hp: int(p.hp, 100), kills: int(p.kills, 200), deaths: int(p.deaths, 200), assists: int(p.assists, 200),
     money: int(p.money, 100000), weapon: label(p.weapon, 40),
@@ -155,6 +249,7 @@ async function connect() {
       const removed = [...rooms].filter(id => !next.has(id));
       const added = [...next].filter(id => !rooms.has(id));
       if (removed.length) ws.send(JSON.stringify({ action: "unsubscribe", rooms: removed.map(id => "match:" + id) }));
+      removed.forEach(id => activeMaps.delete(id));
       if (added.length) ws.send(JSON.stringify({ action: "subscribe", rooms: added.map(id => "match:" + id), odds }));
       rooms.clear();
       next.forEach(id => rooms.add(id));

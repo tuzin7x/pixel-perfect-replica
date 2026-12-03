@@ -9,6 +9,17 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_live_state (
   bomb_planted boolean,
   captured_at timestamptz NOT NULL
 );
+CREATE TABLE IF NOT EXISTS native_7x.cito_room_match_facts (
+  match_id uuid PRIMARY KEY REFERENCES native_7x.cito_polymarket_scope(match_id),
+  series1 integer CHECK (series1 BETWEEN 0 AND 5),
+  series2 integer CHECK (series2 BETWEEN 0 AND 5),
+  logo_a text,
+  logo_b text,
+  checked_at timestamptz NOT NULL
+);
+ALTER TABLE native_7x.cito_room_match_facts ENABLE ROW LEVEL SECURITY;
+CREATE OR REPLACE TRIGGER sevenx_native_event AFTER INSERT OR UPDATE ON native_7x.cito_room_match_facts
+  FOR EACH ROW EXECUTE FUNCTION native_7x.publish_change();
 ALTER TABLE native_7x.cito_live_state ENABLE ROW LEVEL SECURITY;
 CREATE OR REPLACE TRIGGER sevenx_native_event AFTER INSERT OR UPDATE ON native_7x.cito_live_state
   FOR EACH STATEMENT EXECUTE FUNCTION native_7x.publish_change();
@@ -225,7 +236,7 @@ BEGIN
   PERFORM native_7x.enforce_approval();
   RETURN QUERY
   SELECT m.id,a.name,b.name,t.name,CASE WHEN l.match_id IS NOT NULL OR p.match_id IS NOT NULL THEN 'live' ELSE m.status::text END,
-    m.scheduled_at,m.team1_score::integer,m.team2_score::integer,
+    m.scheduled_at,COALESCE(f.series1,m.team1_score::integer),COALESCE(f.series2,m.team2_score::integer),
     l.map_name,l.current_round,l.round1,l.round2,l.bomb_planted,l.captured_at,
     p.captured_at,
     COALESCE((SELECT jsonb_agg(player || jsonb_build_object('team', CASE player->>'team_id'
@@ -238,6 +249,7 @@ BEGIN
   JOIN public.teams a ON a.id=m.team1_id
   JOIN public.teams b ON b.id=m.team2_id
   LEFT JOIN public.tournaments t ON t.id=m.tournament_id
+  LEFT JOIN native_7x.cito_room_match_facts f ON f.match_id=m.id
   LEFT JOIN native_7x.cito_live_state l ON l.match_id=m.id AND l.captured_at>now()-interval '20 minutes'
   LEFT JOIN native_7x.cito_live_players p ON p.match_id=m.id AND p.captured_at>now()-interval '20 minutes'
     AND (l.match_id IS NULL OR l.map_name=p.map_name AND l.current_round=p.current_round)

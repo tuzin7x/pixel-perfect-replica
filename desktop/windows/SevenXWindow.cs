@@ -39,7 +39,7 @@ internal sealed partial class SevenXWindow : Form
     private readonly Func<SevenXApi> openSession;
     private readonly NotifyIcon tray = new NotifyIcon();
     private readonly Timer poll = new Timer { Interval = 30000 };
-    private readonly Timer liveTick = new Timer { Interval = 1000 };
+    private readonly Timer liveTick = new Timer { Interval = 250 };
     private readonly JavaScriptSerializer snapshot = new JavaScriptSerializer();
     private readonly HashSet<string> known = new HashSet<string>();
     private readonly Dictionary<Section, Button> links = new Dictionary<Section, Button>();
@@ -532,8 +532,8 @@ internal sealed partial class SevenXWindow : Form
         SevenXApi session = api;
         Clear(body);
         TableLayoutPanel view = CreateLayout(1, section.Tabs.Length > 1 ? 3 : 2);
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 63 : 72));
-        if (section.Tabs.Length > 1) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 51));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 63 : 87));
+        if (section.Tabs.Length > 1) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         TableLayoutPanel heading = CreateLayout(2, 1);
         heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -541,21 +541,37 @@ internal sealed partial class SevenXWindow : Form
         FlowLayoutPanel copy = Flow(true);
         Label label = Caption(section.Name, title, Ink);
         label.Margin = new Padding(0, 0, 0, 4);
+        if (section != Home)
+        {
+            Label eyebrow = Caption(section.Symbol + "  " + section.Name.ToUpper(PtBr), small, Accent);
+            eyebrow.Margin = new Padding(0, 0, 0, 3);
+            copy.Controls.Add(eyebrow);
+            label.Text = page.Title;
+        }
         copy.Controls.Add(label);
-        if (section != Home) copy.Controls.Add(Caption(section.Subtitle, regular, Muted));
+        if (section != Home) copy.Controls.Add(Caption(page.Detail, small, Muted));
         heading.Controls.Add(copy, 0, 0);
         Button reload = Action("Atualizar", false);
         reload.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         reload.Margin = new Padding(0, 10, 0, 0);
-        reload.Click += async delegate { await Navigate(section, page, offset); };
+        reload.Click += async delegate
+        {
+            if (section == Home && matchRoom != null && !matchRoom.IsDisposed)
+            {
+                liveDirty = true;
+                await RefreshLive();
+            }
+            else await Navigate(section, page, offset);
+        };
         heading.Controls.Add(reload, 1, 0);
         view.Controls.Add(heading, 0, 0);
         if (section.Tabs.Length > 1)
         {
             FlowLayoutPanel tabs = Flow(false);
+            tabs.AutoScroll = true;
             foreach (Page tab in section.Tabs)
             {
-                Button item = Action(tab.Title, tab == page);
+                Button item = Compact(tab.Title, tab == page);
                 item.AccessibleName = tab.Title;
                 item.Click += async delegate { await Navigate(section, tab); };
                 tabs.Controls.Add(item);
@@ -564,7 +580,7 @@ internal sealed partial class SevenXWindow : Form
         }
         Panel area = section == Home
             ? new Panel { BackColor = Canvas }
-            : new RoundPanel(18) { Surface = Card, Outline = CardBorder, Padding = new Padding(2) };
+            : new RoundPanel(14) { Surface = Card, Outline = CardBorder, Padding = new Padding(8) };
         area.Dock = DockStyle.Fill;
         area.Margin = new Padding(0, 0, 0, 8);
         visibleArea = area;
@@ -675,7 +691,8 @@ internal sealed partial class SevenXWindow : Form
         if (api == null || reading || pageOffset != 0 || visibleArea == null || visibleArea.IsDisposed ||
             visibleSearch != null && visibleSearch.Focused) return;
         double age = (DateTime.UtcNow - lastRead).TotalSeconds;
-        if (age < (active == Home ? 1.5 : 3) || (!liveDirty && age < (liveConnected ? 30 : 10))) return;
+        double minimum = matchRoom != null && !matchRoom.IsDisposed ? 0.25 : active == Home ? 1.5 : 3;
+        if (age < minimum || (!liveDirty && age < (liveConnected ? 30 : 10))) return;
         liveDirty = false;
         int version = requestVersion;
         reading = true;
@@ -725,7 +742,8 @@ internal sealed partial class SevenXWindow : Form
             Padding = new Padding(17, 13, 12, 9), Margin = new Padding(0, 0, column == 2 ? 0 : 12, 12) };
         FlowLayoutPanel captionsPanel = Flow(true);
         captionsPanel.BackColor = Color.Transparent;
-        Control[] captions = { Caption(key, strong, Muted), Caption(value, metric, Violet), Caption(note, small, Muted) };
+        Control[] captions = { Caption(key, small, Muted), Caption(value, metric, column == 0 ? Ink : column == 1 ? Green : Accent),
+            Caption(note, small, Muted) };
         captionsPanel.Controls.AddRange(captions);
         tile.Controls.Add(captionsPanel);
         if (target != null)
@@ -737,6 +755,68 @@ internal sealed partial class SevenXWindow : Form
             }
         }
         grid.Controls.Add(tile, column, 0);
+    }
+
+    private TableLayoutPanel PageSummaries(Page page, Row[] rows)
+    {
+        string[] labels, values, notes;
+        if (page == Pages.Simulation)
+        {
+            int won = rows.Count(row => Cell(row, "result") == "won");
+            int settled = won + rows.Count(row => Cell(row, "result") == "lost");
+            decimal profit = rows.Where(row => row["profit"] != null).Sum(row => Convert.ToDecimal(row["profit"]));
+            labels = new[] { "Entradas", "Acertos", "Saldo simulado" };
+            values = new[] { rows.Length.ToString(PtBr), won + " / " + settled, "US$ " + profit.ToString("+0.00;-0.00;0.00", PtBr) };
+            notes = new[] { "Simulações mais recentes", "Entradas encerradas", "Resultado após taxas" };
+        }
+        else if (page == Pages.Results)
+        {
+            labels = new[] { "Séries na página", "Encerradas hoje", "Com placar" };
+            values = new[] { rows.Length.ToString(PtBr), rows.Count(row => BoardDate(row, "scheduled_at").Date == DateTime.Today).ToString(PtBr),
+                rows.Count(row => Cell(row, "team1_score") != "–" && Cell(row, "team2_score") != "–").ToString(PtBr) };
+            notes = new[] { "Resultados oficiais do histórico", "Horário local", "Cobertura do arquivo" };
+        }
+        else if (page == Pages.Alerts)
+        {
+            int unread = rows.Count(Unread);
+            labels = new[] { "Recebidas", "Não lidas", "Lidas" };
+            values = new[] { rows.Length.ToString(PtBr), unread.ToString(PtBr), (rows.Length - unread).ToString(PtBr) };
+            notes = new[] { "Notificações recentes", "Na sua conta", "Marcadas como lidas" };
+        }
+        else if (page == Pages.Wallets)
+        {
+            labels = new[] { "Carteiras na página", "Monitoradas", "Atividade registrada" };
+            values = new[] { rows.Length.ToString(PtBr), rows.Count(row => Cell(row, "is_watched") == "True").ToString(PtBr),
+                rows.Count(row => Cell(row, "last_activity_at") != "–").ToString(PtBr) };
+            notes = new[] { "Endereços acompanhados", "Marcadas no terminal", "Horário da última atividade disponível" };
+        }
+        else if (page == Pages.Elo || page == Pages.ML)
+        {
+            int won = rows.Count(row => Cell(row, "outcome") == "won");
+            int lost = rows.Count(row => Cell(row, "outcome") == "lost");
+            labels = new[] { "Registros na página", "Acertos", "Erros" };
+            values = new[] { rows.Length.ToString(PtBr), won.ToString(PtBr), lost.ToString(PtBr) };
+            notes = new[] { page == Pages.Elo ? "Motor Elo" : "Modelos ML", "Resultados registrados", "Resultados registrados" };
+        }
+        else if (page == Pages.DataStatus)
+        {
+            labels = new[] { "Fontes e arquivos", "Canal de atualizações", "Último registro" };
+            values = new[] { rows.Length.ToString(PtBr), liveConnected ? "Conectado" : "Consulta", rows.Select(row => BoardDate(row, "checked_at"))
+                .Where(date => date != DateTimeOffset.MinValue).Select(date => date).DefaultIfEmpty().Max().ToString("dd/MM HH:mm", PtBr) };
+            notes = new[] { "Monitorados na VPS", "7x Intelligence", "Horário local" };
+        }
+        else if (page == Pages.Elite)
+        {
+            labels = new[] { "Carteiras na página", "Identificadas com nota", "Adicionadas hoje" };
+            values = new[] { rows.Length.ToString(PtBr), rows.Count(row => Cell(row, "note") != "–").ToString(PtBr),
+                rows.Count(row => BoardDate(row, "created_at").Date == DateTime.Today).ToString(PtBr) };
+            notes = new[] { "Lista compartilhada", "Notas disponíveis", "Horário local" };
+        }
+        else return null;
+        TableLayoutPanel grid = MetricGrid();
+        grid.Margin = new Padding(12, 0, 12, 0);
+        for (int i = 0; i < labels.Length; i++) AddMetric(grid, i, labels[i], values[i], notes[i], null, null);
+        return grid;
     }
 
     private void RenderPage(Panel area, Section section, Page page, Row[] rows, SevenXApi session, int version, int offset, bool hasNext)
@@ -758,21 +838,14 @@ internal sealed partial class SevenXWindow : Form
             return;
         }
         bool paged = Pages.AllowsPaging(page);
-        int gridRow = page == Pages.Simulation ? 2 : 1;
+        TableLayoutPanel summaries = PageSummaries(page, rows);
+        int gridRow = summaries == null ? 1 : 2;
         TableLayoutPanel layout = CreateLayout(1, gridRow + (paged ? 2 : 1));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 57));
-        if (page == Pages.Simulation)
+        if (summaries != null)
         {
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 136));
-            TableLayoutPanel metrics = MetricGrid();
-            metrics.Margin = new Padding(14, 0, 14, 0);
-            int won = rows.Count(row => Equals(row["result"], "won"));
-            int settled = won + rows.Count(row => Equals(row["result"], "lost"));
-            decimal profit = rows.Where(row => row["profit"] != null).Sum(row => Convert.ToDecimal(row["profit"]));
-            AddMetric(metrics, 0, "Entradas", rows.Length.ToString(PtBr), "Simulações mais recentes", null, null);
-            AddMetric(metrics, 1, "Acertos", won + " / " + settled, "Entradas encerradas", null, null);
-            AddMetric(metrics, 2, "Saldo simulado", "US$ " + profit.ToString("+0.00;-0.00;0.00", PtBr), "Resultado após taxas", null, null);
-            layout.Controls.Add(metrics, 0, 1);
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
+            layout.Controls.Add(summaries, 0, 1);
         }
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         if (paged) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
@@ -782,13 +855,13 @@ internal sealed partial class SevenXWindow : Form
             Padding = new Padding(11, 8, 11, 6), Margin = new Padding(0, 3, 10, 0) };
         TextBox search = new TextBox { Dock = DockStyle.Fill, AccessibleName = "Buscar nesta lista", BackColor = Raised,
             ForeColor = Ink, BorderStyle = BorderStyle.None };
-        search.Enter += delegate { searchField.Outline = Violet; searchField.Invalidate(); };
+        search.Enter += delegate { searchField.Outline = Accent; searchField.Invalidate(); };
         search.Leave += delegate { searchField.Outline = Line; searchField.Invalidate(); };
         searchField.Controls.Add(search);
         visibleSearch = search;
         Label tally = Caption("", small, Muted);
         tally.Margin = new Padding(0, 9, 10, 0);
-        Button clear = Action("Limpar", false);
+        Button clear = Compact("Limpar", false);
         clear.Click += delegate { search.Clear(); search.Focus(); };
         Label searchLabel = Caption(paged ? "Buscar nesta página" : "Buscar", small, Ink);
         searchLabel.Margin = new Padding(0, 9, 8, 0);

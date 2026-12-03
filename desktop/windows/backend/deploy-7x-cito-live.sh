@@ -7,6 +7,9 @@ cd "$root"
 pg() { docker exec -i 7x-platform-db psql -Xq -U supabase_admin -d sevenx -v ON_ERROR_STOP=1 "$@"; }
 pg < native-7x-cito.sql
 pg < native-7x-cito-live.sql
+pg < native-7x-match-room.sql
+install -d -m 0755 /var/www/7x-match-room
+install -m 0644 match-room.html /var/www/7x-match-room/index.html
 install -m 0644 7x-cito-live.ts "$release/scripts/7x-cito-live.ts"
 install -m 0644 7x-vps-events.ts "$release/scripts/7x-vps-events.ts"
 cat >/etc/systemd/system/sevenx-cito-live.service <<'UNIT'
@@ -55,10 +58,33 @@ assert original.count(marker)==1
 prefix, site=original.split(marker)
 assert not any(line and not line[0].isspace() and line!='}' for line in site.splitlines())
 old='/rest/v1/rpc/sevenx_data_status'
-endpoints=['/rest/v1/rpc/sevenx_cito_match_board', '/rest/v1/rpc/sevenx_cito_ranking', '/rest/v1/elite_wallets']
+endpoints=['/rest/v1/rpc/sevenx_cito_match_board', '/rest/v1/rpc/sevenx_cito_ranking', '/rest/v1/elite_wallets',
+           '/rest/v1/rpc/sevenx_cito_match_room']
 assert site.count(old) == 1
 missing=[path for path in endpoints if path not in site.split()]
-target.write_text(prefix+marker+site.replace(old,' '.join([old]+missing)))
+site=site.replace(old,' '.join([old]+missing))
+if 'header @outside_room Referrer-Policy no-referrer' not in site:
+    assert site.count('\t\tReferrer-Policy no-referrer\n')==1
+    site=site.replace('\t\tReferrer-Policy no-referrer\n','')
+    site='\n\t@outside_room not path /windows/match-room\n\theader @outside_room Referrer-Policy no-referrer\n'+site
+site=site.replace('\t\t\tReferrer-Policy strict-origin-when-cross-origin',
+                  '\t\t\t>Referrer-Policy strict-origin-when-cross-origin')
+if 'handle /windows/match-room {' not in site:
+    player='''
+	handle /windows/match-room {
+		header {
+			>Referrer-Policy strict-origin-when-cross-origin
+			Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://api.citoapi.com; frame-src https://player.twitch.tv https://www.youtube.com https://player.kick.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		}
+		root * /var/www/7x-match-room
+		rewrite * /index.html
+		file_server
+	}
+
+'''
+    assert site.count('\thandle /health {')==1
+    site=site.replace('\thandle /health {',player+'\thandle /health {')
+target.write_text(prefix+marker+site)
 PY
 caddy validate --config "$candidate" --adapter caddyfile
 cmp -s "$before" "$conf"
