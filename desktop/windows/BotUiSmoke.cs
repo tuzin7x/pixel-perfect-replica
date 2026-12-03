@@ -56,6 +56,19 @@ internal static class BotUiSmoke
             Check(area,"Fluxo recente");
             if(Tree(area).OfType<TextBox>().Any(text=>text.Multiline))
                 throw new InvalidOperationException("O laboratório não deve usar rolagem dentro dos cartões.");
+            var draft=new Row(match);
+            draft["veto"]=new[]{
+                new Row{{"order",2},{"action","pick"},{"teamName","Equipe A"},{"map","dust2"}},
+                new Row{{"order",1},{"action","ban"},{"teamName","Equipe B"},{"map","inferno"}},
+                new Row{{"order",3},{"action","decider"},{"map","cache"}}
+            };
+            draft["series_maps"]=new[]{new Row{{"slot",1},{"map","dust2"},{"status","finished"},{"score1",13},{"score2",9}}};
+            string veto=(string)typeof(SevenXWindow).GetMethod("LabVeto",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{draft});
+            if(!veto.StartsWith("1. Equipe B baniu Inferno.")||!veto.Contains("Equipe A escolheu Dust II")||!veto.Contains("Cache ficou como decisivo"))
+                throw new InvalidOperationException("O veto oficial deve manter ordem, times e ações.");
+            string maps=(string)typeof(SevenXWindow).GetMethod("LabMapList",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{draft});
+            if(!maps.Contains("Mapa 1 · Dust II · Encerrado · 13–9"))
+                throw new InvalidOperationException("A lista do Laboratório deve mostrar o placar do mapa oficial.");
             if(visual) Save(area,"lab-visual-117");
             var analyzed=new Row {{"id","fixture-predict"},{"team1","Equipe A"},{"team2","Equipe B"},{"mode","live"},
                 {"category","modelo_indisponivel"},{"context",new Row{{"event","Copa de teste"},{"format","BO3"}}},

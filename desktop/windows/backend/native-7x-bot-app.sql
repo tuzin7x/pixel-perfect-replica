@@ -1,5 +1,78 @@
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS native_7x.cito_lab_maps (
+  cito_id text PRIMARY KEY CHECK (cito_id ~ '^cs2-match-[0-9]{1,16}$'),
+  phase text NOT NULL CHECK (phase IN ('upcoming','live','finished','cancelled')),
+  veto_status text NOT NULL CHECK (veto_status IN ('complete','pending','unavailable','forfeit_no_veto','unconfirmed')),
+  maps jsonb NOT NULL CHECK (jsonb_typeof(maps)='array' AND jsonb_array_length(maps)<=5),
+  checked_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE native_7x.cito_lab_maps ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON native_7x.cito_lab_maps FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.sevenx_cito_lab_maps_queue()
+RETURNS TABLE(cito_id text,match_id uuid,scheduled_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  WITH candidates AS (
+    SELECT s.cito_id,m.id AS match_id,m.scheduled_at,m.status::text AS phase
+    FROM native_7x.cito_polymarket_scope s JOIN public.matches m ON m.id=s.match_id
+    WHERE m.status IN ('live','upcoming','finished') AND m.scheduled_at BETWEEN now()-interval '24 hours' AND now()+interval '36 hours'
+    UNION ALL
+    SELECT f.cito_id,NULL::uuid,f.scheduled_at,'upcoming' FROM public.sevenx_cito_future f
+    WHERE f.scheduled_at BETWEEN now()-interval '6 hours' AND now()+interval '36 hours'
+    UNION ALL
+    SELECT z.cito_id,NULL::uuid,z.starts_at,'finished' FROM public.sevenx_cito_match_memory z
+    WHERE z.ends_at>=now()-interval '24 hours'
+  ), chosen AS (
+    SELECT DISTINCT ON (q.cito_id) q.* FROM candidates q
+    ORDER BY q.cito_id,(q.match_id IS NOT NULL) DESC,(q.phase='finished') DESC
+  )
+  SELECT q.cito_id,q.match_id,q.scheduled_at FROM chosen q
+  LEFT JOIN native_7x.cito_lab_maps old ON old.cito_id=q.cito_id
+  WHERE (SELECT auth.jwt()->>'role')='service_role' AND (
+    old.cito_id IS NULL OR old.checked_at < now()-CASE
+      WHEN q.phase='finished' AND old.phase<>'finished' THEN interval '1 minute'
+      WHEN old.phase IN ('finished','cancelled') AND old.veto_status IN ('complete','forfeit_no_veto') THEN interval '30 days'
+      WHEN old.phase IN ('finished','cancelled') THEN interval '1 hour'
+      WHEN q.phase='live' OR old.phase='live' THEN interval '2 minutes'
+      WHEN q.scheduled_at<=now()+interval '90 minutes' THEN interval '5 minutes'
+      ELSE interval '4 hours' END)
+  ORDER BY CASE WHEN q.phase='live' OR old.phase='live' THEN 0
+    WHEN q.phase='upcoming' AND q.scheduled_at BETWEEN now()-interval '45 minutes' AND now()+interval '90 minutes' THEN 1
+    WHEN q.phase='finished' THEN 2 ELSE 3 END,old.checked_at NULLS FIRST,q.scheduled_at DESC
+  LIMIT 16;
+$$;
+REVOKE ALL ON FUNCTION public.sevenx_cito_lab_maps_queue() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_cito_lab_maps_queue() TO service_role;
+
+CREATE OR REPLACE FUNCTION public.sevenx_save_cito_lab_maps(p_match text,p_phase text,p_status text,p_maps jsonb,p_veto jsonb DEFAULT NULL)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE local_match uuid;
+BEGIN
+  IF (SELECT auth.jwt()->>'role') IS DISTINCT FROM 'service_role'
+    OR p_match IS NULL OR p_match !~ '^cs2-match-[0-9]{1,16}$'
+    OR jsonb_typeof(p_maps) IS DISTINCT FROM 'array' OR jsonb_array_length(p_maps)>5 THEN RETURN false; END IF;
+  SELECT s.match_id INTO local_match FROM native_7x.cito_polymarket_scope s WHERE s.cito_id=p_match;
+  IF p_status='complete' THEN
+    IF jsonb_typeof(p_veto) IS DISTINCT FROM 'object' THEN RETURN false; END IF;
+    INSERT INTO public.cito_series_vetoes(cito_match_id,match_id,best_of,cito_team1_id,cito_team2_id,series_status,
+      steps,veto_hash,provider_announced_at,source_url)
+    VALUES(p_match,local_match,(p_veto->>'bestOf')::smallint,p_veto->>'team1',p_veto->>'team2',p_phase,p_veto->'steps',
+      p_veto->>'hash',(p_veto->>'announcedAt')::timestamptz,'https://api.citoapi.com/api/v1/cs2/matches/'||p_match||'/veto')
+    ON CONFLICT (cito_match_id,veto_hash) DO NOTHING;
+  END IF;
+  INSERT INTO native_7x.cito_lab_maps AS old(cito_id,phase,veto_status,maps)
+  VALUES(p_match,p_phase,p_status,p_maps)
+  ON CONFLICT(cito_id) DO UPDATE SET phase=EXCLUDED.phase,checked_at=now(),
+    veto_status=CASE WHEN old.veto_status='complete' THEN 'complete' ELSE EXCLUDED.veto_status END,
+    maps=CASE WHEN EXCLUDED.maps='[]'::jsonb THEN old.maps ELSE EXCLUDED.maps END
+  WHERE old.phase NOT IN ('finished','cancelled') OR EXCLUDED.phase IN ('finished','cancelled');
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.sevenx_save_cito_lab_maps(text,text,text,jsonb,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_save_cito_lab_maps(text,text,text,jsonb,jsonb) TO service_role;
+
 DROP FUNCTION IF EXISTS public.sevenx_bot_app_feed(text,uuid);
 DROP FUNCTION IF EXISTS native_7x.bot_app_feed(text,uuid);
 CREATE OR REPLACE FUNCTION native_7x.bot_app_feed(p_mode text,p_fixture uuid)
@@ -217,11 +290,20 @@ BEGIN
   PERFORM native_7x.enforce_approval();
   RETURN QUERY SELECT * FROM native_7x.bot_result_matches(true);
   RETURN QUERY SELECT jsonb_build_object('id',md5('7x-cito:'||f.cito_id)::uuid,'team1',f.fact->>'team1Name',
-    'team2',f.fact->>'team2Name','tournament',f.fact->>'eventName','status','upcoming','format','BO'||coalesce(f.fact->>'format',''),
-    'at',f.scheduled_at,'market_count',0,'category','sem_mercado') FROM public.sevenx_cito_future f
-  WHERE f.scheduled_at>now() AND f.scheduled_at<=now()+interval '36h'
+    'team2',f.fact->>'team2Name','tournament',f.fact->>'eventName','status',coalesce(lm.phase,'upcoming'),
+    'format','BO'||coalesce(f.fact->>'format',''),'at',f.scheduled_at,'market_count',0,'category','sem_mercado')
+  FROM public.sevenx_cito_future f LEFT JOIN native_7x.cito_lab_maps lm ON lm.cito_id=f.cito_id
+  WHERE f.scheduled_at BETWEEN now()-interval '6 hours' AND now()+interval '36 hours'
+    AND (lm.phase='live' OR (coalesce(lm.phase,'upcoming')='upcoming' AND f.scheduled_at>now()))
     AND NOT EXISTS(SELECT FROM native_7x.cito_polymarket_scope s WHERE s.cito_id=f.cito_id)
-  ORDER BY f.scheduled_at,f.cito_id LIMIT 150;
+  ORDER BY (lm.phase='live') DESC NULLS LAST,f.scheduled_at,f.cito_id LIMIT 150;
+  RETURN QUERY SELECT jsonb_build_object('id',md5('7x-cito:'||r.cito_id)::uuid,'team1',r.fact->>'team1Name',
+    'team2',r.fact->>'team2Name','tournament',r.fact->>'eventName','status','finished','format','BO'||coalesce(r.fact->>'format',''),
+    'at',r.ends_at,'market_count',0,'category','sem_mercado')
+  FROM public.sevenx_cito_match_memory r
+  WHERE r.ends_at>=now()-interval '24 hours'
+    AND NOT EXISTS(SELECT FROM native_7x.cito_polymarket_scope s WHERE s.cito_id=r.cito_id)
+  ORDER BY r.ends_at DESC LIMIT 150;
 END;
 $$;
 REVOKE ALL ON FUNCTION native_7x.bot_lab_board() FROM PUBLIC,anon,authenticated;
@@ -240,17 +322,19 @@ BEGIN
     'market',s.condition_id,'fix',fix.payload,'telemetry',lc.context->'cito','prices',lc.context->'polymarket',
     'odds1',CASE WHEN book.market_status='open' THEN book.team1_odds END,
     'odds2',CASE WHEN book.market_status='open' THEN book.team2_odds END,
-    'veto',veto.steps,'wallets',wallets.payload,'players',lineup.payload,'history',decisions.payload)
+    'veto',veto.steps,'veto_status',lm.veto_status,'series_maps',lm.maps,
+    'wallets',wallets.payload,'players',lineup.payload,'history',decisions.payload)
   FROM public.matches m JOIN public.teams a ON a.id=m.team1_id JOIN public.teams b ON b.id=m.team2_id
   LEFT JOIN public.tournaments t ON t.id=m.tournament_id
   LEFT JOIN native_7x.cito_team_art la ON la.team_id=m.team1_id LEFT JOIN native_7x.cito_team_art lb ON lb.team_id=m.team2_id
   LEFT JOIN native_7x.cito_polymarket_scope s ON s.match_id=m.id
+  LEFT JOIN native_7x.cito_lab_maps lm ON lm.cito_id=s.cito_id
   LEFT JOIN native_7x.bot_live_context lc ON lc.match_id=m.id
   LEFT JOIN native_7x.cito_live_odds book ON book.match_id=m.id AND book.market='h2h' AND book.provider='polymarket'
     AND book.source_at>=now()-interval '5 minutes' AND m.status IN ('live','upcoming')
   LEFT JOIN LATERAL (SELECT jsonb_build_object('score',z.score,'level',z.level,'reasons',z.reasons,'volume',z.total_usd,'at',z.as_of) payload
     FROM public.fix_snapshots z WHERE z.match_id=m.id ORDER BY z.as_of DESC LIMIT 1) fix ON true
-  LEFT JOIN LATERAL (SELECT z.steps FROM public.cito_series_vetoes z WHERE z.match_id=m.id AND z.known_at<=now()
+  LEFT JOIN LATERAL (SELECT z.steps FROM public.cito_series_vetoes z WHERE (z.match_id=m.id OR z.cito_match_id=s.cito_id) AND z.known_at<=now()
     ORDER BY z.known_at DESC LIMIT 1) veto ON true
   LEFT JOIN LATERAL (SELECT jsonb_agg(to_jsonb(w) ORDER BY w.at DESC) payload FROM (
     SELECT tr.timestamp AS at,wa.address,wa.alias,tr.outcome,tr.side,tr.price,tr.value_usd,
@@ -274,11 +358,24 @@ BEGIN
   IF NOT FOUND THEN
     RETURN QUERY SELECT jsonb_build_object('id',p_fixture,'team1',f.fact->>'team1Name','team2',f.fact->>'team2Name',
       'tournament',f.fact->>'eventName','stage',f.fact->>'stageName','format','BO'||coalesce(f.fact->>'format',''),
-      'status','upcoming','history',jsonb_build_array(jsonb_build_object('mode','pre_match','category','sem_mercado',
+      'status',coalesce(lm.phase,'upcoming'),'veto',veto.steps,'veto_status',lm.veto_status,'series_maps',lm.maps,
+      'history',jsonb_build_array(jsonb_build_object('mode','pre_match','category','sem_mercado',
         'observed_at',f.observed_at,'details',jsonb_build_object('evidence',jsonb_build_array(jsonb_build_object('description',
         CASE WHEN f.prior IS NULL THEN 'Agenda CitoAPI registrada. Memória de times ainda insuficiente.' ELSE
         concat('Forma recente registrada antes do início. Estimativa inicial, time 1: ',round(f.prior*100,1),'%. Sem mercado verificado.') END))))))
-    FROM public.sevenx_cito_future f WHERE md5('7x-cito:'||f.cito_id)::uuid=p_fixture;
+    FROM public.sevenx_cito_future f LEFT JOIN native_7x.cito_lab_maps lm ON lm.cito_id=f.cito_id
+    LEFT JOIN LATERAL (SELECT z.steps FROM public.cito_series_vetoes z WHERE z.cito_match_id=f.cito_id ORDER BY z.known_at DESC LIMIT 1) veto ON true
+    WHERE md5('7x-cito:'||f.cito_id)::uuid=p_fixture
+      AND NOT EXISTS(SELECT FROM public.sevenx_cito_match_memory r WHERE r.cito_id=f.cito_id);
+  END IF;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT jsonb_build_object('id',p_fixture,'team1',r.fact->>'team1Name','team2',r.fact->>'team2Name',
+      'tournament',r.fact->>'eventName','stage',r.fact->>'stageName','format','BO'||coalesce(r.fact->>'format',''),
+      'status','finished','score1',r.fact->'score1','score2',r.fact->'score2',
+      'veto',veto.steps,'veto_status',lm.veto_status,'series_maps',coalesce(nullif(lm.maps,'[]'::jsonb),r.maps))
+    FROM public.sevenx_cito_match_memory r LEFT JOIN native_7x.cito_lab_maps lm ON lm.cito_id=r.cito_id
+    LEFT JOIN LATERAL (SELECT z.steps FROM public.cito_series_vetoes z WHERE z.cito_match_id=r.cito_id ORDER BY z.known_at DESC LIMIT 1) veto ON true
+    WHERE md5('7x-cito:'||r.cito_id)::uuid=p_fixture;
   END IF;
 END;
 $$;

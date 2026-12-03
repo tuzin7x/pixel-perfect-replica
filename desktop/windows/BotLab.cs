@@ -177,7 +177,9 @@ internal sealed partial class SevenXWindow
             LabText(labDetail,"Índice Fix",score+"\n"+(reasons.Length>0?reasons+"\n":"")+"Sinal de mercado. Não comprova manipulação.",Accent);
         }
         else LabText(labDetail,"Índice Fix","Ainda sem leitura de fluxo suficiente.",Accent);
-        LabText(labDetail,"Mapas, veto e jogadores",LabMatchStatus(live)+"\n"+LabVeto(row)+"\n"+LabPlayers(row,live),Cyan);
+        if(labQuestion!="Mapas e jogadores")
+            LabText(labDetail,"Mapas, veto e jogadores",LabMatchStatus(live)+"\n"+LabMapList(row)+
+                (Children(row,"veto").Length>0?"\nVeto oficial disponível em Mapas e jogadores.":"\n"+LabVeto(row)),Cyan);
         AddSized(labDetail,Caption("Movimentações recentes",strong,Green));
         foreach(Row trade in trades.Take(6))
         {
@@ -222,9 +224,47 @@ internal sealed partial class SevenXWindow
     private static string LabVeto(Row row)
     {
         var steps=Children(row,"veto");
-        return steps.Length==0?"Veto ainda indisponível":string.Join("  ·  ",steps.Take(7).Select(step=>{
+        if(steps.Length==0)
+        {
+            switch(Cell(row,"veto_status"))
+            {
+                case "pending":return "O veto ainda não foi publicado pela CitoAPI.";
+                case "unavailable":return "A CitoAPI não publicou o veto desta partida.";
+                case "forfeit_no_veto":return "Partida decidida por W.O. sem veto.";
+                case "unconfirmed":return "A CitoAPI ainda não confirmou a sequência completa do veto.";
+                default:return "Aguardando a consulta do veto na CitoAPI.";
+            }
+        }
+        return string.Join("\n",steps.OrderBy(s=>BotNumber(s,"order")).Select(step=>{
             string map=Cell(step,"mapName"); if(map=="–") map=Cell(step,"map");
-            return Cell(step,"action")+" "+map;
+            string team=Cell(step,"teamName");
+            string number=Cell(step,"order")+". ";
+            string action=Cell(step,"action");
+            string title=LabMapName(map);
+            if(action=="decider")return number+title+" ficou como decisivo.";
+            return number+(team=="–"?"":team+" ")+(action=="ban"?(team=="–"?"Banimento de ":"baniu "):
+                (team=="–"?"Escolha de ":"escolheu "))+title+".";
+        }));
+    }
+
+    private static string LabMapName(string value)
+    {
+        if(value=="–")return value;
+        string name=value.StartsWith("de_",StringComparison.OrdinalIgnoreCase)?value.Substring(3):value;
+        return name.Equals("dust2",StringComparison.OrdinalIgnoreCase)?"Dust II":PtBr.TextInfo.ToTitleCase(name.ToLower(PtBr));
+    }
+
+    private static string LabMapList(Row row)
+    {
+        var maps=Children(row,"series_maps").OrderBy(m=>BotNumber(m,"slot")).ToArray();
+        if(maps.Length==0)return "A CitoAPI ainda não informou os mapas da série.";
+        return string.Join("\n",maps.Select(map=>{
+            string score1=Cell(map,"score1"),score2=Cell(map,"score2");
+            string status=Cell(map,"status");
+            string label=Cell(map,"forfeit")=="True"?"W.O.":status=="live"?"Ao vivo":status=="not_played"?"Não disputado":
+                status=="finished"||status=="–"&&score1!="–"&&score2!="–"?"Encerrado":"A iniciar";
+            bool showScore=(status=="live"||label=="Encerrado"||label=="W.O.")&&score1!="–"&&score2!="–";
+            return "Mapa "+Cell(map,"slot")+" · "+LabMapName(Cell(map,"map"))+" · "+label+(showScore?" · "+score1+"–"+score2:"");
         }));
     }
 
@@ -249,6 +289,13 @@ internal sealed partial class SevenXWindow
             actions.Controls.Add(select,actions.Controls.Count,0);
         }
         AddSized(labDetail,actions);
+        if(labQuestion=="Mapas e jogadores")
+        {
+            LabText(labDetail,"Mapas da série",LabMapList(row),Cyan);
+            LabText(labDetail,"Veto oficial · CitoAPI",LabVeto(row),Violet);
+            LabText(labDetail,"Jogadores",LabPlayers(row,LabObject(row,"telemetry")),Green);
+            return;
+        }
         var history=Children(row,"history");
         var latest=history.FirstOrDefault(r=>Cell(r,"category")=="entrada_simulada") ?? history.FirstOrDefault();
         string answer;
@@ -257,7 +304,6 @@ internal sealed partial class SevenXWindow
             case "Quem entrou?":
                 answer=string.Join("\n",Children(row,"wallets").Take(7).Select(w=>Cell(w,"outcome")+" · US$ "+Cell(w,"value_usd")+(Cell(w,"elite")=="True"?" · Elite":"")));
                 break;
-            case "Mapas e jogadores": answer=LabVeto(row)+"\n"+LabPlayers(row,LabObject(row,"telemetry")); break;
             case "O que mudou?": answer=string.Join("\n",history.Take(7).Select(h=>FormatValue(h,"observed_at")+" · "+BotLabel(Cell(h,"mode"))+" · "+BotLabel(Cell(h,"category")))); break;
             default:
                 answer=latest==null?"O bot ainda não registrou uma análise desta partida.":BotLabel(Cell(latest,"category"))+"\n"+

@@ -1,0 +1,10 @@
+[Unit]
+Description=7x Intelligence map and veto schedule
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+Unit=sevenx-cito-veto.service
+
+[Install]
+WantedBy=timers.target
