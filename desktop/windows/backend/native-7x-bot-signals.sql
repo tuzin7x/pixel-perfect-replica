@@ -32,6 +32,7 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     'flow1',flow.a,'flow2',flow.b,'elite1',flow.ea,'elite2',flow.eb,'similar1',flow.sa,'similar2',flow.sb,
     'memory1',mem_a.matches,'memory2',mem_b.matches,
     'archive1',coalesce(memory_a.facts,'[]'::jsonb),'archive2',coalesce(memory_b.facts,'[]'::jsonb),
+    'bomb',live.bomb_planted,'roundEvents',coalesce(round_events.events,'[]'::jsonb),
     'trained',coalesce(models.m,'{}'::jsonb))
   FROM native_7x.bot_observation_input() x
   JOIN public.matches m ON m.id=(x->>'id')::uuid
@@ -49,6 +50,14 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     AND b->>'condition'=lower(s.condition_id) LIMIT 1) market ON true
   LEFT JOIN native_7x.cito_live_odds latest ON latest.match_id=m.id AND latest.provider='polymarket'
     AND latest.market='h2h' AND latest.condition_id=market.b->>'condition'
+  LEFT JOIN native_7x.cito_live_state live ON live.match_id=m.id
+  LEFT JOIN LATERAL (
+    SELECT jsonb_agg(to_jsonb(re)) events FROM (
+      SELECT e.kind,e.round_number,e.actor,e.extra,e.official FROM native_7x.cito_game_events e
+      WHERE e.match_id=m.id AND e.map_name=live.map_name AND e.official AND e.kind IN ('round','defuse')
+      ORDER BY e.occurred_at DESC LIMIT 36
+    ) re
+  ) round_events ON m.status='live'
   LEFT JOIN LATERAL (
     SELECT count(*) matches FROM (SELECT h.id FROM public.matches h WHERE h.source_id='cito' AND h.status='finished'
       AND m.team1_id IN (h.team1_id,h.team2_id) AND h.scheduled_at<m.scheduled_at

@@ -106,7 +106,7 @@
     </section>
   </section>
   <section class="stack">
-    <section class="card"><div class="heading"><h3>Chance implícita</h3><small id="chanceTime"></small></div><div class="body" id="chance"></div></section>
+    <section class="card"><div class="heading"><h3>Chance do 7x · mapa atual</h3><small id="chanceTime"></small></div><div class="body" id="chance"></div></section>
     <section class="card"><div class="heading"><h3>Odds da série e dos mapas</h3><small>Polymarket</small></div><div id="odds" class="body"></div></section>
     <section class="card"><div class="heading"><h3>7x Intelligence</h3><small>Análise da partida</small></div><div id="botAnalysis" class="body"></div></section>
     <section class="card"><div class="heading"><h3>Duelo dos times</h3><small>Até 10 séries anteriores</small></div><div id="duel" class="body"></div></section>
@@ -114,6 +114,7 @@
   </section>
 </main>
 <script>
+/* SEVENX_LIVE_MAP_ENGINE */
 "use strict";
 const $ = id => document.getElementById(id);
 const node = (tag, text, className) => { const e = document.createElement(tag); if(text != null)e.textContent=text;if(className)e.className=className;return e };
@@ -497,17 +498,53 @@ function showOdds(){
     return row;
   }));
   if(!order.size)$("odds").append(node("small","Aguardando cotações."));
-  const q=order.get("h2h");
-  $("chanceTime").textContent=q?time(q.source_at):"";
-  $("chance").replaceChildren();
-  if(!q||q.market_status!=="open"||!(q.team1_odds>1&&q.team2_odds>1)){ $("chance").append(node("small","Sem odds abertas para os dois times.")); return; }
-  const p=(1/q.team1_odds)/(1/q.team1_odds+1/q.team2_odds);
-  const card=node("div",null,"chance"), ring=node("div",null,"circle"), names=node("div");
-  ring.style.setProperty("--pct",pct(p));ring.append(node("strong",pct(p)));
-  names.append(node("div",match.team1+" · "+pct(p),"a"),node("div",match.team2+" · "+pct(1-p),"b"),
-    node("small","Normalizada pelas odds da série"));
-  card.append(ring,names);$("chance").append(card);
 }
+let chanceFrame;
+function showMapChance(){
+  const now=Date.now(), scoreAt=Date.parse(match.captured_at), playersAt=Date.parse(match.players_at);
+  const freshScore=now-scoreAt<=30000&&scoreAt-now<=2000;
+  const freshPlayers=now-playersAt<=15000&&playersAt-now<=2000;
+  const slug=cleanMap(match.map_name);
+  const events=slug?currentMapEvents():[];
+  const values=[match.id,match.status,match.liveUnavailable,slug,match.round1,match.round2,match.current_round,
+    match.bomb_planted,match.round_clock,match.captured_at,freshScore,freshPlayers,match.players_at,
+    match.team1,match.team2,events];
+  const key=JSON.stringify(values);
+  if(key===chanceFrame)return;
+  chanceFrame=key;
+  const root=$("chance");
+  $("chanceTime").textContent="";
+  const ready=match.status==="live"&&!match.liveUnavailable&&freshScore&&slug&&match.team1&&match.team2&&
+    (match.round1+match.round2>0||match.round_clock>0||events.some(e=>e.kind==="kill"||e.kind==="plant"));
+  const end=events.some(e=>e.official===true&&e.round_number===match.current_round&&
+    (e.kind==="defuse"||e.extra==="Bomba explodiu"));
+  const result=ready&&typeof sevenxLiveMap==="function"?sevenxLiveMap({a:match.round1,b:match.round2,
+    round:match.current_round,teams:[match.team1,match.team2],events,
+    players:freshPlayers?match.players||[]:[],bomb:match.bomb_planted===true&&!end}):null;
+  if(!result){
+    root.replaceChildren(node("small", match.status==="live"?"Aguardando o placar do mapa em tempo real.":"A chance aparece durante o mapa."));
+    return;
+  }
+  const p=result.chance;
+  const percentage=Math.round(p*100);
+  const card=node("div",null,"chance"), ring=node("div",null,"circle"), names=node("div");
+  ring.style.setProperty("--pct",percentage+"%");ring.append(node("strong",percentage+"%"));
+  $("chanceTime").textContent=time(match.captured_at);
+  const side=result.currentSide;
+  names.append(node("div",match.team1+(side?" · "+side:"")+" · "+percentage+"%","a"),
+    node("div",match.team2+(side?" · "+(side==="CT"?"TR":"CT"):"")+" · "+(100-percentage)+"%","b"));
+  const factors=["Placar do mapa"];
+  if(result.performance)factors.push("kills e mortes");
+  if(result.observingRound)factors.push(result.alive.join(" × ")+" vivos e HP");
+  names.append(node("small",factors.join(" · ")),node("small","Modelo ao vivo 7x · CitoAPI"));
+  if(result.nextSide){
+    const note=result.nextSideEdge>0?" · favorece "+match.team1:result.nextSideEdge<0?" · favorece "+match.team2:"";
+    names.append(node("small",match.team1+" vira para "+result.nextSide+" em "+result.remainingOnSide+
+      (result.remainingOnSide===1?" round":" rounds")+note));
+  }
+  card.append(ring,names);root.replaceChildren(card);
+}
+setInterval(()=>{if(match.id)showMapChance()},2000);
 function quoteChip(value,direction,status,side){
   const open=status==="open"&&number(value);
   const movement=open&&direction>0?"up":open&&direction<0?"down":"neutral";
@@ -588,7 +625,7 @@ function resetRoom(){
   if(playerFrame)playerFrame.remove();
   playerFrame=null;
   consultedLives=false;videoPlatform=channel=language="";
-  streamList=[];renderedStreams=oldSnapshot=oldOdds=oldLog=oldBotAnalysis=null;
+  streamList=[];renderedStreams=oldSnapshot=oldOdds=oldLog=oldBotAnalysis=chanceFrame=null;
   roundClockSample=null;showRoundClock=false;
   for(const id of ["screen","streamControls","streamStatus","liveSearchLinks"])$(id).hidden=true;
   for(const row of cards.values())row.card.remove();
@@ -616,12 +653,12 @@ function keepCurrentScore(next){
 window.chrome.webview.addEventListener("message", e=>{
   if(e.data?.reset){resetRoom();return}
   if(e.data?.delta){
-    if(e.data.delta.id===match.id){match=keepCurrentScore({...match,...e.data.delta});showLive()}
+    if(e.data.delta.id===match.id){match=keepCurrentScore({...match,...e.data.delta});showLive();showMapChance()}
     return;
   }
   if(!e.data||!e.data.match)return;
   match=keepCurrentScore(e.data.match);detail=e.data.detail||{};streamRefresh=e.data.streamRefresh===true;
-  refreshStreams();showLive();showOdds();
+  refreshStreams();showLive();showOdds();showMapChance();
   const signals=detail.bot_analysis||[];
   const decisions={sinal_simulado:"EV positivo em avaliação",entrada_simulada:"Entrada simulada",sem_valor:"Sem valor na odd atual",cotacao_indisponivel:"Aguardando cotação",modelo_indisponivel:"Aguardando leitura do modelo",fix_sem_gatilho:"Sem gatilho Fix",telemetria_indisponivel:"Aguardando telemetria"};
   const modes={pre_match:"Pré-match",live:"Ao vivo",fix:"Fix"};

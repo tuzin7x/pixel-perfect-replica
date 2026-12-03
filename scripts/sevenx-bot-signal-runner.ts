@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assessSevenXSignal, type SevenXEvidence, type SevenXMode } from "../src/lib/engine/sevenx-signal.ts";
 import { predictSevenXChallenger, type SportingFeatures } from "../src/lib/engine/sevenx-learning.ts";
+import { sevenxLiveMap } from "../src/lib/engine/sevenx-live-map.ts";
+import { seriesFromMaps } from "../src/lib/engine/live-win-prob.ts";
 import type { EnsembleModel } from "../src/lib/engine/ensemble.ts";
 import { marketFair1, MAX_DIVERGENCE, netAsk, takerFeePerShare } from "../src/lib/engine/value-ledger.ts";
 import type { Entry, Closure } from "./sevenx-telegram-bank.ts";
@@ -18,7 +20,9 @@ type Fixture = {
   formA:number; formB:number; formSampleA:number; formSampleB:number; memory1:number; memory2:number;
   archive1:HistoricMatch[];archive2:HistoricMatch[];
   providerTeam1:string|null;providerTeam2:string|null;playersAt:string|null;
-  players:{id:string;team_id:string;nickname:string;alive:boolean}[]|null;
+  players:(Parameters<typeof sevenxLiveMap>[0]["players"][number] & {id:string;team_id:string;nickname:string})[]|null;
+  roundEvents:(Parameters<typeof sevenxLiveMap>[0]["events"][number] & {extra?:string})[];
+  bomb:boolean|null;
   flow1:number|null; flow2:number|null; elite1:number|null; elite2:number|null; similar1:number|null; similar2:number|null;
   fixLevel:string|null; fixSide:"A"|"B"|null; fixScore:number|null; fixAt:string|null; fixReasons:unknown;
   trained:Partial<Record<SevenXMode,{model:EnsembleModel;featureVersion:string}>>;
@@ -84,6 +88,18 @@ function values(f:Fixture):SportingFeatures {
     eliteFlow:directional(f.elite1,f.elite2),similarFlow:directional(f.similar1,f.similar2),sideSwitches:null };
 }
 
+function currentMap(f:Fixture,now:number) {
+  if (f.status!=="live"||!f.map||!finite(f.round1)||!finite(f.round2)||!finite(f.round)) return null;
+  const playerAge=now-stamp(f.playersAt);
+  const events=f.roundEvents??[];
+  const bombEnded=events.some(e=>e.round_number===f.round&&(e.kind==="defuse"||e.extra==="Bomba explodiu"));
+  const players=playerAge>=0&&playerAge<=15_000?(f.players??[]).map(player=>({
+    ...player,team:player.team_id&&player.team_id===f.providerTeam1?f.team1:player.team_id&&player.team_id===f.providerTeam2?f.team2:undefined
+  })):[];
+  return sevenxLiveMap({a:f.round1,b:f.round2,round:f.round,teams:[f.team1,f.team2],
+    players,events,bomb:f.bomb===true&&!bombEnded});
+}
+
 function forecast(f:Fixture,mode:SevenXMode,features:SportingFeatures, now:number) {
   const baseAt=stamp(f.priorAt),currentAt=stamp(f.liveAt);
   if (!(features.prior>0&&features.prior<1)||!Number.isFinite(baseAt)) return null;
@@ -92,17 +108,35 @@ function forecast(f:Fixture,mode:SevenXMode,features:SportingFeatures, now:numbe
   let p=features.prior;
   const trained=f.trained[mode];
   let version=f.priorVersion??"elo-pré-jogo";
+  let learned=false;
   if (trained?.model) {
-    try { p=predictSevenXChallenger(trained.model,mode,features); version=trained.featureVersion+" · ML experimental"; } catch { /* Fallback identified in the evidence. */ }
+    try { p=predictSevenXChallenger(trained.model,mode,features); version=trained.featureVersion+" · ML"; learned=true; }
+    catch { /* Use the active statistical model when the learned profile cannot predict. */ }
   }
-  if (isLive&&!version.endsWith("ML experimental")) {
+  const live=isLive?currentMap(f,now):null;
+  if (isLive&&!learned) {
     const prior=range(features.prior,.07,.93);
-    const advantage=range(number(features.roundScore)*2.3+number(features.seriesScore)*2.4,-2.6,2.6);
-    p=1/(1+Math.exp(-(Math.log(prior/(1-prior))+advantage)));
-    version+=" · ajuste inicial pelo placar da Cito";
+    const bestOf=Number(f.format?.toUpperCase().replace(/^BO/,""));
+    if (live&&(bestOf===1||bestOf===3||bestOf===5)&&finite(f.series1)&&finite(f.series2)&&
+        Math.max(f.series1,f.series2)<(bestOf+1)/2) {
+      let low=0, high=1;
+      for(let step=0;step<16;step++){
+        const mid=(low+high)/2;
+        if(seriesFromMaps(0,0,bestOf,mid)<prior)low=mid;
+        else high=mid;
+      }
+      const future=(low+high)/2;
+      p=live.chance*seriesFromMaps(f.series1+1,f.series2,bestOf,future)
+        +(1-live.chance)*seriesFromMaps(f.series1,f.series2+1,bestOf,future);
+      version="7x ao vivo · mapa Cito e força pré-jogo";
+    } else {
+      const advantage=range(number(features.roundScore)*2.3+number(features.seriesScore)*2.4,-2.6,2.6);
+      p=1/(1+Math.exp(-(Math.log(prior/(1-prior))+advantage)));
+      version+=" · placar Cito";
+    }
   }
   const pick1=p>=.5;
-  return {version,probability:pick1?p:1-p,teamId:pick1?f.team1:f.team2,observedAt:isLive?currentAt:baseAt};
+  return {version,probability:pick1?p:1-p,teamId:pick1?f.team1:f.team2,observedAt:isLive?currentAt:baseAt,live};
 }
 
 async function connections() {
@@ -194,6 +228,11 @@ export async function runSevenXSignals(ids:string[]|null=null) {
       const first=prediction?.teamId===f.team1;
       const observed=first?book1:book2;
       const evidence=facts(f,mode,now);
+      if (prediction?.live) {
+        const map=prediction.live;
+        evidence.push({source:"model",observedAt:prediction.observedAt,description:
+          `Chance do mapa para ${f.team1Name}: ${(100*map.chance).toFixed(1)}%.${map.currentSide?` Lado atual: ${map.currentSide}.`:""}${map.alive?` Jogadores vivos: ${map.alive.join(" × ")}.`:""}`});
+      }
       const decision=assessSevenXSignal({mode,matchStatus:f.status,kickoff:stamp(f.scheduledAt),now,
         forecast:prediction,evidence,fix:f.fixLevel&&f.fixSide?{level:f.fixLevel,teamId:f.fixSide==="A"?f.team1:f.team2,observedAt:stamp(f.fixAt)}:null,
         quote:observed&&prediction&&f.quoteOpen!==false?{...observed,source:"polymarket",conditionId:f.condition,teamId:prediction.teamId,observedAt:pricedAt}:null});
@@ -214,7 +253,7 @@ export async function runSevenXSignals(ids:string[]|null=null) {
     if (!market || market.closed || !/^[a-z0-9-]{1,180}$/i.test(slug) || Date.now()-pricedAt>20_000) continue;
     const pick1=primary.teamId===f.team1;
     const group=candidates.filter(c=>c.teamId===primary.teamId);
-    const evidence=["Simulação experimental · referência de modelo em avaliação.",
+    const evidence=["Entrada simulada · modelo ativo do 7x.",
       `Modos concordantes: ${group.map(c=>modeLabels[c.mode]).join(" · ")}. Modelo: ${primary.modelVersion}.`,
       `Probabilidade ${(100*primary.probability).toFixed(1)}% · compra ${(100*primary.ask).toFixed(1)}¢ · custo com taxa ${(100*primary.cost).toFixed(1)}¢ · EV +${(100*primary.edge).toFixed(1)}%.`,
       ...Array.from(new Set(group.flatMap(c=>c.evidence.map(e=>e.description)))).slice(0,8)];
