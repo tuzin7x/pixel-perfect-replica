@@ -52,6 +52,27 @@
 		file_server
 	}
 
+	@windows_update {
+		method GET HEAD
+		path_regexp ^/windows/update/(manifest[.]json|7x-[0-9]+[.][0-9]+[.][0-9]+[.]exe)$
+	}
+	handle @windows_update {
+		uri strip_prefix /windows/update
+		root * /var/www/7x-windows-update
+		file_server
+	}
+
+	@team_logo {
+		method GET HEAD
+		path_regexp ^/windows/team-logo/[a-f0-9]{64}[.]png$
+	}
+	handle @team_logo {
+		header Cache-Control "public, max-age=2592000, immutable"
+		uri strip_prefix /windows/team-logo
+		root * /var/www/7x-team-logos
+		file_server
+	}
+
 	handle /health {
 		respond "7x Intelligence" 200
 	}

@@ -13,6 +13,24 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_portraits (
 ALTER TABLE native_7x.cito_broadcasts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE native_7x.cito_portraits ENABLE ROW LEVEL SECURITY;
 
+CREATE OR REPLACE FUNCTION public.sevenx_cito_pending_art()
+RETURNS TABLE(team_id uuid,remote_url text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT art.team_id,art.remote_url FROM native_7x.cito_team_art art
+  WHERE auth.jwt()->>'role'='service_role' AND art.file_name IS NULL
+    AND EXISTS(SELECT 1 FROM native_7x.cito_polymarket_scope s JOIN public.matches m ON m.id=s.match_id
+      WHERE s.verified_at>now()-interval '30 minutes' AND art.team_id IN(m.team1_id,m.team2_id))
+  LIMIT 60;
+$$;
+CREATE OR REPLACE FUNCTION public.sevenx_cito_save_art(team uuid,url text,asset text)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
+  UPDATE native_7x.cito_team_art SET file_name=asset
+  WHERE auth.jwt()->>'role'='service_role' AND team_id=team AND remote_url=url
+    AND asset ~ '^[a-f0-9]{64}[.]png$';
+$$;
+REVOKE ALL ON FUNCTION public.sevenx_cito_pending_art(),public.sevenx_cito_save_art(uuid,text,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_cito_pending_art(),public.sevenx_cito_save_art(uuid,text,text) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.sevenx_cito_room_work()
 RETURNS TABLE (match_ids jsonb, player_ids jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$

@@ -8,6 +8,8 @@
 :root{color-scheme:dark;--bg:#0a0b0e;--card:#131419;--line:#282a32;--muted:#a4a9b5;--ink:#f6f6f9;--red:#ff456a;--blue:#48d1f4;--gold:#ffa065;--green:#54df98}
 *{box-sizing:border-box}body{margin:0;padding:7px 12px 20px;background:var(--bg);color:var(--ink);font:14px "Segoe UI",sans-serif}button,select{font:inherit;color:var(--ink);background:#1b1d24;border:1px solid #343643;border-radius:8px;padding:6px 9px}button,a,select{cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid var(--red)}a{color:inherit}h2,h3,p{margin:0}h2{font-size:22px}h3{font-size:14px}small,.muted{color:var(--muted)}.card{background:var(--card);border:1px solid var(--line);border-radius:13px;overflow:hidden;min-width:0}.heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}.hero{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:14px;margin-bottom:12px;text-align:center}.score{white-space:nowrap;font:700 25px Consolas,monospace}.hero small{display:block;margin-top:4px}.status{display:inline-block;font-size:11px;color:var(--red);margin-left:5px}.columns{display:grid;grid-template-columns:minmax(410px, 1.61fr) minmax(265px,1fr);gap:12px}.stack{display:flex;flex-direction:column;gap:12px;min-width:0}.a{color:var(--blue)}.b{color:var(--gold)}.controls{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:8px 10px}.controls a{margin-left:auto;font-size:12px}.screen{margin:0 9px 9px;position:relative;aspect-ratio:16/9;min-height:300px;background:#0b0d12;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:grid;place-items:center;color:var(--muted)}iframe{border:0;width:100%;height:100%;position:absolute;inset:0}.frame-placeholder{text-align:center;padding:12px}.body{padding:10px 12px}.round{font-weight:650;margin-bottom:8px}.rosters{display:grid;grid-template-columns:1fr 1fr;gap:7px}.team{display:flex;justify-content:space-between;gap:2px;min-width:0}.player{text-align:center;min-width:0;flex:1;font-size:11px}.portrait{display:grid;place-items:center;margin:0 auto 4px;width:34px;height:34px;overflow:hidden;border-radius:50%;background:#202330;border:1px solid currentColor;font-weight:700}.portrait img{width:100%;height:100%;object-fit:cover;object-position:top}.eliminated .portrait{filter:grayscale(1);opacity:.48}.nick{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;font-weight:600;color:var(--ink)}.hp{height:3px;margin:3px auto;background:#343641;width:85%;border-radius:99px;overflow:hidden}.hp span{display:block;height:100%;background:var(--green)}.event{padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}.record{display:grid;grid-template-columns:1.3fr .85fr .85fr;gap:6px;align-items:center;text-align:center;padding:6px 0;border-bottom:1px solid var(--line)}.record:last-child{border:0}.record span:first-child{text-align:left}.quote{padding:5px 4px;border-radius:6px;background:#202431;font:600 13px Consolas,monospace}.chance{display:flex;align-items:center;gap:12px}.circle{--pct:50%;width:74px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--blue) var(--pct),var(--gold) 0);flex:none}.circle strong{border-radius:50%;background:var(--card);display:grid;place-items:center;width:60px;height:60px;font-size:19px}.comparison{display:grid;grid-template-columns:1fr 1fr;gap:5px}.metric{text-align:center;margin:8px 0}.track{height:6px;background:#252733;border-radius:8px;overflow:hidden}.track i{display:block;height:100%;background:var(--blue);margin-left:auto}.track.right i{background:var(--gold);margin:0}.duel-heading{display:flex;justify-content:space-between;font-weight:700;gap:7px}.tabs{display:flex;gap:4px}.tabs button{flex:1;font-size:12px}.tabs [aria-selected=true]{border-color:var(--red);background:#341722}canvas{width:100%;height:76px;margin-top:6px}.series{padding:6px 0;border-bottom:1px solid var(--line);font-size:12px}.series:last-child{border:0}#analysis{font-size:12px}.stack .card{margin:0}[hidden]{display:none!important}
 .columns>.stack:first-child{position:sticky;top:7px;align-self:start}
+.c4-icon{display:inline-block;position:relative;width:16px;height:12px;border:1px solid #ff5c75;border-radius:2px;vertical-align:middle;background:#511d32;box-shadow:0 0 5px #ff406252}.c4-icon:before{content:"";position:absolute;left:3px;top:3px;width:3px;height:2px;background:#ff9da8;box-shadow:5px 0 #ff9da8,0 4px #ff5270,5px 4px #ff5270}.c4-icon:after{content:"";position:absolute;right:1px;top:-5px;width:7px;height:4px;border-right:1px solid #ff5c75;border-top:1px solid #ff5c75;transform:rotate(-18deg);border-radius:2px}
+.rosters{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}.team{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;align-content:start}.team-name{grid-column:1/-1;font-size:10px;font-weight:700;margin:2px 0 4px}.player small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}.player .portrait{max-width:100%}.event-list{margin-top:10px}.event-title{padding:5px 0 6px;font-size:11px;color:var(--muted);font-weight:650}.event{display:grid;grid-template-columns:56px 25px 1fr;gap:5px}.event strong{color:var(--ink);font-weight:600}.event-data{color:var(--ink)}.event-mark{color:var(--red)}.event-mark.round{color:var(--green)}.event-mark.plant,.event-mark.defuse{color:var(--gold)}.quote.up{color:#7cf2ac;background:#173628;border:1px solid #286145}.quote.down{color:#ff9fab;background:#451d26;border:1px solid #7d3444}.quote.neutral{border:1px solid transparent}
 .team-title{display:flex;align-items:center;justify-content:center;gap:9px;min-width:0}.team-logo{width:32px;height:32px;object-fit:contain;flex:none}.team-title span{overflow:hidden;text-overflow:ellipsis}.form-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.form-col{min-width:0}.form-col+.form-col{border-left:1px solid var(--line);padding-left:12px}.form-name{padding:6px 0;font-weight:700;font-size:13px}.form-name .team-logo{width:24px;height:24px}.form-game{padding:8px 0;border-top:1px solid var(--line)}.form-opponent{display:flex;align-items:center;gap:5px;font-size:13px}.form-date,.form-event{display:block;margin:3px 0 0 26px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.form-pill{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-weight:700;background:#38232c;color:#ff8ca5;flex:none}.form-pill.win{color:#77e7a7;background:#183b2c}.form-rate{padding:7px 0;text-align:center;border-top:1px solid var(--line);font-weight:700}.direct{margin:12px 0 4px}
 @media(max-width:720px){.columns{grid-template-columns:1fr}.columns>.stack:first-child{position:static}.screen{min-height:300px}}
 </style>
@@ -21,12 +23,12 @@
     </section>
     <section class="card">
       <div class="heading"><h3>Acompanhamento ao vivo</h3><small id="updated">CitoAPI</small></div>
-      <div class="body"><div id="round" class="round"></div><div id="rosters" class="rosters"></div><div id="log"></div></div>
+      <div class="body"><div id="round" class="round"></div><div id="rosters" class="rosters"></div><section class="event-list"><div class="event-title">Log da partida</div><div id="log"></div></section></div>
     </section>
   </section>
   <section class="stack">
     <section class="card"><div class="heading"><h3>Chance implícita</h3><small id="chanceTime"></small></div><div class="body" id="chance"></div></section>
-    <section class="card"><div class="heading"><h3>Odds da série e dos mapas</h3><small>CitoAPI</small></div><div id="odds" class="body"></div></section>
+    <section class="card"><div class="heading"><h3>Odds da série e dos mapas</h3><small>Polymarket</small></div><div id="odds" class="body"></div></section>
     <section class="card"><div class="heading"><h3>Duelo dos times</h3><small>Até 10 séries anteriores</small></div><div id="duel" class="body"></div></section>
     <section class="card"><div class="heading"><div class="tabs" role="tablist"><button role="tab" data-tab="resumo" aria-selected="true">Resumo</button><button role="tab" data-tab="mapas" aria-selected="false">Mapas</button><button role="tab" data-tab="confrontos" aria-selected="false">Confrontos</button></div></div><div id="analysis" class="body"></div></section>
   </section>
@@ -39,11 +41,12 @@ const number = n => typeof n==="number"&&Number.isFinite(n);
 const time = value => value ? new Date(value).toLocaleTimeString("pt-BR") : "—";
 const date = value => value ? new Date(value).toLocaleDateString("pt-BR") : "—";
 const pct = n => number(n) ? Math.round(n*100)+"%" : "—";
-const price = n => number(n) ? n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}) : "—";
+const price = n => number(n) ? n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:n<1.01?4:2}) : "—";
 const langs = new Map([["pt","Português"],["en","English"],["es","Español"],["ru","Русский"],["fr","Français"],["de","Deutsch"],["pl","Polski"],["tr","Türkçe"],["uk","Українська"],["zh","中文"]]);
 const platforms = new Map([["twitch","player.twitch.tv"],["youtube","www.youtube.com"],["kick","player.kick.com"]]);
-let detail={}, match={}, tab="resumo", streamList=[], renderedStreams, channel="", language="", playerFrame, lastPlayers=new Map(), lastRound="", lastBomb=false, events=[], oldSnapshot, oldOdds;
+let detail={}, match={}, tab="resumo", streamList=[], renderedStreams, channel="", language="", playerFrame, oldSnapshot, oldOdds, oldLog;
 const groups=[node("div",null,"team a"),node("div",null,"team b")], cards=new Map();
+const groupTitles=groups.map(group=>{const title=node("div",null,"team-name");group.append(title);return title});
 const noPlayers=node("small","Aguardando cobertura de jogadores.");
 $("rosters").append(...groups,noPlayers);
 function publicUrl(value, hosts){
@@ -109,22 +112,27 @@ function showLive(){
   const rounds=hasRounds;
   $("round").textContent=rounds?[String(match.map_name||"").replace(/^de_/,""),match.round1+" : "+match.round2,"Round "+match.current_round,match.bomb_planted?"Bomba plantada":""].filter(Boolean).join("   ·   "):"Aguardando o placar do mapa.";
   const players=match.players||[], pictures=new Map((detail.portraits||[]).map(x=>[x.id,x.url]));
-  const current=match.map_name+":"+match.current_round, now=match.players_at||match.captured_at;
-  if(rounds&&current!==lastRound){if(lastRound)events.unshift([time(now),"Round "+match.current_round+" · "+match.round1+"–"+match.round2]);lastPlayers.clear();lastBomb=false;lastRound=current}
-  if(match.bomb_planted&&!lastBomb&&now)events.unshift([time(now),"Bomba plantada"]);lastBomb=match.bomb_planted;
-  const nextRoster=new Map();
+  const rosterSide=p=>String(p.side||"").toUpperCase().replace(/[ _-]/g,"");
+  const rawSide=p=>["CT","COUNTERTERRORIST"].includes(rosterSide(p))?"CT":["T","TR","TERRORIST"].includes(rosterSide(p))?"TR":"";
+  const knownTeam=p=>p.team===match.team1?0:p.team===match.team2?1:null;
+  const sides=new Map(),ids=new Map();
   for(const p of players){
-    const id=p.id||((p.team||p.side||"")+":"+p.nickname);
-    if(lastPlayers.get(id)===true&&p.alive===false)events.unshift([time(now),p.nickname+" eliminado"]);
-    nextRoster.set(id,p.alive);
+    const known=knownTeam(p);
+    if(known===null)continue;
+    if(rawSide(p)) sides.set(rawSide(p),known);
+    if(p.team_id)ids.set(p.team_id,known);
   }
-  if(players.length)lastPlayers=nextRoster;
-  events=events.slice(0,4);
+  if(sides.size===1){const [side,index]=sides.entries().next().value;sides.set(side==="CT"?"TR":"CT",1-index)}
+  const namesKnown=ids.size>0||sides.size>0;
+  if(!sides.size){sides.set("CT",0);sides.set("TR",1);}
+  groupTitles[0].textContent=namesKnown?match.team1:"CT";
+  groupTitles[1].textContent=namesKnown?match.team2:"TR";
   const visible=new Set();
   for(const p of players){
     const id=p.id||((p.team||p.side||"")+":"+p.nickname);
     visible.add(id);
-    const group=p.team===match.team2||!p.team&&p.side==="T"?groups[1]:groups[0];
+    const groupIndex=knownTeam(p)??ids.get(p.team_id)??sides.get(rawSide(p))??(groups[0].childElementCount<=groups[1].childElementCount?0:1);
+    const group=groups[groupIndex];
     if(!cards.has(id)){
       const card=node("div",null,"player"),portrait=node("div",null,"portrait"),nickname=node("span",null,"nick");
       const hp=node("div",null,"hp"),fill=node("span"),stats=node("small");
@@ -154,7 +162,37 @@ function showLive(){
   for(const [id,row] of cards)if(!visible.has(id)){row.card.remove();cards.delete(id)}
   noPlayers.hidden=players.length>0;
   for(const group of groups)group.hidden=!players.length;
-  $("log").replaceChildren(...events.map(e=>node("div",e.join("  ·  "),"event")));
+  showGameLog();
+}
+function showGameLog(){
+  const events=match.game_log||[];
+  const key=JSON.stringify(events);
+  if(key===oldLog)return;
+  oldLog=key;
+  const log=$("log");
+  log.replaceChildren(...events.slice(0,8).map(event=>{
+    const row=node("div",null,"event"),content=node("div",null,"event-data");
+    const icon={kill:"×",plant:"◉",defuse:"◇",round:"✓"}[event.kind]||"·";
+    if(event.kind==="kill"){
+      if(event.actor)content.append(node("strong",event.actor),document.createTextNode(" eliminou "));
+      content.append(node("strong",event.subject||"Jogador"));
+      if(!event.actor)content.append(document.createTextNode(" eliminado"));
+      if(event.extra)content.append(node("small"," · "+event.extra.replace(/^weapon_/i,"").toUpperCase()));
+    }else if(event.kind==="plant"||event.kind==="defuse"){
+      if(event.actor)content.append(node("strong",event.actor),document.createTextNode(event.kind==="plant"?" plantou a bomba":" desarmou a bomba"));
+      else content.append(node("strong",event.kind==="plant"?"Bomba plantada":"Bomba desarmada"));
+      if(event.extra)content.append(document.createTextNode(" · Ponto "+event.extra));
+    }else{
+      content.append(node("strong",event.actor?event.actor+" venceu o round":"Round encerrado"));
+      if(event.extra)content.append(document.createTextNode(" · "+event.extra));
+    }
+    if(event.round_number)content.append(node("small"," · R"+event.round_number));
+    const mark=node("span",event.kind==="plant"?null:icon,"event-mark "+event.kind);mark.setAttribute("aria-hidden","true");
+    if(event.kind==="plant")mark.append(node("i",null,"c4-icon"));
+    row.append(node("span",time(event.occurred_at)),mark,content);
+    return row;
+  }));
+  if(!events.length)log.append(node("small","Aguardando eventos da partida."));
 }
 function showOdds(){
   const key=JSON.stringify(match.odds||[]);
@@ -162,15 +200,14 @@ function showOdds(){
   oldOdds=key;
   const order=new Map();
   for(const q of match.odds||[]){
-    const prev=order.get(q.market);
-    if(!prev || q.provider==="prediction_market"&&prev.provider!=="prediction_market" ||
-      q.provider===prev.provider&&new Date(q.source_at)>new Date(prev.source_at))order.set(q.market,q);
+    if(q.provider==="polymarket")order.set(q.market,q);
   }
   $("odds").replaceChildren(...[...order.values()].map(q=>{
     const row=node("div",null,"record");
     const market=q.market==="h2h"?"Série":q.market.replace("map_h2h_","Mapa ");
-    row.title=(q.provider||"CitoAPI")+" · "+time(q.source_at)+" · "+(q.market_status==="open"?"Aberto":"Sem cotação aberta");
-    row.append(node("span",market),node("span",q.market_status==="open"?price(q.team1_odds):"—","quote a"),node("span",q.market_status==="open"?price(q.team2_odds):"—","quote b"));
+    row.title="Polymarket · Melhor preço de compra · "+time(q.source_at)+" · "+(q.market_status==="open"?"Aberto":"Sem cotação aberta");
+    row.append(node("span",market),quoteChip(q.team1_odds,q.direction1,q.market_status,"a"),
+      quoteChip(q.team2_odds,q.direction2,q.market_status,"b"));
     return row;
   }));
   if(!order.size)$("odds").append(node("small","Aguardando cotações."));
@@ -184,6 +221,11 @@ function showOdds(){
   names.append(node("div",match.team1+" · "+pct(p),"a"),node("div",match.team2+" · "+pct(1-p),"b"),
     node("small","Normalizada pelas odds da série"));
   card.append(ring,names);$("chance").append(card);
+}
+function quoteChip(value,direction,status,side){
+  const open=status==="open"&&number(value);
+  const movement=open&&direction>0?"up":open&&direction<0?"down":"neutral";
+  return node("span",open?(movement==="up"?"↑ ":movement==="down"?"↓ ":"")+price(value):"—","quote "+side+" "+movement);
 }
 function summarize(list){
   const f=list.reduce((v,x)=>v+x.maps_for,0),g=list.reduce((v,x)=>v+x.maps_against,0);

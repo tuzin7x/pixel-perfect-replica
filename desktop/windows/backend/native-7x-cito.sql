@@ -7,7 +7,14 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_polymarket_scope (
   verified_at timestamptz NOT NULL
 );
 ALTER TABLE native_7x.cito_polymarket_scope ADD COLUMN IF NOT EXISTS provider_swapped boolean NOT NULL DEFAULT false;
+ALTER TABLE native_7x.cito_polymarket_scope ADD COLUMN IF NOT EXISTS poly_books jsonb NOT NULL DEFAULT '[]';
 ALTER TABLE native_7x.cito_polymarket_scope ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS native_7x.cito_team_art (
+  team_id uuid PRIMARY KEY REFERENCES public.teams(id),
+  remote_url text NOT NULL,
+  file_name text CHECK(file_name ~ '^[a-f0-9]{64}[.]png$')
+);
+ALTER TABLE native_7x.cito_team_art ENABLE ROW LEVEL SECURITY;
 
 CREATE OR REPLACE FUNCTION native_7x.cito_team(cito_id text, label text)
 RETURNS uuid LANGUAGE plpgsql SET search_path = '' AS $$
@@ -117,10 +124,16 @@ BEGIN
         SELECT match_uuid,sibling ->> 'condition',sibling ->> 'marketName',sibling ->> 'outcome0',sibling ->> 'outcome1'
         WHERE sibling ->> 'condition' ~ '^0x[0-9a-f]{64}$' ON CONFLICT DO NOTHING;
     END LOOP;
-    INSERT INTO native_7x.cito_polymarket_scope(match_id,cito_id,condition_id,verified_at,provider_swapped)
-      SELECT match_uuid,provider,condition,now(),m.team1_id=b FROM public.matches m WHERE m.id=match_uuid
-      ON CONFLICT(match_id) DO UPDATE SET condition_id=EXCLUDED.condition_id,verified_at=EXCLUDED.verified_at,
+    INSERT INTO native_7x.cito_polymarket_scope(match_id,cito_id,condition_id,verified_at,provider_swapped,poly_books)
+      SELECT match_uuid,provider,condition,now(),m.team1_id=b,COALESCE(item->'polyBooks','[]'::jsonb)
+      FROM public.matches m WHERE m.id=match_uuid
+      ON CONFLICT(match_id) DO UPDATE SET condition_id=EXCLUDED.condition_id,verified_at=EXCLUDED.verified_at,poly_books=EXCLUDED.poly_books,
         provider_swapped=EXCLUDED.provider_swapped;
+    INSERT INTO native_7x.cito_team_art AS old_art(team_id,remote_url)
+      SELECT team_id,url FROM (VALUES(a,item#>>'{logos,0}'),(b,item#>>'{logos,1}')) AS logos(team_id,url)
+      WHERE url ~ '^https://api[.]citoapi[.]com/(img/m/|api/v1/public/images/)[a-zA-Z0-9/_.-]+$'
+    ON CONFLICT(team_id) DO UPDATE SET remote_url=EXCLUDED.remote_url,file_name=NULL
+      WHERE old_art.remote_url IS DISTINCT FROM EXCLUDED.remote_url;
     updated_count := updated_count+1;
   END LOOP;
 

@@ -46,8 +46,116 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_live_odds (
   PRIMARY KEY(match_id,market,provider)
 );
 ALTER TABLE native_7x.cito_live_odds ENABLE ROW LEVEL SECURITY;
+ALTER TABLE native_7x.cito_live_odds ADD COLUMN IF NOT EXISTS condition_id text;
+ALTER TABLE native_7x.cito_live_odds ADD COLUMN IF NOT EXISTS direction1 integer NOT NULL DEFAULT 0;
+ALTER TABLE native_7x.cito_live_odds ADD COLUMN IF NOT EXISTS direction2 integer NOT NULL DEFAULT 0;
 CREATE OR REPLACE TRIGGER sevenx_native_event AFTER INSERT OR UPDATE ON native_7x.cito_live_odds
   FOR EACH STATEMENT EXECUTE FUNCTION native_7x.publish_change();
+
+
+CREATE TABLE IF NOT EXISTS native_7x.cito_game_events (
+  match_id uuid NOT NULL REFERENCES native_7x.cito_polymarket_scope(match_id),
+  event_key text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('kill','plant','defuse','round')),
+  occurred_at timestamptz NOT NULL,
+  map_name text,
+  round_number integer CHECK(round_number BETWEEN 0 AND 200),
+  actor text,
+  subject text,
+  extra text,
+  official boolean NOT NULL DEFAULT false,
+  PRIMARY KEY(match_id,event_key)
+);
+CREATE INDEX IF NOT EXISTS cito_game_event_time ON native_7x.cito_game_events (match_id,occurred_at DESC);
+ALTER TABLE native_7x.cito_game_events ENABLE ROW LEVEL SECURITY;
+CREATE OR REPLACE TRIGGER sevenx_native_event AFTER INSERT ON native_7x.cito_game_events
+  FOR EACH ROW EXECUTE FUNCTION native_7x.publish_change();
+
+CREATE OR REPLACE FUNCTION native_7x.record_cito_state_events()
+RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE winner text;
+BEGIN
+  IF NEW.bomb_planted IS TRUE AND
+    (TG_OP='INSERT' OR OLD.bomb_planted IS DISTINCT FROM true OR
+      OLD.map_name IS DISTINCT FROM NEW.map_name OR OLD.current_round IS DISTINCT FROM NEW.current_round) THEN
+    INSERT INTO native_7x.cito_game_events(match_id,event_key,kind,occurred_at,map_name,round_number)
+    VALUES(NEW.match_id,'state:plant:'||NEW.map_name||':'||NEW.current_round,'plant',NEW.captured_at,NEW.map_name,NEW.current_round)
+    ON CONFLICT DO NOTHING;
+  END IF;
+  IF TG_OP='UPDATE' AND OLD.map_name=NEW.map_name AND
+    ((NEW.round1=OLD.round1+1 AND NEW.round2=OLD.round2) OR (NEW.round2=OLD.round2+1 AND NEW.round1=OLD.round1)) THEN
+    SELECT t.name INTO winner FROM public.matches m JOIN public.teams t
+      ON t.id=CASE WHEN NEW.round1>OLD.round1 THEN m.team1_id ELSE m.team2_id END WHERE m.id=NEW.match_id;
+    INSERT INTO native_7x.cito_game_events(match_id,event_key,kind,occurred_at,map_name,round_number,actor,extra)
+    VALUES(NEW.match_id,'state:round:'||NEW.map_name||':'||(NEW.round1+NEW.round2),'round',NEW.captured_at,
+      NEW.map_name,NEW.round1+NEW.round2,winner,NEW.round1||'–'||NEW.round2)
+    ON CONFLICT DO NOTHING;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION native_7x.record_cito_player_events()
+RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$
+BEGIN
+  IF OLD.map_name IS DISTINCT FROM NEW.map_name OR OLD.current_round IS DISTINCT FROM NEW.current_round
+    OR NEW.captured_at-OLD.captured_at > interval '45 seconds' THEN RETURN NULL; END IF;
+  INSERT INTO native_7x.cito_game_events(match_id,event_key,kind,occurred_at,map_name,round_number,subject)
+  SELECT NEW.match_id,'state:kill:'||NEW.map_name||':'||NEW.current_round||':'||
+    COALESCE(p->>'id',(p->>'team_id')||':'||(p->>'nickname')),
+    'kill',NEW.captured_at,NEW.map_name,NEW.current_round,p->>'nickname'
+  FROM jsonb_array_elements(NEW.players) p
+  JOIN jsonb_array_elements(OLD.players) before
+    ON COALESCE(p->>'id',(p->>'team_id')||':'||(p->>'nickname'))=
+       COALESCE(before->>'id',(before->>'team_id')||':'||(before->>'nickname'))
+  WHERE p->>'nickname' IS NOT NULL AND
+    ((before->>'alive'='true' AND p->>'alive'='false') OR
+     (p->>'deaths' ~ '^[0-9]{1,3}$' AND before->>'deaths' ~ '^[0-9]{1,3}$' AND
+         (p->>'deaths')::integer > (before->>'deaths')::integer))
+  ON CONFLICT DO NOTHING;
+  RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER cito_log_state AFTER INSERT OR UPDATE ON native_7x.cito_live_state
+  FOR EACH ROW EXECUTE FUNCTION native_7x.record_cito_state_events();
+CREATE OR REPLACE TRIGGER cito_log_players AFTER UPDATE ON native_7x.cito_live_players
+  FOR EACH ROW EXECUTE FUNCTION native_7x.record_cito_player_events();
+
+CREATE OR REPLACE FUNCTION public.sevenx_cito_receive_game_events(cito_match text, entries jsonb)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
+  INSERT INTO native_7x.cito_game_events(match_id,event_key,kind,occurred_at,map_name,round_number,actor,subject,extra,official)
+  SELECT s.match_id,'cito:'||e.event_key,e.kind,e.occurred_at,left(e.map_name,60),e.round_number,
+    left(e.actor,90),left(e.subject,90),left(e.extra,90),true
+  FROM native_7x.cito_polymarket_scope s
+  CROSS JOIN LATERAL jsonb_to_recordset(entries) e(event_key text,kind text,occurred_at timestamptz,
+    map_name text,round_number integer,actor text,subject text,extra text)
+  WHERE auth.jwt()->>'role'='service_role' AND s.verified_at>now()-interval '30 minutes'
+    AND s.cito_id=cito_match AND jsonb_typeof(entries)='array' AND jsonb_array_length(entries)<=500
+    AND e.event_key ~ '^[a-zA-Z0-9_:-]{1,110}$' AND e.kind IN ('kill','plant','defuse','round')
+    AND e.occurred_at BETWEEN now()-interval '8 hours' AND now()+interval '1 minute'
+  ON CONFLICT DO NOTHING;
+$$;
+
+CREATE OR REPLACE FUNCTION native_7x.cito_game_log(fixture uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
+  SELECT COALESCE(jsonb_agg(to_jsonb(log) ORDER BY log.occurred_at DESC,log.event_key),'[]'::jsonb)
+  FROM (
+    SELECT e.event_key,e.kind,e.occurred_at,e.map_name,e.round_number,e.actor,e.subject,e.extra,e.official
+    FROM native_7x.cito_game_events e WHERE e.match_id=fixture AND e.occurred_at>now()-interval '8 hours'
+      AND NOT (NOT e.official AND EXISTS(
+        SELECT 1 FROM native_7x.cito_game_events o
+        WHERE o.match_id=e.match_id AND o.official AND o.kind=e.kind
+          AND o.occurred_at BETWEEN e.occurred_at-interval '18 seconds' AND e.occurred_at+interval '18 seconds'
+          AND (e.kind IN ('plant','round') OR lower(o.subject)=lower(e.subject))
+          AND (o.round_number IS NULL OR e.round_number IS NULL OR o.round_number=e.round_number)))
+    ORDER BY e.occurred_at DESC,e.event_key LIMIT 30
+  ) log;
+$$;
+
+REVOKE ALL ON FUNCTION public.sevenx_cito_receive_game_events(text,jsonb), native_7x.cito_game_log(uuid),
+  native_7x.record_cito_state_events(), native_7x.record_cito_player_events() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_cito_receive_game_events(text,jsonb) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.sevenx_cito_live_rooms()
 RETURNS TABLE (cito_id text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -227,10 +335,57 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.sevenx_cito_match_board()
+CREATE OR REPLACE FUNCTION public.sevenx_cito_poly_books()
+RETURNS TABLE (cito_id text, books jsonb)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT s.cito_id,s.poly_books
+  FROM native_7x.cito_polymarket_scope s JOIN public.matches m ON m.id=s.match_id
+  WHERE auth.jwt()->>'role'='service_role' AND s.verified_at>now()-interval '10 minutes'
+    AND m.status IN ('live','upcoming') AND m.scheduled_at BETWEEN now()-interval '8 hours' AND now()+interval '36 hours'
+    AND jsonb_array_length(s.poly_books)>0
+  ORDER BY (m.status='live') DESC,m.scheduled_at LIMIT 32;
+$$;
+CREATE OR REPLACE FUNCTION public.sevenx_cito_receive_poly_quote(cito_match text, captured timestamptz,
+  market_key text, condition_key text, price1 numeric, price2 numeric, quote_status text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE scope native_7x.cito_polymarket_scope%ROWTYPE;
+BEGIN
+  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Feed exclusivo do servidor 7x' USING ERRCODE='42501'; END IF;
+  IF captured NOT BETWEEN now()-interval '1 minute' AND now()+interval '1 minute' OR
+    market_key !~ '^(h2h|map_h2h_[1-5])$' OR condition_key !~ '^0x[0-9a-f]{64}$' OR
+    quote_status NOT IN ('open','suspended','closed') THEN RETURN false; END IF;
+  SELECT s.* INTO scope FROM native_7x.cito_polymarket_scope s JOIN public.matches m ON m.id=s.match_id
+  WHERE s.cito_id=cito_match AND m.status IN ('live','upcoming') AND s.verified_at>now()-interval '10 minutes'
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(s.poly_books) b WHERE b->>'market'=market_key AND b->>'condition'=condition_key);
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO native_7x.cito_live_odds AS prev(match_id,market,provider,team1_odds,team2_odds,market_status,source_at,condition_id)
+  VALUES(scope.match_id,market_key,'polymarket',CASE WHEN scope.provider_swapped THEN price2 ELSE price1 END,
+    CASE WHEN scope.provider_swapped THEN price1 ELSE price2 END,quote_status,captured,condition_key)
+  ON CONFLICT ON CONSTRAINT cito_live_odds_pkey DO UPDATE SET
+    direction1=CASE WHEN prev.condition_id IS DISTINCT FROM EXCLUDED.condition_id OR prev.market_status<>'open'
+       OR EXCLUDED.market_status<>'open' OR prev.team1_odds IS NULL OR EXCLUDED.team1_odds IS NULL THEN 0
+       WHEN prev.team1_odds=EXCLUDED.team1_odds THEN prev.direction1 ELSE sign(EXCLUDED.team1_odds-prev.team1_odds)::integer END,
+    direction2=CASE WHEN prev.condition_id IS DISTINCT FROM EXCLUDED.condition_id OR prev.market_status<>'open'
+       OR EXCLUDED.market_status<>'open' OR prev.team2_odds IS NULL OR EXCLUDED.team2_odds IS NULL THEN 0
+       WHEN prev.team2_odds=EXCLUDED.team2_odds THEN prev.direction2 ELSE sign(EXCLUDED.team2_odds-prev.team2_odds)::integer END,
+    team1_odds=EXCLUDED.team1_odds,team2_odds=EXCLUDED.team2_odds,market_status=EXCLUDED.market_status,
+    source_at=EXCLUDED.source_at,condition_id=EXCLUDED.condition_id
+  WHERE EXCLUDED.source_at>prev.source_at AND
+    (EXCLUDED.team1_odds,EXCLUDED.team2_odds,EXCLUDED.market_status,EXCLUDED.condition_id) IS DISTINCT FROM
+    (prev.team1_odds,prev.team2_odds,prev.market_status,prev.condition_id);
+  RETURN FOUND;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.sevenx_cito_poly_books(), public.sevenx_cito_receive_poly_quote(text,timestamptz,text,text,numeric,numeric,text)
+  FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_cito_poly_books(), public.sevenx_cito_receive_poly_quote(text,timestamptz,text,text,numeric,numeric,text) TO service_role;
+
+DROP FUNCTION IF EXISTS public.sevenx_cito_match_board();
+CREATE FUNCTION public.sevenx_cito_match_board()
 RETURNS TABLE (id uuid, team1 text, team2 text, tournament text, status text, scheduled_at timestamptz,
   series1 integer, series2 integer, map_name text, current_round integer, round1 integer, round2 integer,
-  bomb_planted boolean, captured_at timestamptz, players_at timestamptz, players jsonb, odds jsonb)
+  bomb_planted boolean, captured_at timestamptz, players_at timestamptz, players jsonb, odds jsonb, game_log jsonb,
+  logo1 text,logo2 text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   PERFORM native_7x.enforce_approval();
@@ -243,11 +398,15 @@ BEGIN
        WHEN ea.external_id THEN a.name WHEN eb.external_id THEN b.name END))
        FROM jsonb_array_elements(p.players) player),'[]'::jsonb),
     COALESCE((SELECT jsonb_agg(to_jsonb(o) - 'match_id' ORDER BY o.market,o.provider)
-      FROM native_7x.cito_live_odds o WHERE o.match_id=m.id AND o.source_at>now()-interval '20 minutes'),'[]'::jsonb)
+      FROM native_7x.cito_live_odds o WHERE o.match_id=m.id AND o.provider='polymarket' AND s.verified_at>now()-interval '10 minutes'
+        AND EXISTS(SELECT 1 FROM jsonb_array_elements(s.poly_books) b WHERE b->>'market'=o.market AND b->>'condition'=o.condition_id)),'[]'::jsonb),
+    native_7x.cito_game_log(m.id),art_a.file_name,art_b.file_name
   FROM native_7x.cito_polymarket_scope s
   JOIN public.matches m ON m.id=s.match_id
   JOIN public.teams a ON a.id=m.team1_id
   JOIN public.teams b ON b.id=m.team2_id
+  LEFT JOIN native_7x.cito_team_art art_a ON art_a.team_id=m.team1_id
+  LEFT JOIN native_7x.cito_team_art art_b ON art_b.team_id=m.team2_id
   LEFT JOIN public.tournaments t ON t.id=m.tournament_id
   LEFT JOIN native_7x.cito_room_match_facts f ON f.match_id=m.id
   LEFT JOIN native_7x.cito_live_state l ON l.match_id=m.id AND l.captured_at>now()-interval '20 minutes'

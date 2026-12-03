@@ -37,6 +37,7 @@ internal sealed partial class SevenXWindow : Form
     private readonly Font title = new Font("Segoe UI Semibold", 25);
     private readonly Font metric = new Font("Segoe UI Semibold", 23);
     private readonly Func<SevenXApi> openSession;
+    private readonly bool updatesEnabled;
     private readonly NotifyIcon tray = new NotifyIcon();
     private readonly Timer poll = new Timer { Interval = 30000 };
     private readonly Timer liveTick = new Timer { Interval = 250 };
@@ -88,9 +89,10 @@ internal sealed partial class SevenXWindow : Form
     private static readonly Section Settings = new Section("Ajustes", "Fontes, histórico de importação e aprovação de contas.", "⚙", Pages.DataStatus, Pages.Admin);
     private static readonly Section[] Sections = { Home, Games, Fixers, Operations, Predict, Alerts, Settings };
 
-    internal SevenXWindow(Uri address, Func<SevenXApi> openSession = null)
+    internal SevenXWindow(Uri address, Func<SevenXApi> openSession = null, bool updatesEnabled = false)
     {
         this.openSession = openSession ?? (() => new SevenXApi(address));
+        this.updatesEnabled = updatesEnabled;
         Text = "7x Intelligence";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         MinimumSize = new Size(990, 690);
@@ -166,6 +168,39 @@ internal sealed partial class SevenXWindow : Form
             Margin = new Padding(0, 0, 12, 0), Image = bitmap };
         image.Disposed += delegate { image.Image.Dispose(); };
         return image;
+    }
+
+    private async void OfferUpdate(FlowLayoutPanel form, Label status)
+    {
+        try
+        {
+            AppUpdate release = await AppUpdate.Check();
+            if (release == null || form.IsDisposed || IsDisposed) return;
+            Button update = Action("Instalar atualização " + release.Version, false);
+            update.Margin = new Padding(0, 8, 0, 0);
+            form.Controls.Add(update);
+            update.Click += async delegate
+            {
+                update.Enabled = false;
+                status.Text = "Baixando e verificando a atualização…";
+                try
+                {
+                    await release.Launch();
+                    if (!IsDisposed) Close();
+                }
+                catch (Exception error)
+                {
+                    if (update.IsDisposed) return;
+                    status.Text = "Atualização pendente · " + Explain(error);
+                    update.Enabled = true;
+                }
+            };
+        }
+        catch (Exception error)
+        {
+            if (error is OutOfMemoryException) throw;
+            // A release check runs alongside sign-in and never prevents it.
+        }
     }
 
     private void ShowLogin()
@@ -246,6 +281,7 @@ internal sealed partial class SevenXWindow : Form
         shell.Controls.Add(center, 1, 0);
         Controls.Add(shell);
         AcceptButton = signIn;
+        if (updatesEnabled) OfferUpdate(form, message);
         ActiveControl = saved == null ? (Control)email : signIn;
         EventHandler updateAction = delegate
         {
@@ -445,7 +481,8 @@ internal sealed partial class SevenXWindow : Form
         bar.FlowDirection = FlowDirection.RightToLeft;
         alertsIcon = CreateToolbarIcon("Alertas", 1);
         alertsIcon.Click += async delegate { await Navigate(Alerts, Pages.Alerts); };
-        ToolbarIcon pin = CreateToolbarIcon("Fixar na barra de tarefas", 0);
+        ToolbarIcon pin = CreateToolbarIcon(TopMost ? "Desativar sempre no topo" : "Manter janela sempre no topo", 0);
+        pin.Selected = TopMost;
         ToolbarIcon reload = CreateToolbarIcon("Atualizar", 2);
         reload.Click += async delegate
         {
@@ -457,23 +494,13 @@ internal sealed partial class SevenXWindow : Form
             }
             else await Navigate(active, current, pageOffset);
         };
-        pin.Click += async delegate
+        pin.Click += delegate
         {
-            pin.Enabled = false;
-            try
-            {
-                bool? pinned = await RequestTaskbarPin();
-                if (pin.IsDisposed) return;
-                if (!pinned.HasValue)
-                    MessageBox.Show(this, "Clique com o botão direito no ícone roxo do 7x na barra de tarefas e escolha “Fixar na barra de tarefas”.",
-                        "Fixar o 7x Intelligence", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                else if (pinned.Value)
-                {
-                    pin.AccessibleName = "Fixado na barra de tarefas";
-                    toolbarTips.SetToolTip(pin, pin.AccessibleName);
-                }
-            }
-            finally { if (!pin.IsDisposed) pin.Enabled = pin.AccessibleName != "Fixado na barra de tarefas"; }
+            TopMost = !TopMost;
+            pin.Selected = TopMost;
+            pin.AccessibleName = TopMost ? "Desativar sempre no topo" : "Manter janela sempre no topo";
+            toolbarTips.SetToolTip(pin, pin.AccessibleName);
+            pin.Invalidate();
         };
         bar.Controls.AddRange(new Control[] { reload, alertsIcon, pin });
         var header = CreateLayout(2, 1);
@@ -550,34 +577,6 @@ internal sealed partial class SevenXWindow : Form
             Task<Row[]> currentRead;
             if (pageReads.TryGetValue(query, out currentRead) && currentRead == pending) pageReads.Remove(query);
         }
-    }
-
-    private static async Task<bool?> RequestTaskbarPin()
-    {
-        // Older Windows builds can require an access token for this WinRT API.
-        try
-        {
-            Type managerType = Type.GetType("Windows.UI.Shell.TaskbarManager, Windows, ContentType=WindowsRuntime");
-            Type extensions = Type.GetType("System.WindowsRuntimeSystemExtensions, System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089");
-            if (managerType == null || extensions == null) return null;
-            MethodInfo getDefault = managerType.GetMethod("GetDefault");
-            PropertyInfo allowed = managerType.GetProperty("IsPinningAllowed");
-            MethodInfo request = managerType.GetMethod("RequestPinCurrentAppAsync");
-            if (getDefault == null || allowed == null || request == null) return null;
-            object manager = getDefault.Invoke(null, null);
-            if (manager == null || !(bool)allowed.GetValue(manager, null)) return null;
-            MethodInfo asTask = extensions.GetMethods().FirstOrDefault(method => method.Name == "AsTask" &&
-                method.IsGenericMethodDefinition && method.GetGenericArguments().Length == 1 &&
-                method.GetParameters().Length == 1 && method.GetParameters()[0].ParameterType.Name == "IAsyncOperation`1");
-            if (asTask == null) return null;
-            object operation = request.Invoke(manager, null);
-            return await (Task<bool>)asTask.MakeGenericMethod(typeof(bool)).Invoke(null, new[] { operation });
-        }
-        catch (TargetInvocationException) { return null; }
-        catch (COMException) { return null; }
-        catch (NotSupportedException) { return null; }
-        catch (InvalidOperationException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
     }
 
     private async Task Navigate(Section section, Page page, int offset = 0)
@@ -1161,6 +1160,7 @@ internal sealed partial class SevenXWindow : Form
         if (key == "source_at") return FeedTime(row, key);
         if (key == "provider" && text == "prediction_market") return "Mercado de previsão";
         if (key == "provider" && text == "cito") return "CitoAPI";
+        if (key == "provider" && text == "polymarket") return "Polymarket";
         if (key == "a.name" || key == "b.name" || key == "match.a.name" || key == "match.b.name" ||
             key == "pick.name" || key == "team1" || key == "team2" || key == "team1_name" || key == "team2_name" ||
             key == "team" || key == "picked" || key == "winner" || (key == "name" && current == Pages.Teams))
@@ -1343,14 +1343,15 @@ internal sealed partial class SevenXWindow : Form
     {
         internal int Glyph;
         internal int Count;
+        internal bool Selected;
         protected override void OnPaint(PaintEventArgs args)
         {
             Graphics g = args.Graphics;
             g.Clear(Canvas);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 10))
-            using (var fill = new SolidBrush(ClientRectangle.Contains(PointToClient(Cursor.Position)) ? Raised : Card))
-            using (var border = new Pen(Focused ? Accent : Line))
+            using (var fill = new SolidBrush(Selected ? Active : ClientRectangle.Contains(PointToClient(Cursor.Position)) ? Raised : Card))
+            using (var border = new Pen(Focused || Selected ? Accent : Line))
             {
                 g.FillPath(fill, path);
                 g.DrawPath(border, path);

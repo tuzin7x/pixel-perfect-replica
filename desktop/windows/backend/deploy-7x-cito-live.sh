@@ -9,6 +9,11 @@ pg < native-7x-cito.sql
 pg < native-7x-cito-live.sql
 pg < native-7x-match-room.sql
 install -d -m 0755 /var/www/7x-match-room
+install -d -m 0755 -o 7x-intelligence -g 7x-intelligence /var/www/7x-team-logos
+if [ ! -s /opt/7x-intelligence/logo-tools/node_modules/sharp/lib/index.js ]; then
+  install -d -m 0755 /opt/7x-intelligence/logo-tools
+  npm install --prefix /opt/7x-intelligence/logo-tools --no-audit --no-fund sharp@0.34.5
+fi
 install -m 0644 match-room.html /var/www/7x-match-room/index.html
 install -m 0644 7x-cito-live.ts "$release/scripts/7x-cito-live.ts"
 install -m 0644 7x-vps-events.ts "$release/scripts/7x-vps-events.ts"
@@ -32,6 +37,7 @@ MemoryMax=160M
 CPUQuota=35%
 PrivateTmp=yes
 ProtectSystem=strict
+ReadWritePaths=/var/www/7x-team-logos
 ProtectHome=yes
 NoNewPrivileges=yes
 
@@ -84,6 +90,36 @@ if 'handle /windows/match-room {' not in site:
 '''
     assert site.count('\thandle /health {')==1
     site=site.replace('\thandle /health {',player+'\thandle /health {')
+if 'handle @windows_update {' not in site:
+    updater='''
+	@windows_update {
+		method GET HEAD
+		path_regexp ^/windows/update/(manifest[.]json|7x-[0-9]+[.][0-9]+[.][0-9]+[.]exe)$
+	}
+	handle @windows_update {
+		uri strip_prefix /windows/update
+		root * /var/www/7x-windows-update
+		file_server
+	}
+
+'''
+    assert site.count('\thandle /health {')==1
+    site=site.replace('\thandle /health {',updater+'\thandle /health {')
+if 'handle @team_logo {' not in site:
+    logos='''
+	@team_logo {
+		method GET HEAD
+		path_regexp ^/windows/team-logo/[a-f0-9]{64}[.]png$
+	}
+	handle @team_logo {
+		header Cache-Control "public, max-age=2592000, immutable"
+		uri strip_prefix /windows/team-logo
+		root * /var/www/7x-team-logos
+		file_server
+	}
+
+'''
+    site=site.replace('\thandle /health {',logos+'\thandle /health {')
 target.write_text(prefix+marker+site)
 PY
 caddy validate --config "$candidate" --adapter caddyfile

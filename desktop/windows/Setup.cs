@@ -28,6 +28,8 @@ internal static class Setup
         try
         {
             if (args.Length == 1 && args[0] == "--launch") Launch();
+            else if (args.Length == 2 && args[0] == "--apply-update")
+                AppUpdate.Apply(Int32.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture), InstalledExe);
             else if (args.Length == 1 && args[0] == "--uninstall") Uninstall();
             else if (args.Length == 0 && String.Equals(Assembly.GetExecutingAssembly().Location, InstalledExe, StringComparison.OrdinalIgnoreCase)) Launch();
             else if (args.Length == 0) Install();
@@ -54,6 +56,7 @@ internal static class Setup
         using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallKey))
         {
             key.SetValue("DisplayName", Name);
+            key.SetValue("DisplayVersion", AppUpdate.Current.ToString());
             key.SetValue("DisplayIcon", InstalledExe);
             key.SetValue("InstallLocation", InstallDir);
             key.SetValue("UninstallString", Quote(InstalledExe) + " --uninstall");
@@ -92,7 +95,8 @@ internal static class Setup
 
     private static void Launch()
     {
-        Application.Run(new SevenXWindow(Backend));
+        Application.Run(new SevenXWindow(Backend, null,
+            String.Equals(Assembly.GetExecutingAssembly().Location, InstalledExe, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static void Uninstall()

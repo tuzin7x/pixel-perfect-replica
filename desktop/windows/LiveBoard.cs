@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Globalization;
 using System.Linq;
 using System.Net.Http;
@@ -25,6 +26,10 @@ internal sealed partial class SevenXWindow
     private string unavailableMatch;
     private int upcomingOffset;
     private readonly Dictionary<string, MatchTile> liveTiles = new Dictionary<string, MatchTile>(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task<Image>> teamImages = new Dictionary<string, Task<Image>>(StringComparer.Ordinal);
+    private static readonly HttpClient LogoHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+    { Timeout = TimeSpan.FromSeconds(6) };
+    private static readonly System.Threading.SemaphoreSlim LogoRequests = new System.Threading.SemaphoreSlim(5);
 
     private async Task UpdateRanking(SevenXApi session, int version)
     {
@@ -100,7 +105,7 @@ internal sealed partial class SevenXWindow
         recentResults = results.Result;
         gotBoard = true;
         var scheduleView = liveBoard.Select(row => new[] { Cell(row, "id"), Cell(row, "status"), Cell(row, "tournament"),
-            Cell(row, "scheduled_at"), Ranked(Cell(row, "team1")), Ranked(Cell(row, "team2")) }).ToArray();
+            Cell(row, "scheduled_at"), Ranked(Cell(row, "team1")), Ranked(Cell(row, "team2")), Cell(row, "logo1"), Cell(row, "logo2") }).ToArray();
         if (Changed(new object[] { scheduleView, recentResults, currentRanks })) RenderLiveBoard(area);
         foreach (Row row in liveBoard)
         {
@@ -270,12 +275,13 @@ internal sealed partial class SevenXWindow
         {
             string result = FormatValue(row, "a.name") + "  ×  " + FormatValue(row, "b.name")
                 + "    " + Cell(row, "team1_score") + "–" + Cell(row, "team2_score");
-            Label line = Caption(result, small, Ink);
-            line.AutoSize = false;
-            line.AutoEllipsis = true;
-            line.Size = new Size(200, 24);
+            string nameA = FormatValue(row, "a.name"), nameB = FormatValue(row, "b.name");
+            var line = new MatchTile { Text = result, CompactResult = true, NameA = nameA, NameB = nameB,
+                Detail = Cell(row, "team1_score") + "–" + Cell(row, "team2_score"), Font = small, Size = new Size(200, 25),
+                TabStop = false, Margin = new Padding(0) };
             results.SizeChanged += delegate { line.Width = Math.Max(20, results.ClientSize.Width - 27); };
             results.Controls.Add(line);
+            LoadTileLogos(line, LogoForName(nameA), LogoForName(nameB));
         }
         if (recentResults.Length == 0) results.Controls.Add(Caption("Nenhum resultado disponível", small, Muted));
     }
@@ -330,6 +336,7 @@ internal sealed partial class SevenXWindow
     private void AddAgendaRow(FlowLayoutPanel parent, Panel area, Row row)
     {
         var tile = new MatchTile { Text = Ranked(Cell(row, "team1")) + "  ×  " + Ranked(Cell(row, "team2")),
+            NameA = Ranked(Cell(row, "team1")), NameB = Ranked(Cell(row, "team2")),
             Detail = Cell(row, "tournament"), Kickoff = BoardDate(row, "scheduled_at"), Font = small,
             Cursor = Cursors.Hand, Height = 50, Margin = new Padding(0, 0, 0, 5) };
         tile.AccessibleName = tile.Text + " · " + Schedule(row);
@@ -338,6 +345,7 @@ internal sealed partial class SevenXWindow
         tile.Disposed += delegate { parent.SizeChanged -= resize; };
         tile.Click += delegate { OpenMatch(area, row); };
         parent.Controls.Add(tile);
+        LoadTileLogos(tile, Cell(row, "logo1"), Cell(row, "logo2"));
         resize(this, EventArgs.Empty);
     }
 
@@ -404,6 +412,7 @@ internal sealed partial class SevenXWindow
                 button.AccessibleName = title + (live ? " ao vivo" : " agendada");
                 button.Click += delegate { OpenMatch(area, liveBoard.FirstOrDefault(row => Cell(row, "id") == id) ?? match); };
                 pair.Controls.Add(button);
+                LoadTileLogos(button, Cell(match, "logo1"), Cell(match, "logo2"));
             }
             Action resize = () =>
             {
@@ -465,7 +474,7 @@ internal sealed partial class SevenXWindow
         else
         {
             var marketPage = new Page("Odds", "", "", "market", "Mercado", "team1_odds", Ranked(Cell(match, "team1")),
-                "team2_odds", Ranked(Cell(match, "team2")), "provider", "Fonte via Cito", "market_status", "Estado", "source_at", "Cotação");
+                "team2_odds", Ranked(Cell(match, "team2")), "provider", "Fonte", "market_status", "Estado", "source_at", "Cotação");
             AddLiveGrid(market, marketPage, odds);
         }
     }
@@ -503,10 +512,61 @@ internal sealed partial class SevenXWindow
         resize(this, EventArgs.Empty);
     }
 
+    private string LogoForName(string name)
+    {
+        foreach (Row row in liveBoard)
+        {
+            if (Ranked(Cell(row, "team1")) == name && Cell(row, "logo1") != "–") return Cell(row, "logo1");
+            if (Ranked(Cell(row, "team2")) == name && Cell(row, "logo2") != "–") return Cell(row, "logo2");
+        }
+        return "";
+    }
+
+    private Task<Image> TeamImage(string file)
+    {
+        if (String.IsNullOrEmpty(file) || !System.Text.RegularExpressions.Regex.IsMatch(file, "^[a-f0-9]{64}[.]png$"))
+            return Task.FromResult<Image>(null);
+        Task<Image> request;
+        if (teamImages.TryGetValue(file, out request) && (!request.IsCompleted || request.Result != null)) return request;
+        request = DownloadTeamImage(file);
+        if (teamImages.Count < 240 || teamImages.ContainsKey(file)) teamImages[file] = request;
+        return request;
+    }
+
+    private static async Task<Image> DownloadTeamImage(string file)
+    {
+        await LogoRequests.WaitAsync();
+        try
+        {
+            using (var response = await LogoHttp.GetAsync("https://7x.70-34-199-35.sslip.io/windows/team-logo/" + file))
+            {
+                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType == null ||
+                    response.Content.Headers.ContentType.MediaType != "image/png") return null;
+                byte[] bytes = await response.Content.ReadAsByteArrayAsync();
+                if (bytes.Length > 120000) return null;
+                using (var source = new MemoryStream(bytes))
+                using (Image input = Image.FromStream(source,true,true)) return new Bitmap(input);
+            }
+        }
+        catch (HttpRequestException) { return null; }
+        catch (TaskCanceledException) { return null; }
+        catch (ArgumentException) { return null; }
+        finally { LogoRequests.Release(); }
+    }
+
+    private async void LoadTileLogos(MatchTile tile,string first,string second)
+    {
+        Image[] logos = await Task.WhenAll(TeamImage(first),TeamImage(second));
+        if (tile.IsDisposed) return;
+        tile.LogoA=logos[0];tile.LogoB=logos[1];tile.Invalidate();
+    }
+
     private sealed class MatchTile : Button
     {
         internal string Detail;
         internal bool Live;
+        internal bool CompactResult;
+        internal Image LogoA,LogoB;
         internal string NameA, NameB;
         private string scoreA, scoreB, map, round;
         internal DateTimeOffset Kickoff;
@@ -536,14 +596,25 @@ internal sealed partial class SevenXWindow
                 e.Graphics.DrawPath(pen, edge);
             }
             TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
-            if (Live)
+            if (CompactResult)
+            {
+                int width = Math.Max(45,(Width-45)/2);
+                DrawLogo(e.Graphics,LogoA,NameA,4,4,16);
+                DrawLogo(e.Graphics,LogoB,NameB,6+width,4,16);
+                TextRenderer.DrawText(e.Graphics,NameA,Font,new Rectangle(22,1,width-20,23),Ink,flags);
+                TextRenderer.DrawText(e.Graphics,NameB,Font,new Rectangle(24+width,1,width-20,23),Ink,flags);
+                TextRenderer.DrawText(e.Graphics,Detail,Font,new Rectangle(Width-40,1,36,23),Muted,flags|TextFormatFlags.Right);
+            }
+            else if (Live)
             {
                 Color red = Color.FromArgb(255, 90, 116);
                 using (var dot = new SolidBrush(red)) e.Graphics.FillEllipse(dot, 12, 14, 6, 6);
                 TextRenderer.DrawText(e.Graphics, "AO VIVO", SystemFonts.CaptionFont, new Rectangle(23, 6, 60, 20), red, flags);
                 TextRenderer.DrawText(e.Graphics, Detail, SystemFonts.CaptionFont, new Rectangle(86, 6, Width - 99, 20), Muted, flags);
-                TextRenderer.DrawText(e.Graphics, NameA, Font, new Rectangle(12, 27, Width - 55, 21), Ink, flags);
-                TextRenderer.DrawText(e.Graphics, NameB, Font, new Rectangle(12, 50, Width - 55, 21), Ink, flags);
+                DrawLogo(e.Graphics,LogoA,NameA,12,28,18);
+                DrawLogo(e.Graphics,LogoB,NameB,12,51,18);
+                TextRenderer.DrawText(e.Graphics, NameA, Font, new Rectangle(35, 27, Width - 78, 21), Ink, flags);
+                TextRenderer.DrawText(e.Graphics, NameB, Font, new Rectangle(35, 50, Width - 78, 21), Ink, flags);
                 TextRenderer.DrawText(e.Graphics, scoreA, Font, new Rectangle(Width - 38, 27, 24, 21), Ink, flags | TextFormatFlags.Right);
                 TextRenderer.DrawText(e.Graphics, scoreB, Font, new Rectangle(Width - 38, 50, 24, 21), Ink, flags | TextFormatFlags.Right);
                 string info = map == "–" ? "Aguardando mapa" : map + (round == "–" ? "" : "  ·  Round " + round);
@@ -555,9 +626,27 @@ internal sealed partial class SevenXWindow
                 string date = Kickoff == DateTimeOffset.MinValue ? "" : Kickoff.ToString("dd/MM", PtBr);
                 TextRenderer.DrawText(e.Graphics, time, Font, new Rectangle(10, 6, 45, 20), Accent, flags);
                 TextRenderer.DrawText(e.Graphics, date, SystemFonts.CaptionFont, new Rectangle(10, 25, 45, 18), Muted, flags);
-                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(61, 5, Width - 72, 20), Ink, flags);
-                TextRenderer.DrawText(e.Graphics, Detail, SystemFonts.CaptionFont, new Rectangle(61, 25, Width - 72, 19), Muted, flags);
+                DrawLogo(e.Graphics,LogoA,NameA,59,7,15);
+                DrawLogo(e.Graphics,LogoB,NameB,59,27,15);
+                TextRenderer.DrawText(e.Graphics, NameA, Font, new Rectangle(81, 3, Width - 92, 21), Ink, flags);
+                TextRenderer.DrawText(e.Graphics, NameB, Font, new Rectangle(81, 23, Width - 92, 21), Ink, flags);
             }
+        }
+
+        private static void DrawLogo(Graphics graphics,Image image,string name,int x,int y,int size)
+        {
+            var bounds=new Rectangle(x,y,size,size);
+            if (image!=null)
+            {
+                graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                graphics.DrawImage(image,bounds);
+                return;
+            }
+            using (var background=new SolidBrush(Raised)) graphics.FillEllipse(background,bounds);
+            string team=System.Text.RegularExpressions.Regex.Replace(name??"","^#\\d+\\s+","");
+            string initials=new string(team.Where(Char.IsLetterOrDigit).Take(2).ToArray()).ToUpper(PtBr);
+            TextRenderer.DrawText(graphics,initials,SystemFonts.SmallCaptionFont,bounds,Muted,
+                TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
         }
     }
 

@@ -1,7 +1,9 @@
-import { createHmac } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { createHash, createHmac } from "node:crypto";
+import { readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { parseCitoRanking } from "../src/lib/cito-rankings";
+import { applyMarketFrame, parseMarketFrames } from "../src/lib/polymarket/ws-market";
+import type { CLOBBook } from "../src/lib/polymarket/market-data";
 
 const credentials = process.env.CREDENTIALS_DIRECTORY;
 if (!credentials) throw new Error("Credenciais do 7x indisponíveis");
@@ -33,10 +35,6 @@ const label = (value: unknown, max: number) => typeof value === "string" && valu
 const int = (value: unknown, max: number) =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max ? value : null;
 const flag = (value: unknown) => typeof value === "boolean" ? value : null;
-const price = (value: unknown) => {
-  const number = typeof value === "string" || typeof value === "number" ? Number(value) : 0;
-  return number > 1 && number <= 1000 ? number : null;
-};
 type Pending = { name: string; body: object; timestamp: number };
 const pending = new Map<string, Pending>();
 const counts: Record<string, number> = {};
@@ -126,6 +124,73 @@ let learning = false;
 let checkingFacts = false;
 let lastFacts = 0;
 const activeMaps = new Map<string, string>();
+const activeEventCoverage = new Map<string, number>();
+const lastEventPoll = new Map<string, number>();
+let eventPolling = false, eventDay = "", eventRequests = 0, eventCooldown = 0;
+
+function normalizeGameEvent(row: any) {
+  const type = String(row.eventType ?? row.type ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  const payload = row.payload ?? {};
+  const kind = ({ kill: "kill", playerkill: "kill", playerdeath: "kill", bombplanted: "plant",
+    bombdefused: "defuse", roundend: "round" } as Record<string, string>)[type];
+  const id = label(row.eventId ?? row.id, 110);
+  const occurred = row.observedAt ?? row.capturedAt;
+  if (!kind || !id || typeof occurred !== "string" || !Number.isFinite(Date.parse(occurred))) return null;
+  const round = int(row.logRound ?? row.round ?? payload.round, 200);
+  let actor = label(row.playerNick ?? payload.playerNick ?? row.playerName ?? payload.playerName, 90);
+  let subject = null;
+  let extra = null;
+  if (kind === "kill") {
+    actor = label(row.killerNick ?? row.killerName ?? row.attackerNick ?? row.attackerName ??
+      payload.killerNick ?? payload.killerName ?? payload.attackerNick ?? payload.attackerName, 90);
+    subject = label(row.victimNick ?? row.victimName ?? payload.victimNick ?? payload.victimName, 90);
+    extra = label(row.weaponName ?? row.weapon ?? payload.weaponName ?? payload.weapon, 60);
+    if (!subject) return null;
+  } else if (kind === "round") {
+    const winner = String(row.winner ?? payload.winner ?? "").toUpperCase();
+    actor = label(row.winnerTeamName ?? payload.winnerTeamName, 90) ??
+      (["CT","COUNTERTERRORIST","COUNTER_TERRORIST"].includes(winner) ? "CT" :
+      ["T","TERRORIST"].includes(winner) ? "TR" : null);
+    const reason = String(row.winType ?? payload.winType ?? "").toLowerCase().replace(/[^a-z]/g, "");
+    extra = ({ targetbombed: "Bomba explodiu", bombdefused: "Bomba desarmada", targetsecured: "Tempo esgotado" } as Record<string,string>)[reason] ?? null;
+  } else {
+    const site = String(row.bombSite ?? payload.bombSite ?? "").toUpperCase();
+    extra = /^[AB]$/.test(site) ? site : null;
+  }
+  return { event_key: id, kind, occurred_at: occurred, round_number: round,
+    map_name: label(row.mapName ?? row.map ?? payload.mapName, 55), actor, subject, extra };
+}
+
+async function pollGameEvents() {
+  const now = Date.now();
+  if (eventPolling || now < eventCooldown) return;
+  const day = new Date(now).toISOString().slice(0,10);
+  if (day !== eventDay) { eventDay = day; eventRequests = 0; }
+  if (eventRequests >= 2400) return;
+  const candidates = [...activeEventCoverage].filter(([id, seen]) =>
+    now-seen < 180_000 && now-(lastEventPoll.get(id) ?? 0) >= 24_000)
+    .sort(([a],[b]) => (lastEventPoll.get(a) ?? 0)-(lastEventPoll.get(b) ?? 0))
+    .slice(0, Math.min(3,2400-eventRequests));
+  if (!candidates.length) return;
+  eventPolling = true;
+  eventRequests += candidates.length;
+  try {
+    await Promise.allSettled(candidates.map(async ([id]) => {
+      lastEventPoll.set(id, now);
+      const response = await fetch(upstream + "/live/" + encodeURIComponent(id) + "/events?limit=500", {
+        headers, signal: AbortSignal.timeout(7000),
+      });
+      const raw = response.headers.get("x-cito-credits-remaining");
+      if (response.status === 429 || (raw !== null && Number(raw) < 25000)) eventCooldown = Date.now()+30*60_000;
+      if (!response.ok) return;
+      const body = await response.json();
+      if (body.success !== true || !Array.isArray(body.data?.events)) return;
+      const entries = body.data.events.slice(-500).map(normalizeGameEvent).filter(Boolean);
+      if (entries.length) await rpc("receive_game_events",{ cito_match:id, entries });
+    }));
+  } finally { eventPolling = false; }
+}
+setInterval(() => { void pollGameEvents(); }, 8000);
 async function updateMatchFacts() {
   if (checkingFacts || Date.now() - lastFacts < 10_000) return;
   checkingFacts = true;
@@ -189,30 +254,57 @@ async function updateRoomMetadata() {
 void updateRoomMetadata();
 setInterval(() => { void updateRoomMetadata(); }, 65_000);
 
+let preparingArt=false;
+const artFailures=new Map<string,number>();
+async function prepareTeamArt() {
+  if (preparingArt) return;
+  preparingArt=true;
+  try {
+    const packagePath="/opt/7x-intelligence/logo-tools/node_modules/sharp/lib/index.js";
+    const {default:sharp}=await import(packagePath);
+    const rows=await rpc("pending_art",{});
+    const selected=rows.filter((row:any)=>(artFailures.get(row.remote_url)??0)<Date.now()).slice(0,6);
+    await Promise.allSettled(selected.map(async (item:any)=>{
+      try {
+        const url=officialUrl(item.remote_url,["api.citoapi.com"]);
+        if(!url||!/^https:\/\/api\.citoapi\.com\/(?:img\/m\/|api\/v1\/public\/images\/)\S+$/.test(url))return;
+        const asset=createHash("sha256").update(url).digest("hex")+".png";
+        const destination=join("/var/www/7x-team-logos",asset);
+        if(!await Bun.file(destination).exists()){
+          const response=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(6000)});
+          if(!response.ok||!response.body)throw new Error("Imagem indisponível");
+          const reader=response.body.getReader();
+          const chunks=[];let total=0;
+          while(true){
+            const chunk=await reader.read();if(chunk.done)break;
+            total+=chunk.value.length;
+            if(total>512000){await reader.cancel();throw new Error("Imagem acima do limite");}
+            chunks.push(chunk.value);
+          }
+          const temporary=destination+"."+crypto.randomUUID()+".tmp";
+          await sharp(Buffer.concat(chunks),{limitInputPixels:4000000,density:72}).resize(80,80,{
+            fit:"contain",background:"#00000000"}).png().toFile(temporary);
+          await rename(temporary,destination);
+        }
+        await rpc("save_art",{team:item.team_id,url:item.remote_url,asset});
+      }catch{artFailures.set(item.remote_url,Date.now()+5*60_000);}
+    }));
+  } catch (error) { console.warn("Logos 7x",String(error)); }
+  finally { preparingArt=false; }
+}
+void prepareTeamArt();
+setInterval(() => { void prepareTeamArt(); },12000);
+
 function receive(value: any, rooms: Set<string>) {
   const data = value.data ?? value.match ?? value;
   const id = data.matchId ?? value.matchId;
   if (!rooms.has(id)) return;
-  if (value.type === "cs2.odds.updated" || value.type === "cs2.odds.snapshot") {
-    const quotes = Array.isArray(data.odds) ? data.odds : Array.isArray(value.data) ? value.data : [data];
-    for (const quote of quotes) {
-      if (quote.matchId && quote.matchId !== id) continue;
-      if (typeof quote.market !== "string" || !/^(h2h|map_h2h_[1-5])$/.test(quote.market)) continue;
-      if (!["open", "suspended", "closed"].includes(quote.marketStatus)) continue;
-      const provider = label(quote.provider ?? quote.bookmaker, 36)?.toLowerCase().replace(/[^a-z0-9_]/g, "_") ?? "cito";
-      const captured = quote.sourceTimestamp ?? quote.capturedAt;
-      enqueue(id, quote.market + ":" + provider, captured, "receive_odds", {
-        market_key: quote.market, provider_key: provider, price1: price(quote.team1Odds),
-        price2: price(quote.team2Odds), quote_status: quote.marketStatus,
-      });
-    }
-    return;
-  }
   if (!["cs2.live.snapshot", "cs2.live.update", "cs2.live.players"].includes(value.type)) return;
   const rawMap = data.map ?? data.currentMap;
   const map = label(typeof rawMap === "object" ? rawMap?.name : rawMap, 40);
   const round = int(data.currentRound, 200);
   if (map === null || round === null) return;
+  activeEventCoverage.set(id, Date.now());
   if (activeMaps.get(id) !== map) {
     activeMaps.set(id, map);
     void updateMatchFacts();
@@ -236,7 +328,6 @@ async function connect() {
   const ws = new WebSocket("wss://api.citoapi.com/api/v1/cs2/live/ws", { headers });
   const rooms = new Set<string>();
   let ready = false;
-  let odds = false;
   let updating = false;
   let lastMessage = Date.now();
   async function update() {
@@ -250,7 +341,8 @@ async function connect() {
       const added = [...next].filter(id => !rooms.has(id));
       if (removed.length) ws.send(JSON.stringify({ action: "unsubscribe", rooms: removed.map(id => "match:" + id) }));
       removed.forEach(id => activeMaps.delete(id));
-      if (added.length) ws.send(JSON.stringify({ action: "subscribe", rooms: added.map(id => "match:" + id), odds }));
+      removed.forEach(id => { activeEventCoverage.delete(id); lastEventPoll.delete(id); });
+      if (added.length) ws.send(JSON.stringify({ action: "subscribe", rooms: added.map(id => "match:" + id), odds: false }));
       rooms.clear();
       next.forEach(id => rooms.add(id));
       if (removed.length || added.length) console.log("Salas solicitadas", rooms.size);
@@ -263,8 +355,7 @@ async function connect() {
       const value = JSON.parse(String(event.data));
       if (value.type === "ready") {
         ready = true;
-        odds = value.odds?.enabled === true;
-        console.log("Cito conectado", JSON.stringify({ odds, delaySeconds: value.delay_seconds ?? value.delaySeconds ?? null }));
+        console.log("Cito conectado", JSON.stringify({ delaySeconds: value.delay_seconds ?? value.delaySeconds ?? null }));
         void update();
       } else if (value.type === "subscribed") {
         console.log("Assinatura Cito confirmada");
@@ -286,6 +377,93 @@ async function connect() {
   clearInterval(heartbeat);
   return ready;
 }
+
+type PolyMarket = { cito_id: string; condition: string; market: string; token1: string; token2: string };
+
+function askOdds(book: CLOBBook) {
+  const ask = (book.asks ?? []).reduce((best, level) => {
+    const value = Number(level.price);
+    return Number(level.size)>0 && value>0 && value<1 ? Math.min(best,value) : best;
+  },1);
+  if (ask >= 1) return null;
+  const decimal = Math.min(1000,Math.round(10000 / ask) / 10000);
+  return decimal > 1 ? decimal : null;
+}
+
+async function connectPolymarket() {
+  const rows = await rpc("poly_books", {}) as { cito_id: string; books: Omit<PolyMarket,"cito_id">[] }[];
+  const entries = rows.flatMap(row => row.books.map(book => ({ ...book,cito_id:row.cito_id })))
+    .filter(book => /^\d{30,95}$/.test(book.token1) && /^\d{30,95}$/.test(book.token2)
+      && /^0x[0-9a-f]{64}$/.test(book.condition) && /^(h2h|map_h2h_[1-5])$/.test(book.market))
+    .sort((a,b) => a.condition.localeCompare(b.condition));
+  if (!entries.length) return false;
+  const books = new Map<string,CLOBBook>();
+  const routes = new Map<string,PolyMarket>();
+  const resolved = new Set<string>();
+  for (const entry of entries) { routes.set(entry.token1,entry); routes.set(entry.token2,entry); }
+  const tokens = new Set(routes.keys());
+  const ws = new WebSocket("wss://ws-subscriptions-clob.polymarket.com/ws/market");
+  let opened = false,lastFrame = Date.now();
+  ws.addEventListener("open", () => {
+    opened = true;
+    ws.send(JSON.stringify({type:"market",assets_ids:[...tokens],custom_feature_enabled:true}));
+    console.log("Polymarket conectado",entries.length,"mercados",tokens.size,"tokens");
+  });
+  ws.addEventListener("message", event => {
+    lastFrame=Date.now();
+    const changed = new Set<PolyMarket>();
+    for (const frame of parseMarketFrames(event.data)) {
+      if (frame.event_type === "market_resolved") {
+        const condition = frame.market ?? frame.condition_id;
+        const matched = entries.find(entry => entry.condition === condition);
+        if (matched) { resolved.add(matched.condition); changed.add(matched); }
+        continue;
+      }
+      for (const id of applyMarketFrame(books,frame,tokens,lastFrame)) {
+        const market = routes.get(id);
+        if (market) changed.add(market);
+      }
+    }
+    for (const market of changed) {
+      const closed = resolved.has(market.condition);
+      const a = books.get(market.token1),b = books.get(market.token2);
+      if (!closed && (!a || !b)) continue;
+      const odds1 = !closed && a ? askOdds(a) : null, odds2 = !closed && b ? askOdds(b) : null;
+      enqueue(market.cito_id,market.market,new Date(lastFrame).toISOString(),"receive_poly_quote",{
+        market_key:market.market,condition_key:market.condition,price1:odds1,price2:odds2,
+        quote_status:closed?"closed":odds1!==null||odds2!==null?"open":"suspended",
+      });
+    }
+  });
+  const heartbeat=setInterval(() => {
+    if (Date.now()-lastFrame>38_000) ws.close();
+    else if (ws.readyState===WebSocket.OPEN) ws.send("PING");
+  },9500);
+  const routesCheck=setInterval(async () => {
+    try {
+      const next=await rpc("poly_books",{});
+      const signature=(data: typeof rows) => JSON.stringify(data.map(row=>row.cito_id+":"+JSON.stringify(row.books)).sort());
+      if (signature(next)!==signature(rows)) ws.close();
+    } catch { /* Keep the socket during a brief database interruption. */ }
+  },25_000);
+  await new Promise<void>(resolve => {
+    ws.addEventListener("close",()=>resolve(),{once:true});
+    ws.addEventListener("error",()=>{ws.close();resolve();},{once:true});
+  });
+  clearInterval(heartbeat);
+  clearInterval(routesCheck);
+  return opened;
+}
+
+async function followPolymarket() {
+  let delay=1000;
+  while (true) {
+    try { delay = (await connectPolymarket()) ? 1500 : Math.min(delay*2,25000); }
+    catch (error) { console.warn(String(error)); delay=Math.min(delay*2,25000); }
+    await Bun.sleep(delay);
+  }
+}
+void followPolymarket();
 
 let wait = 1000;
 while (true) {
