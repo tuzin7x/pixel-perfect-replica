@@ -6,8 +6,8 @@ internal static class Pages
 {
     private const string MatchNames = "a:teams!matches_team1_id_fkey(name),b:teams!matches_team2_id_fkey(name)";
     private const string MatchColumns = "scheduled_at,status,team1_score,team2_score," + MatchNames;
-    internal static readonly Page Bot = new Page("7x Intelligence", "rpc/sevenx_bot_app_feed",
-        "Pré-match, Ao vivo e Fix. Selecione uma análise para ver as evidências.", "observed_at", "Atualizado em",
+    internal static readonly Page Bot = new Page("Palpites do 7x", "rpc/sevenx_bot_app_feed",
+        "Entradas, saídas e partidas em análise.", "observed_at", "Atualizado em",
         "mode", "Modo", "team1", "Time 1", "team2", "Time 2", "category", "Decisão");
     internal static readonly Page BotFix = new Page("Análise do Bot 7x", "rpc/sevenx_bot_app_feed?p_mode=fix",
         "Sinais de integridade e fluxo analisados pelo 7x Intelligence.", "observed_at", "Atualizado em",

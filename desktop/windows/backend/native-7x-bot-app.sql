@@ -3,33 +3,46 @@ BEGIN;
 DROP FUNCTION IF EXISTS public.sevenx_bot_app_feed(text,uuid);
 DROP FUNCTION IF EXISTS native_7x.bot_app_feed(text,uuid);
 CREATE OR REPLACE FUNCTION native_7x.bot_app_feed(p_mode text,p_fixture uuid)
-RETURNS TABLE(id uuid,observed_at timestamptz,mode text,team1 text,team2 text,category text,reason text,logo1 text,logo2 text)
+RETURNS TABLE(id uuid,observed_at timestamptz,mode text,team1 text,team2 text,category text,reason text,logo1 text,logo2 text,
+  context jsonb,bank_position jsonb)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 BEGIN
   PERFORM native_7x.enforce_approval();
   IF p_mode IS NOT NULL AND p_mode NOT IN ('pre_match','live','fix') THEN RETURN; END IF;
-  RETURN QUERY
+  RETURN QUERY WITH positions AS MATERIALIZED (
+    SELECT DISTINCT ON (v->>'match_id') v->>'match_id' AS fixture,v AS payload
+    FROM public.shared_cache c CROSS JOIN LATERAL jsonb_array_elements(c.payload) v
+    WHERE c.key='7x-native:bot-dashboard:v1' AND v->>'match_id' IS NOT NULL
+    ORDER BY v->>'match_id',coalesce(v->>'closed_at',v->>'opened_at') DESC NULLS LAST
+  )
   SELECT d.match_id,d.observed_at,d.mode,a.name,b.name,d.category,
-    coalesce(explanations.text,'Aguardando dados suficientes para esta análise.'),la.file_name,lb.file_name
+    coalesce(explanations.text,'Aguardando dados suficientes para esta análise.'),la.file_name,lb.file_name,
+    jsonb_strip_nulls(jsonb_build_object('event',coalesce(d.details->>'event',t.name),'stage',coalesce(d.details->>'stage',m.stage),
+      'format',m.format,'status',m.status,'model',d.details->>'model')),
+    p.payload
   FROM (
     SELECT DISTINCT ON (r.match_id,r.mode) r.* FROM public.sevenx_bot_decisions r
     WHERE (p_mode IS NULL OR r.mode=p_mode) AND (p_fixture IS NULL OR r.match_id=p_fixture)
     ORDER BY r.match_id,r.mode,r.observed_at DESC,r.bucket DESC
   ) d JOIN public.teams a ON a.id=d.team1_id JOIN public.teams b ON b.id=d.team2_id
+  JOIN public.matches m ON m.id=d.match_id
+  LEFT JOIN public.tournaments t ON t.id=m.tournament_id
+  LEFT JOIN positions p ON p.fixture=d.match_id::text
   LEFT JOIN native_7x.cito_team_art la ON la.team_id=d.team1_id
   LEFT JOIN native_7x.cito_team_art lb ON lb.team_id=d.team2_id
   LEFT JOIN LATERAL (
     SELECT string_agg(e->>'description',E'\n' ORDER BY ord) text
     FROM jsonb_array_elements(coalesce(d.details->'evidence','[]'::jsonb)) WITH ORDINALITY AS item(e,ord)
   ) explanations ON true
-  ORDER BY d.observed_at DESC,d.match_id,d.mode LIMIT 150;
+  ORDER BY (p.payload IS NOT NULL) DESC,d.observed_at DESC,d.match_id,d.mode LIMIT 150;
 END;
 $$;
 REVOKE ALL ON FUNCTION native_7x.bot_app_feed(text,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION native_7x.bot_app_feed(text,uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.sevenx_bot_app_feed(p_mode text DEFAULT NULL,p_fixture uuid DEFAULT NULL)
-RETURNS TABLE(id uuid,observed_at timestamptz,mode text,team1 text,team2 text,category text,reason text,logo1 text,logo2 text)
+RETURNS TABLE(id uuid,observed_at timestamptz,mode text,team1 text,team2 text,category text,reason text,logo1 text,logo2 text,
+  context jsonb,bank_position jsonb)
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$ SELECT * FROM native_7x.bot_app_feed(p_mode,p_fixture) $$;
 REVOKE ALL ON FUNCTION public.sevenx_bot_app_feed(text,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.sevenx_bot_app_feed(text,uuid) TO authenticated;

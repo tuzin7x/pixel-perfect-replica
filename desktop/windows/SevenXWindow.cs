@@ -668,24 +668,27 @@ internal sealed partial class SevenXWindow : Form
         SevenXApi session = api;
         Panel host = body;
         TableLayoutPanel view = CreateLayout(1, section.Tabs.Length > 1 ? 3 : 2);
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 71 : 108));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 71 : section == Predict ? 84 : 108));
         if (section.Tabs.Length > 1) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         TableLayoutPanel heading = CreateLayout(1, 1);
         heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var headingFrame = new SectionHeader { Dock=DockStyle.Fill, Hue=hue, Margin=new Padding(0,0,0,7) };
+        Panel headingFrame = section == Predict
+            ? new Panel { Dock=DockStyle.Fill, BackColor=Canvas, Margin=new Padding(0,0,0,7) }
+            : new SectionHeader { Dock=DockStyle.Fill, Hue=hue, Margin=new Padding(0,0,0,7) };
         FlowLayoutPanel copy = Flow(true);
         copy.BackColor=Color.Transparent;
         copy.Padding=new Padding(16,section==Home?11:10,9,6);
         Label label = Caption(section.Name, title, Ink);
         label.Margin = new Padding(0, 0, 0, 9);
-        if (section != Home)
+        if (section != Home && section != Predict)
         {
             Label eyebrow = Caption(section.Symbol + "  " + section.Name.ToUpper(PtBr), small, hue);
             eyebrow.Margin = new Padding(0, 0, 0, 5);
             copy.Controls.Add(eyebrow);
             label.Text = page.Title;
         }
+        if(section==Predict) label.Text=page.Title;
         copy.Controls.Add(label);
         if (section != Home) copy.Controls.Add(Caption(page.Detail, small, Muted));
         headingFrame.Controls.Add(copy);
@@ -788,7 +791,8 @@ internal sealed partial class SevenXWindow : Form
             if (page == Pages.BotDaily) { RenderBotDaily(area, rows); return; }
             if (page == Pages.BotFinished || page == Pages.BotMarkets) { RenderBotMatches(area, rows, page == Pages.BotMarkets); return; }
             if (page == Pages.Wallets) { RenderBotWallets(area, rows.Take(Pages.PageSize).ToArray(), offset, rows.Length > Pages.PageSize); return; }
-            if (page == Pages.Bot || page == Pages.Alerts || page == Pages.Movements || page == Pages.Positions || page == Pages.DataStatus)
+            if (page == Pages.Bot) { RenderPredict(area,rows); return; }
+            if (page == Pages.Alerts || page == Pages.Movements || page == Pages.Positions || page == Pages.DataStatus)
             {
                 RenderSectionCards(area,section,page,rows,session,version,offset);
                 return;
@@ -1384,10 +1388,10 @@ internal sealed partial class SevenXWindow : Form
         }
         catch (Exception error)
         {
-            if (api == session && !IsDisposed)
+            if (api == session && !IsDisposed && alertsIcon != null && !alertsIcon.IsDisposed)
             {
-                connection.ForeColor = Violet;
-                connection.Text = "Alertas · " + Explain(error);
+                // A failed alerts read must not overwrite the status of the independent live connection.
+                toolbarTips.SetToolTip(alertsIcon, "Alertas · " + Explain(error));
             }
         }
         finally { polling = false; }

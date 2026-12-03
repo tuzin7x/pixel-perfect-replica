@@ -272,16 +272,6 @@ internal sealed partial class SevenXWindow
         foreach(Row row in rows)
         {
             Control item;
-            if(page==Pages.Bot)
-            {
-                string a=Cell(row,"team1"), b=Cell(row,"team2"), category=BotLabel(Cell(row,"category"));
-                var game=new LabMatchCard { TeamA=a, TeamB=b, OddsA="", OddsB="", Hero=true, Font=strong, MetaFont=small,
-                    Phase=BotLabel(Cell(row,"mode"))+" · "+category, Meta=FormatValue(row,"observed_at"), Live=Cell(row,"mode")=="live",
-                    Footer="Ver evidências  ›", Height=123, Text=a+" × "+b, AccessibleName=a+" contra "+b+", "+category+", ver evidências" };
-                game.Click+=delegate{ShowBotReasons(row);};
-                item=game; AddSized(root,game); LoadLabLogos(game,row);
-            }
-            else
             {
                 string title, body;
                 Color hue=SectionColor(section);

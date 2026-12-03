@@ -294,7 +294,7 @@ internal sealed partial class SevenXWindow
 
     private sealed class LabMatchCard : Button
     {
-        internal string TeamA, TeamB, OddsA, OddsB, Phase, Meta, Footer;
+        internal string TeamA, TeamB, OddsA, OddsB, Phase, Meta;
         internal bool Live, Selected, Hero;
         internal Font MetaFont;
         internal Image LogoA, LogoB;
@@ -314,7 +314,7 @@ internal sealed partial class SevenXWindow
                 int half=(Width-42)/2;
                 HeroSide(g,TeamA,OddsA,LogoA,Cyan,15,half);
                 HeroSide(g,TeamB,OddsB,LogoB,Amber,half+27,half);
-                TextRenderer.DrawText(g,Footer??"Odds da série · Polymarket",MetaFont,new Rectangle(15,102,Width-30,18),Footer==null?Muted:Cyan,LabLine);
+                TextRenderer.DrawText(g,"Odds da série · Polymarket",MetaFont,new Rectangle(15,102,Width-30,18),Muted,LabLine);
             }
             else
             {

@@ -57,6 +57,20 @@ internal static class BotUiSmoke
             if(Tree(area).OfType<TextBox>().Any(text=>text.Multiline))
                 throw new InvalidOperationException("O laboratório não deve usar rolagem dentro dos cartões.");
             if(visual) Save(area,"lab-visual-117");
+            var analyzed=new Row {{"id","fixture-predict"},{"team1","Equipe A"},{"team2","Equipe B"},{"mode","live"},
+                {"category","modelo_indisponivel"},{"context",new Row{{"event","Copa de teste"},{"format","BO3"}}},
+                {"reason","Round 1 · Placar 0–0"},{"observed_at",now}};
+            var positioned=new Row(analyzed);
+            positioned["mode"]="pre_match"; positioned["category"]="entrada_simulada";
+            positioned["bank_position"]=new Row {{"pick","Equipe B"},{"market","Série"},{"odds",2.0833333333},{"state","open"},
+                {"opened_at",now},{"reason","Chance do modelo acima do custo."}};
+            var watching=new Row(analyzed);
+            watching["id"]="fixture-watch"; watching["team1"]="Equipe C";
+            Call(app,"RenderPredict",area,new Row[]{analyzed,positioned,watching});
+            var fixtures=Tree(area).OfType<Button>().Count(control=>(control.AccessibleName??"").Contains("Equipe A contra Equipe B"));
+            if(fixtures!=1)throw new InvalidOperationException("O Predict deve listar uma vez cada partida.");
+            Check(area,"Detalhes da partida"); Check(area,"Evidências da posição");
+            if(visual) Save(area,"predict-visual-119");
         }
         CheckNavigation();
         Console.WriteLine("Resultados, carteiras e laboratório renderizaram com controles acessíveis.");
