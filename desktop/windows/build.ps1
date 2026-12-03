@@ -1,6 +1,6 @@
 param(
     [string]$OutputPath = (Join-Path $PSScriptRoot '7x-Intelligence-Windows.exe'),
-    [string]$IconPath = (Join-Path $PSScriptRoot '..\..\public\favicon.ico')
+    [string]$IconPath = (Join-Path $PSScriptRoot '7x-purple.ico')
 )
 
 $ErrorActionPreference = 'Stop'
