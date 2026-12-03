@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Web.Script.Serialization;
 using Row = System.Collections.Generic.Dictionary<string, object>;
 
@@ -78,6 +80,41 @@ internal sealed class SevenXApi : IDisposable
     {
         string token = await AccessToken();
         return json.Deserialize<Row[]>(await Send(HttpMethod.Get, "rest/v1/" + path, null, token));
+    }
+
+    internal async Task ListenChanges(Action<string> receive, CancellationToken stop)
+    {
+        string token = await AccessToken();
+        using (var request = new HttpRequestMessage(HttpMethod.Get, "events"))
+        {
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            request.Headers.Accept.ParseAdd("text/event-stream");
+            using (HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop))
+            {
+                response.EnsureSuccessStatusCode();
+                if (response.Content.Headers.ContentType == null ||
+                    response.Content.Headers.ContentType.MediaType != "text/event-stream") throw new IOException("Canal ao vivo indisponível.");
+                using (stop.Register(response.Dispose))
+                using (var reader = new StreamReader(await response.Content.ReadAsStreamAsync()))
+                {
+                    string kind = "";
+                    string value = "";
+                    while (!stop.IsCancellationRequested)
+                    {
+                        string line = await reader.ReadLineAsync();
+                        if (line == null) break;
+                        if (line.StartsWith("event: ", StringComparison.Ordinal)) kind = line.Substring(7);
+                        else if (line.StartsWith("data: ", StringComparison.Ordinal)) value = line.Substring(6);
+                        else if (line.Length == 0)
+                        {
+                            if (kind == "ready") receive("");
+                            if (kind == "change" && value.Length != 0) receive(value);
+                            kind = value = "";
+                        }
+                    }
+                }
+            }
+        }
     }
 
     internal async Task MarkRead(string id)

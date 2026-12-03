@@ -11,6 +11,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Row = System.Collections.Generic.Dictionary<string, object>;
 
@@ -37,6 +38,8 @@ internal sealed class SevenXWindow : Form
     private readonly Func<SevenXApi> openSession;
     private readonly NotifyIcon tray = new NotifyIcon();
     private readonly Timer poll = new Timer { Interval = 30000 };
+    private readonly Timer liveTick = new Timer { Interval = 1000 };
+    private readonly JavaScriptSerializer snapshot = new JavaScriptSerializer();
     private readonly HashSet<string> known = new HashSet<string>();
     private readonly Dictionary<Section, Button> links = new Dictionary<Section, Button>();
     private SevenXApi api;
@@ -48,6 +51,13 @@ internal sealed class SevenXWindow : Form
     private int requestVersion;
     private bool primed;
     private bool polling;
+    private System.Threading.CancellationTokenSource liveStop;
+    private bool liveConnected, liveDirty, reading;
+    private DateTime lastRead;
+    private Panel visibleArea;
+    private TextBox visibleSearch;
+    private string visibleData;
+    private int pageOffset;
 
     private sealed class Section
     {
@@ -58,12 +68,14 @@ internal sealed class SevenXWindow : Form
     }
 
     private static readonly Section Home = new Section("Início", "Acompanhe a agenda, os resultados e os alertas do 7x.", "⌂");
-    private static readonly Section Games = new Section("Partidas", "Agenda e placares de CS2.", "▤", Pages.Matches, Pages.Results);
-    private static readonly Section Predict = new Section("7x Predict", "Histórico de palpites e leitura dos modelos.", "↗", Pages.Elo, Pages.EloEstimates, Pages.ML);
+    private static readonly Section Games = new Section("Partidas", "Agenda, resultados e arquivo competitivo de CS2.", "▤",
+        Pages.Matches, Pages.Results, Pages.Maps, Pages.Teams, Pages.Tournaments);
+    private static readonly Section Predict = new Section("7x Predict", "Histórico de palpites e leitura dos modelos.", "↗",
+        Pages.Elo, Pages.EloEstimates, Pages.EloArchive, Pages.ML, Pages.MLRegistry, Pages.MLResearch);
     private static readonly Section Fixers = new Section("Fixers", "Índice de fix e desempenho das entradas simuladas.", "◈", Pages.Fix, Pages.Simulation);
-    private static readonly Section Operations = new Section("Operações", "Acompanhe carteiras e movimentações do terminal.", "▣", Pages.Wallets, Pages.Movements);
+    private static readonly Section Operations = new Section("Operações", "Acompanhe carteiras e movimentações do terminal.", "▣", Pages.Wallets, Pages.Movements, Pages.Positions);
     private static readonly Section Alerts = new Section("Notificações", "Alertas vinculados à sua conta.", "◉", Pages.Alerts);
-    private static readonly Section Settings = new Section("Ajustes", "Administração e aprovação de contas.", "⚙", Pages.Admin);
+    private static readonly Section Settings = new Section("Ajustes", "Fontes, histórico de importação e aprovação de contas.", "⚙", Pages.DataStatus, Pages.Admin);
     private static readonly Section[] Sections = { Home, Games, Predict, Fixers, Operations, Alerts, Settings };
 
     internal SevenXWindow(Uri address, Func<SevenXApi> openSession = null)
@@ -82,6 +94,7 @@ internal sealed class SevenXWindow : Form
         tray.Text = Text;
         tray.BalloonTipClicked += async delegate { WindowState = FormWindowState.Normal; Activate(); await Navigate(Alerts, Pages.Alerts); };
         poll.Tick += async delegate { await PollAlerts(); };
+        liveTick.Tick += async delegate { await RefreshLive(); };
         ShowLogin();
     }
 
@@ -138,6 +151,7 @@ internal sealed class SevenXWindow : Form
     {
         requestVersion++;
         poll.Stop();
+        StopLive();
         tray.Visible = false;
         if (api != null) api.Dispose();
         api = null;
@@ -257,7 +271,9 @@ internal sealed class SevenXWindow : Form
                 password.Clear();
                 api = session;
                 ShowDashboard(account, stored);
-                await Task.WhenAll(Navigate(Home, null), PollAlerts());
+                Task firstRender = Navigate(Home, null);
+                StartLive(session);
+                await Task.WhenAll(firstRender, PollAlerts());
             }
             catch (Exception error)
             {
@@ -463,12 +479,15 @@ internal sealed class SevenXWindow : Form
         catch (UnauthorizedAccessException) { return null; }
     }
 
-    private async Task Navigate(Section section, Page page)
+    private async Task Navigate(Section section, Page page, int offset = 0)
     {
         if (api == null || IsDisposed) return;
         bool changed = active != section || current != page;
         active = section;
         current = page;
+        pageOffset = offset;
+        visibleData = null;
+        visibleSearch = null;
         foreach (KeyValuePair<Section, Button> link in links)
         {
             link.Value.BackColor = link.Key == section ? Active : Rail;
@@ -492,7 +511,7 @@ internal sealed class SevenXWindow : Form
         Button reload = Action("Atualizar", false);
         reload.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         reload.Margin = new Padding(0, 10, 0, 0);
-        reload.Click += async delegate { await Navigate(section, page); };
+        reload.Click += async delegate { await Navigate(section, page, offset); };
         heading.Controls.Add(reload, 1, 0);
         view.Controls.Add(heading, 0, 0);
         if (section.Tabs.Length > 1)
@@ -512,6 +531,7 @@ internal sealed class SevenXWindow : Form
             : new RoundPanel(18) { Surface = Card, Outline = CardBorder, Padding = new Padding(2) };
         area.Dock = DockStyle.Fill;
         area.Margin = new Padding(0, 0, 0, 8);
+        visibleArea = area;
         view.Controls.Add(area, 0, view.RowCount - 1);
         body.Controls.Add(view);
         if (changed) Reveal(view);
@@ -520,20 +540,10 @@ internal sealed class SevenXWindow : Form
         wait.Location = new Point(21, 20);
         area.Controls.AddRange(new Control[] { wait, loading });
         reload.Enabled = false;
+        reading = true;
         try
         {
-            if (section == Home)
-            {
-                Task<Row[]> matches = session.Read(Pages.QueryFor(Pages.Matches));
-                Task<Row[]> results = session.Read(Pages.Results.Query);
-                Task<Row[]> alerts = session.Read(Pages.Alerts.Query);
-                await Task.WhenAll(matches, results, alerts);
-                if (version == requestVersion && !IsDisposed)
-                    RenderHome(area, matches.Result, results.Result, alerts.Result);
-                return;
-            }
-            Row[] rows = await session.Read(Pages.QueryFor(page));
-            if (version == requestVersion && !IsDisposed) RenderPage(area, section, page, rows, session, version);
+            await LoadVisible(section, page, area, session, version, offset);
         }
         catch (Exception error)
         {
@@ -543,7 +553,124 @@ internal sealed class SevenXWindow : Form
                 ShowMessage(area, "Não foi possível carregar esta área", Explain(error));
             }
         }
-        finally { if (!reload.IsDisposed) reload.Enabled = true; }
+        finally
+        {
+            if (version == requestVersion) { reading = false; lastRead = DateTime.UtcNow; }
+            if (!reload.IsDisposed) reload.Enabled = true;
+        }
+    }
+
+    private async Task LoadVisible(Section section, Page page, Panel area, SevenXApi session, int version, int offset)
+    {
+        if (section == Home)
+        {
+            Task<Row[]> matches = session.Read(Pages.QueryFor(Pages.Matches));
+            Task<Row[]> results = session.Read(Pages.Results.Query);
+            Task<Row[]> alerts = session.Read(Pages.Alerts.Query);
+            await Task.WhenAll(matches, results, alerts);
+            if (version == requestVersion && !IsDisposed && Changed(new[] { matches.Result, results.Result, alerts.Result }))
+                RenderHome(area, matches.Result, results.Result, alerts.Result);
+            return;
+        }
+        Row[] rows = await session.Read(Pages.QueryFor(page, offset));
+        if (version != requestVersion || IsDisposed || !Changed(rows)) return;
+        string filter = visibleSearch == null ? "" : visibleSearch.Text;
+        bool hasNext = Pages.AllowsPaging(page) && rows.Length > Pages.PageSize;
+        RenderPage(area, section, page, hasNext ? rows.Take(Pages.PageSize).ToArray() : rows, session, version, offset, hasNext);
+        if (visibleSearch != null && filter.Length != 0) visibleSearch.Text = filter;
+    }
+
+    private bool Changed(object rows)
+    {
+        string serialized = snapshot.Serialize(rows);
+        if (visibleData == serialized) return false;
+        visibleData = serialized;
+        return true;
+    }
+
+    private async void StartLive(SevenXApi session)
+    {
+        var stop = new System.Threading.CancellationTokenSource();
+        liveStop = stop;
+        liveTick.Start();
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                try
+                {
+                    await session.ListenChanges(dataset =>
+                    {
+                        if (stop.IsCancellationRequested || api != session || IsDisposed) return;
+                        if (dataset.Length == 0)
+                        {
+                            liveConnected = true;
+                            liveDirty = true;
+                            ShowConnection();
+                        }
+                        else if (AffectsPage(dataset)) liveDirty = true;
+                    }, stop.Token);
+                }
+                catch (HttpRequestException) { }
+                catch (IOException) { }
+                catch (OperationCanceledException) { }
+                catch (InvalidOperationException) { }
+                if (stop.IsCancellationRequested || IsDisposed || api != session) break;
+                liveConnected = false;
+                ShowConnection();
+                await Task.Delay(4500, stop.Token);
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally { stop.Dispose(); }
+    }
+
+    private void StopLive()
+    {
+        liveTick.Stop();
+        if (liveStop != null) liveStop.Cancel();
+        liveStop = null;
+        liveConnected = liveDirty = reading = false;
+    }
+
+    private async Task RefreshLive()
+    {
+        if (api == null || reading || pageOffset != 0 || visibleArea == null || visibleArea.IsDisposed ||
+            visibleSearch != null && visibleSearch.Focused) return;
+        double age = (DateTime.UtcNow - lastRead).TotalSeconds;
+        if (age < 3 || (!liveDirty && age < (liveConnected ? 60 : 15))) return;
+        liveDirty = false;
+        int version = requestVersion;
+        reading = true;
+        try { await LoadVisible(active, current, visibleArea, api, version, pageOffset); }
+        catch (Exception error)
+        {
+            if (version == requestVersion && !IsDisposed) connection.Text = "Atualização pendente · " + Explain(error);
+        }
+        finally
+        {
+            if (version == requestVersion) { reading = false; lastRead = DateTime.UtcNow; }
+        }
+    }
+
+    private bool AffectsPage(string dataset)
+    {
+        if (active == Home || active == Games)
+            return dataset == "matches" || dataset == "match_maps" || dataset == "liquipedia_map_results" || dataset == "teams" || dataset == "tournaments";
+        if (active == Predict)
+            return dataset == "predictions" || dataset == "pregame_opinions" || dataset == "matches" ||
+                dataset == "ml_model_versions" || dataset == "shadow_forecasts" || dataset == "shared_cache";
+        if (active == Fixers) return dataset == "matches" || dataset == "fix_snapshots" || dataset == "fix_paper_entries";
+        if (active == Operations)
+            return dataset == "wallet_addresses" || dataset == "wallet_positions" || dataset == "wallet_trades";
+        return active == Settings && current == Pages.DataStatus;
+    }
+
+    private void ShowConnection()
+    {
+        if (connection == null || connection.IsDisposed) return;
+        connection.ForeColor = Green;
+        connection.Text = liveConnected ? "●  Canal ao vivo da VPS" : "●  Consulta automática à VPS · 15 s";
     }
 
     private void RenderHome(Panel area, Row[] matches, Row[] results, Row[] alerts)
@@ -599,16 +726,27 @@ internal sealed class SevenXWindow : Form
         grid.Controls.Add(tile, column, 0);
     }
 
-    private void RenderPage(Panel area, Section section, Page page, Row[] rows, SevenXApi session, int version)
+    private void RenderPage(Panel area, Section section, Page page, Row[] rows, SevenXApi session, int version, int offset, bool hasNext)
     {
         Clear(area);
+        visibleSearch = null;
         if (rows.Length == 0)
         {
             ShowMessage(area, page == Pages.Matches ? "Nenhuma partida na agenda" : "Nenhum registro disponível",
                 page == Pages.Matches ? "Novos jogos aparecem aqui quando o servidor atualiza a agenda." : page.Detail);
+            if (offset > 0)
+            {
+                Button back = Action("Página anterior", false);
+                back.Location = new Point(22, 93);
+                back.Click += async delegate { await Navigate(section, page, offset - Pages.PageSize); };
+                area.Controls.Add(back);
+                back.BringToFront();
+            }
             return;
         }
-        TableLayoutPanel layout = CreateLayout(1, page == Pages.Simulation ? 3 : 2);
+        bool paged = Pages.AllowsPaging(page);
+        int gridRow = page == Pages.Simulation ? 2 : 1;
+        TableLayoutPanel layout = CreateLayout(1, gridRow + (paged ? 2 : 1));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 57));
         if (page == Pages.Simulation)
         {
@@ -624,6 +762,7 @@ internal sealed class SevenXWindow : Form
             layout.Controls.Add(metrics, 0, 1);
         }
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        if (paged) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
         FlowLayoutPanel tools = Flow(false);
         tools.Padding = new Padding(14, 10, 6, 0);
         RoundPanel searchField = new RoundPanel(10) { Size = new Size(180, 36), Surface = Raised, Outline = Line,
@@ -633,16 +772,37 @@ internal sealed class SevenXWindow : Form
         search.Enter += delegate { searchField.Outline = Violet; searchField.Invalidate(); };
         search.Leave += delegate { searchField.Outline = Line; searchField.Invalidate(); };
         searchField.Controls.Add(search);
+        visibleSearch = search;
         Label tally = Caption("", small, Muted);
         tally.Margin = new Padding(0, 9, 10, 0);
         Button clear = Action("Limpar", false);
         clear.Click += delegate { search.Clear(); search.Focus(); };
-        Label searchLabel = Caption("Buscar", small, Ink);
+        Label searchLabel = Caption(paged ? "Buscar nesta página" : "Buscar", small, Ink);
         searchLabel.Margin = new Padding(0, 9, 8, 0);
         tools.Controls.AddRange(new Control[] { searchLabel, searchField, clear, tally });
         layout.Controls.Add(tools, 0, 0);
         DataGridView grid = CreateGrid(page, rows);
-        layout.Controls.Add(grid, 0, layout.RowCount - 1);
+        layout.Controls.Add(grid, 0, gridRow);
+        if (paged)
+        {
+            FlowLayoutPanel pagination = Flow(false);
+            pagination.Padding = new Padding(14, 5, 0, 0);
+            Button previous = Action("Anterior", false);
+            Button next = Action("Próxima", false);
+            previous.Enabled = offset > 0;
+            next.Enabled = hasNext;
+            previous.Click += async delegate { await Navigate(section, page, offset - Pages.PageSize); };
+            next.Click += async delegate { await Navigate(section, page, offset + Pages.PageSize); };
+            Label range = Caption(String.Format(PtBr, "{0:N0} a {1:N0}", offset + 1, offset + rows.Length), small, Muted);
+            range.Margin = new Padding(4, 12, 16, 0);
+            NumericUpDown pageNumber = new NumericUpDown { Minimum = 1, Maximum = 10000,
+                Value = offset / Pages.PageSize + 1, Width = 64, AccessibleName = "Número da página",
+                BackColor = Raised, ForeColor = Ink, Margin = new Padding(0, 9, 8, 0) };
+            Button jump = Action("Ir à página", false);
+            jump.Click += async delegate { await Navigate(section, page, ((int)pageNumber.Value - 1) * Pages.PageSize); };
+            pagination.Controls.AddRange(new Control[] { previous, next, range, pageNumber, jump });
+            layout.Controls.Add(pagination, 0, gridRow + 1);
+        }
         search.TextChanged += delegate { FilterGrid(grid, search.Text, tally); };
         FilterGrid(grid, "", tally);
         area.Controls.Add(layout);
@@ -856,8 +1016,7 @@ internal sealed class SevenXWindow : Form
         {
             Row[] rows = await session.Read(Pages.Alerts.Query);
             if (api != session || IsDisposed) return;
-            connection.ForeColor = Green;
-            connection.Text = "●  Conectado à VPS  ·  Alertas do Windows ativos";
+            ShowConnection();
             int unread = rows.Count(Unread);
             alertCount.Text = unread == 0 ? "" : unread + " não lidas";
             Row[] fresh = rows.Where(row => known.Add(Convert.ToString(row["id"])) && Unread(row)).ToArray();
@@ -885,6 +1044,8 @@ internal sealed class SevenXWindow : Form
         base.Dispose(disposing);
         if (!disposing) return;
         poll.Dispose();
+        StopLive();
+        liveTick.Dispose();
         tray.Dispose();
         if (api != null) api.Dispose();
         regular.Dispose();
