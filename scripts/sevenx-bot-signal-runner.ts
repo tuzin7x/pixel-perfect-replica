@@ -120,7 +120,7 @@ function activeMapHistory(f:Fixture) {
   return (f.mapHistory??[]).find(entry=>map?mapKey(entry.map)===mapKey(map):entry.slot===1);
 }
 
-export function values(f:Fixture,now:number):SportingFeatures {
+export function values(f:Fixture,now:number,live=currentMap(f,now)):SportingFeatures {
   const first=rosterComparison(f,f.providerTeam1,f.archive1,now);
   const second=rosterComparison(f,f.providerTeam2,f.archive2,now);
   const map=activeMapHistory(f);
@@ -133,7 +133,7 @@ export function values(f:Fixture,now:number):SportingFeatures {
     rank:f.mlContext?.rankKnown?delta(f.mlContext.rank2,f.mlContext.rank1,4):null,
     seriesScore:delta(f.series1,f.series2,3),roundScore:delta(f.round1,f.round2,13),
     playersAlive:complete?delta(alive(f.providerTeam1),alive(f.providerTeam2),5):null,
-    equipment:null,advantageUpsets:null,moneyShare:directional(f.flow1,f.flow2),
+    equipment:live?live.equipmentEdge/.055:null,advantageUpsets:null,moneyShare:directional(f.flow1,f.flow2),
     eliteFlow:directional(f.elite1,f.elite2),similarFlow:directional(f.similar1,f.similar2),sideSwitches:null };
 }
 
@@ -156,11 +156,11 @@ function currentMap(f:Fixture,now:number) {
   return {...live,chance:1/(1+Math.exp(-logOdds))};
 }
 
-function forecast(f:Fixture,mode:SevenXMode,features:SportingFeatures, now:number) {
+function forecast(f:Fixture,mode:SevenXMode,features:SportingFeatures, now:number,live=currentMap(f,now)) {
   const baseAt=stamp(f.priorAt),currentAt=stamp(f.liveAt);
   if (!(features.prior>0&&features.prior<1)||!Number.isFinite(baseAt)) return null;
   const isLive=f.status==="live";
-  if (isLive && (!finite(f.round1)||!finite(f.round2)||!(currentAt<=now&&now-currentAt<=30_000))) return null;
+  if (isLive && (!live||!hasLiveAnalysis(live)||!(currentAt<=now&&now-currentAt<=30_000))) return null;
   let p=features.prior;
   const trained=f.trained[mode];
   let version=f.priorVersion??"elo-pré-jogo";
@@ -169,7 +169,6 @@ function forecast(f:Fixture,mode:SevenXMode,features:SportingFeatures, now:numbe
     try { p=predictSevenXChallenger(trained.model,mode,features); version=trained.featureVersion+" · ML"; learned=true; }
     catch { /* Use the active statistical model when the learned profile cannot predict. */ }
   }
-  const live=isLive?currentMap(f,now):null;
   if (isLive&&!learned) {
     const prior=range(features.prior,.07,.93);
     const bestOf=Number(f.format?.toUpperCase().replace(/^BO/,""));
@@ -196,6 +195,10 @@ function forecast(f:Fixture,mode:SevenXMode,features:SportingFeatures, now:numbe
     pregameMaxAgeMs:f.mlContext?12*3600_000:undefined,live};
 }
 
+function hasLiveAnalysis(live:ReturnType<typeof currentMap>) {
+  return !!live&&(live.observingRound||live.performance);
+}
+
 function predictionFor(f:Fixture,contract:Contract,now:number) {
   const isLive=f.status==="live";
   const version="7x · projeção por mapas";
@@ -204,16 +207,17 @@ function predictionFor(f:Fixture,contract:Contract,now:number) {
   if(!finite(f.prior)||f.prior<=0||f.prior>=1||![1,3,5].includes(bestOf)||!Number.isFinite(observedAt)||
     observedAt>now||now-observedAt>(isLive?30_000:(f.mlContext?12:3)*3600_000))return null;
   const current=isLive?currentMap(f,now):null;
-  if(isLive&&(!current||!finite(f.series1)||!finite(f.series2)||f.mapSlot!==f.series1+f.series2+1))return null;
+  if(isLive&&(!hasLiveAnalysis(current)||!finite(f.series1)||!finite(f.series2)||f.mapSlot!==f.series1+f.series2+1))return null;
   let map1=modelMapPrior(f.prior,bestOf);
   if(!isLive&&contract.kind==="map"){
     const history=(f.mapHistory??[]).find(map=>map.slot===contract.slot);
     const edge=history?mapEdge(history):null;
-    if(edge!==null&&map1>0&&map1<1)map1=1/(1+Math.exp(-(Math.log(map1/(1-map1))+edge)));
+    if(edge===null)return null;
+    if(map1>0&&map1<1)map1=1/(1+Math.exp(-(Math.log(map1/(1-map1))+edge)));
   }
   const chance=contractProbability(contract,{bestOf,score1:isLive?f.series1!:0,score2:isLive?f.series2!:0,
     map1,currentMap1:current?.chance});
-  return chance!==null&&chance>0&&chance<1?{chance,observedAt,version,pregameMaxAgeMs:f.mlContext?12*3600_000:undefined}:null;
+  return chance!==null&&chance>0&&chance<1?{chance,observedAt,version,current,pregameMaxAgeMs:f.mlContext?12*3600_000:undefined}:null;
 }
 
 async function connections() {
@@ -242,12 +246,32 @@ async function books(tokens:string[]) {
   return new Map<string,Book>(Array.isArray(result)?result.map((b:Book)=>[b.asset_id,b]):[]);
 }
 
+function matchFacts(f:Fixture,now:number) {
+  const at=f.status==="live"?stamp(f.liveAt):stamp(f.citoSeenAt);
+  if(!Number.isFinite(at)||at>now)return [];
+  const description=[f.event,f.stage,f.tier?`Tier ${f.tier}`:null,f.format].filter(Boolean).join(" · ");
+  return description?[{source:"cito" as const,observedAt:at,description:`Contexto do evento: ${description}.`}]:[];
+}
+
+function liveFacts(f:Fixture,live:NonNullable<ReturnType<typeof currentMap>>):SevenXEvidence[] {
+  const observedAt=stamp(f.liveAt),playerAt=stamp(f.playersAt);
+  const lines:SevenXEvidence[]=[{source:"cito",observedAt,description:
+    `${f.map??"Mapa atual"} · ${f.round1}–${f.round2}, round ${f.round}. Chance do mapa para ${f.team1Name}: ${(live.chance*100).toFixed(1)}%.`}];
+  if(live.currentSide) lines.push({source:"cito",observedAt:playerAt,description:
+    `${f.team1Name} está de ${live.currentSide}${live.nextSide?` e troca para ${live.nextSide} em até ${live.remainingOnSide} rounds`:""}.`+
+    (live.nextSideEdge?` A troca ${live.nextSideEdge>0?"favorece":"desfavorece"} esse time pelo histórico de rounds deste mapa.`:"")});
+  if(live.alive&&live.hp) lines.push({source:"cito",observedAt:playerAt,description:
+    `Round atual: ${live.alive.join(" × ")} jogadores vivos e ${live.hp.join(" × ")} HP observado.`+
+    (live.equipmentEdge?` As armas dos jogadores vivos favorecem ${live.equipmentEdge>0?f.team1Name:f.team2Name}.`:"")+
+    (live.bombUsed?" A bomba plantada entrou no cálculo.":"")});
+  if(live.performance) lines.push({source:"cito",observedAt:playerAt,description:
+    live.momentum?`O saldo de abates e mortes neste mapa favorece ${live.momentum>0?f.team1Name:f.team2Name}.`:
+      "O saldo de abates e mortes está equilibrado entre os dois times."});
+  return lines;
+}
+
 function facts(f:Fixture,mode:SevenXMode,now:number) {
   const evidence:SevenXEvidence[]=[];
-  const description=[f.event,f.stage,f.tier?`Tier ${f.tier}`:null,f.format].filter(Boolean).join(" · ");
-  const citoAt=f.status==="live"?stamp(f.liveAt):stamp(f.citoSeenAt);
-  if (Number.isFinite(citoAt)&&citoAt<=now) evidence.push({source:"cito",observedAt:citoAt,description:
-    `${description}${f.status==="live"?` · ${f.map??"Mapa atual"} · ${f.round1}–${f.round2}, round ${f.round??"—"}`:""}`});
   const baseAt=stamp(f.priorAt);
   if(finite(f.prior)&&baseAt<=now) evidence.push({source:"model",observedAt:baseAt,description:
     `Base pré-jogo para ${f.team1Name}: ${(f.prior*100).toFixed(1)}% (${f.mlContext?"regressão logística calibrada":f.priorVersion??"Elo"}).`+
@@ -259,6 +283,8 @@ function facts(f:Fixture,mode:SevenXMode,now:number) {
   if(map&&(map.games1||map.games2)) evidence.push({source:"cito",observedAt:now,description:
     `${map.map}${map.slot?` (mapa ${map.slot})`:""} · histórico Cito: ${map.wins1}/${map.games1} × ${map.wins2}/${map.games2} vitórias.`+
     (mapEdge(map)===null?" Amostra abaixo de três mapas para pelo menos um dos times.":" O histórico recebe menos peso à medida que avançam os rounds.")});
+  if(f.formSampleA>=3&&f.formSampleB>=3)evidence.push({source:"cito",observedAt:now,description:
+    `Forma em séries da Cito · ${f.team1Name} venceu ${f.formA} de ${f.formSampleA} · ${f.team2Name} venceu ${f.formB} de ${f.formSampleB}.`});
   for (const [name, archive, provider] of [[f.team1Name,f.archive1,f.providerTeam1],[f.team2Name,f.archive2,f.providerTeam2]] as const) {
     if (archive?.length) evidence.push({source:"cito",observedAt:now,description:
       `${name}: ${archive.filter(r=>r.won).length} vitória(s) em ${archive.length} série(s) da memória Cito. Último adversário: ${archive[0]?.opponent??"indisponível"}.`});
@@ -286,7 +312,7 @@ function facts(f:Fixture,mode:SevenXMode,now:number) {
         (event.reasons?.length?` · ${event.reasons.join(", ")}`:"")});
     }
   }
-  return evidence;
+  return [...evidence,...matchFacts(f,now)];
 }
 
 function array(input:string|string[]) { return Array.isArray(input)?input:JSON.parse(input) as string[]; }
@@ -332,16 +358,14 @@ export async function runSevenXSignals(ids:string[]|null=null) {
     const fair=book1&&book2?marketFair1(book1,book2):null;
     for (const mode of modes) {
       const now=Date.now();
-      const feat=values(f,now);
-      const prediction=forecast(f,mode,feat,now);
+      const live=currentMap(f,now);
+      const feat=values(f,now,live);
+      const prediction=forecast(f,mode,feat,now,live);
       const first=prediction?.teamId===f.team1;
       const observed=first?book1:book2;
-      const evidence=facts(f,mode,now);
-      if (prediction?.live) {
-        const map=prediction.live;
-        evidence.push({source:"model",observedAt:prediction.observedAt,description:
-          `Chance do mapa para ${f.team1Name}: ${(100*map.chance).toFixed(1)}%.${map.currentSide?` Lado atual: ${map.currentSide}.`:""}${map.alive?` Jogadores vivos: ${map.alive.join(" × ")}.`:""}`});
-      }
+      const evidence=[...(live?liveFacts(f,live):[]),...facts(f,mode,now)];
+      if(f.status==="live"&&!hasLiveAnalysis(live))evidence.unshift({
+        source:"model",observedAt:now,description:"Sem telemetria recente de jogadores suficiente para uma entrada ao vivo."});
       const decision=assessSevenXSignal({mode,matchStatus:f.status,kickoff:stamp(f.scheduledAt),now,
         forecast:prediction,evidence,fix:f.fixLevel&&f.fixSide?{level:f.fixLevel,teamId:f.fixSide==="A"?f.team1:f.team2,observedAt:stamp(f.fixAt)}:null,
         quote:observed&&prediction&&f.quoteOpen!==false?{...observed,source:"polymarket",conditionId:f.condition,teamId:prediction.teamId,observedAt:pricedAt}:null});
@@ -365,7 +389,9 @@ export async function runSevenXSignals(ids:string[]|null=null) {
             eligible:result.status==="sinal_simulado"&&marketChance!==null&&Math.abs(probability-marketChance)<=MAX_DIVERGENCE};
         })
       }:null;
-      rows.push({match_id:f.id,mode,bucket:Math.floor(now/60_000),team1_id:f.team1,team2_id:f.team2,category:gap?"divergencia_mercado":decision.status,
+      const category=f.status==="live"&&!hasLiveAnalysis(live)?"telemetria_indisponivel":
+        gap?"divergencia_mercado":decision.status;
+      rows.push({match_id:f.id,mode,bucket:Math.floor(now/60_000),team1_id:f.team1,team2_id:f.team2,category,
         details:{evidence,phase:f.status,model:prediction?.version??null,comparison,
           prediction:prediction?{teamId:prediction.teamId,probability:prediction.probability}:null,
           pricing:"edge" in decision?{edge:decision.edge,ask:decision.ask,cost:decision.cost,liquidityUsd:decision.liquidityUsd}:null,
@@ -382,7 +408,11 @@ export async function runSevenXSignals(ids:string[]|null=null) {
       const q=slot===1?first:second;
       const mode=f.status==="live"?"live":"pre_match";
       const selection=market.picks[slot-1]!;
-      const evidence=facts(f,mode,now);
+      const evidence=[...(reading.current?liveFacts(f,reading.current):[]),...facts(f,mode,now)];
+      const mapSlot=market.contract.kind==="map"?market.contract.slot:null;
+      const history=mapSlot===null?null:f.mapHistory?.find(map=>map.slot===mapSlot);
+      if(history&&!reading.current)evidence.unshift({source:"cito",observedAt:now,description:
+        `Mapa ${history.slot} · ${history.map}: ${f.team1Name} ${history.wins1}/${history.games1} vitórias × ${f.team2Name} ${history.wins2}/${history.games2}.`});
       evidence.push({source:"model",observedAt:reading.observedAt,description:market.contract.kind==="map"?
         `${market.label} · chance se o mapa for disputado; placar da série e telemetria Cito quando disponíveis.`:
         `${market.label} · chance calculada a partir dos placares possíveis da série.`});
@@ -404,10 +434,12 @@ export async function runSevenXSignals(ids:string[]|null=null) {
     try {currentTokens=array(actual.clobTokenIds);}catch{continue;}
     if(currentTokens.length!==2||!selected.tokens.every(token=>currentTokens.includes(token)))continue;
     const group=candidates.map(c=>c.signal).filter(c=>c.conditionId===primary.conditionId&&c.teamId===primary.teamId);
-    const evidence=["Entrada simulada · modelo ativo do 7x.",
+    const reasons=group.flatMap(c=>c.evidence).sort((a,b)=>Number(a.description.startsWith("Contexto do evento"))-
+      Number(b.description.startsWith("Contexto do evento")));
+    const evidence=[`Entrada simulada · ${selected.label} → ${selected.picks[slot-1]}.`,
       `Modos concordantes: ${group.map(c=>modeLabels[c.mode]).join(" · ")}. Modelo: ${primary.modelVersion}.`,
       `Probabilidade ${(100*primary.probability).toFixed(1)}% · compra ${(100*primary.ask).toFixed(1)}¢ · custo com taxa ${(100*primary.cost).toFixed(1)}¢ · EV +${(100*primary.edge).toFixed(1)}%.`,
-      ...Array.from(new Set(group.flatMap(c=>c.evidence.map(e=>e.description)))).slice(0,8)];
+      ...Array.from(new Set(reasons.map(e=>e.description))).slice(0,8)];
     const positionId=idOf({...f,condition:selected.condition});
     const entry:Entry={id:positionId,mode:primary.mode,fixture:`${f.team1Name} × ${f.team2Name}`.slice(0,160),market:selected.label.slice(0,80),
       pick:selected.picks[slot-1]!.slice(0,120),odds:primary.decimalOdds,link:`https://polymarket.com/event/${slug}`,

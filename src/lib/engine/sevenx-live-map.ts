@@ -1,5 +1,6 @@
 type Side = "CT" | "TR";
-type Player = { team?: string; side?: string; alive?: boolean; hp?: number; kills?: number; deaths?: number; adr?: number };
+type Player = { team?: string; side?: string; alive?: boolean; hp?: number; kills?: number; deaths?: number;
+  adr?: number; weapon?: string | null; armor?: number | null; money?: number | null };
 type RoundEvent = { kind?: string; official?: boolean; round_number?: number; actor?: string };
 type Input = {
   a: number; b: number; round: number; teams: [string, string];
@@ -18,6 +19,15 @@ function valueBetween(value: number | undefined, low: number, high: number): val
 
 const bounded = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const opposite = (side: Side): Side => side === "CT" ? "TR" : "CT";
+
+function weaponPower(weapon?: string | null) {
+  const name=weapon?.toLowerCase().replace(/^weapon_/,"").replace(/[^a-z0-9]/g,"");
+  if(!name)return null;
+  if(/^(ak47|m4a1|m4a1s|m4a1silencer|m4a4|awp|aug|sg553|galil|galilar|famas|scar20|g3sg1)$/.test(name))return 1;
+  if(/^(mp[579]|mp5sd|mac10|ump45|p90|bizon|ppbizon|nova|xm1014|mag7|sawedoff|negev|m249|ssg08)$/.test(name))return .65;
+  if(/^(usp|usps|uspsilencer|glock|glock18|p2000|hkp2000|p250|deagle|deserteagle|tec9|fiveseven|cz75|cz75auto|elite|dualberettas|revolver|r8)$/.test(name))return .3;
+  return null;
+}
 
 /** Live map estimate from sports telemetry. The caller supplies only fresh, map-aligned snapshots. */
 export function sevenxLiveMap(input: Input) {
@@ -67,8 +77,12 @@ export function sevenxLiveMap(input: Input) {
   const observingRound = aligned && completeRoster && living.every(group => group.length > 0) &&
     !events.some(event => event.kind === "round" && event.round_number === round);
   const hpFraction = (group: Player[]) => group.reduce((sum, p) => sum + (valueBetween(p.hp, 0, 100) ? p.hp : 100), 0) / 500;
+  const weapons=living.map(group=>group.map(p=>weaponPower(p.weapon)));
+  const loadout=observingRound&&weapons.every(group=>group.every(value=>value!==null))?
+    weapons.map(group=>group.reduce<number>((sum,value)=>sum+(value??0),0)/group.length):null;
+  const equipmentEdge=loadout? .055*(loadout[0]-loadout[1]):0;
   const roundEdge = observingRound ? .14 * (living[0].length - living[1].length) +
-    .13 * (hpFraction(living[0]) - hpFraction(living[1])) : 0;
+    .13 * (hpFraction(living[0]) - hpFraction(living[1])) + equipmentEdge : 0;
   const objectiveEdge = observingRound && bomb && currentSide ? (currentSide === "TR" ? .12 : -.12) : 0;
 
   // MR12, then MR3 overtime. With no observed side for a future block, use a neutral side adjustment.
@@ -100,5 +114,7 @@ export function sevenxLiveMap(input: Input) {
   const nextSide = willSwap && currentSide ? opposite(currentSide) : undefined;
   return { chance, currentSide, nextSide, remainingOnSide, performance, observingRound,
     alive: observingRound ? living.map(group => group.length) : null,
+    hp: observingRound ? groups.map(group=>Math.round(hpFraction(group)*500)) : null,
+    equipmentEdge, momentum, bombUsed: objectiveEdge!==0,
     nextSideEdge: nextSide && sideResults.size >= 3 ? Math.sign(rate(nextSide) - rate(currentSide)) : 0 };
 }
