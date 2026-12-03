@@ -43,32 +43,80 @@
 .live-telemetry .advanced .player,.live-telemetry .advanced .stat-header{grid-template-columns:minmax(63px,1fr) minmax(28px,36px) repeat(2,minmax(27px,35px))}
 .rosters .no-players{grid-column:1/-1;text-align:center}
 .event-chip{display:inline-block;margin-left:6px;padding:1px 4px;border:1px solid #373a46;border-radius:4px;color:var(--muted);white-space:nowrap}
+.telemetry-heading{display:flex;align-items:center;gap:12px}
+.telemetry-heading small{white-space:nowrap}
+#updated.live-feed::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;vertical-align:2px;background:var(--green)}
+#expandTelemetry{font-size:11px;padding:4px 8px}
+.live-telemetry .rosters{align-items:stretch}
+.live-telemetry .team-name{color:var(--ink)}
+.team-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team-name b{border:1px solid currentColor;border-radius:6px;padding:2px 5px;color:var(--blue)}
+.team.b .team-name b{color:var(--gold)}
+.team.b .hp span{background:#f5c467}
+.map-hub .clock{align-self:center;border-radius:8px;background:#101319e8;padding:3px 7px}
+.map-hub .clock:empty{display:none}
+.map-hub .bomb-tag{display:grid;justify-items:center;gap:4px}
+.objective-badge{display:inline-flex;gap:6px;align-items:center;justify-content:center;border:1px solid #974058;background:#341825ed;color:#ff83a0;border-radius:8px;padding:4px 6px;font-weight:650}
+.objective-badge .c4-icon{flex:none;margin-right:0}
+.objective-badge.defusing{background:#123429ed;border-color:#367d66;color:#8ef1cd}
+.objective-badge.blast{background:#432214ed;border-color:#a36747}
+.objective-icon{width:16px;height:16px;flex:none;vertical-align:middle}
+.player-weapon{display:none;min-width:0;text-align:center;color:#ccd2de}
+.stat-header span:nth-child(6){display:none}
+.player-weapon small{font-size:10px;color:inherit}
+.weapon-icon{display:block;width:32px;height:15px;margin:0 auto 1px}
+.eliminated .player-weapon{opacity:.7}
+.telemetry-tabs{border-top:1px solid var(--line);margin:10px -12px -10px;padding:4px 12px 0}
+.telemetry-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 10px;color:var(--muted)}
+.telemetry-tabs [aria-selected=true]{background:none;color:var(--ink);border-bottom-color:var(--red)}
+.event-title{font-size:13px;color:var(--ink)}
+#telemetry.expanded{position:fixed;inset:84px 12px 12px;z-index:3;overflow:auto;background:#131419;box-shadow:0 0 0 12px var(--bg)}
+body:has(#telemetry.expanded){overflow:hidden}
+body:has(#telemetry.expanded) .hero{position:fixed;inset:7px 12px auto;z-index:4;background:var(--card)}
+.expanded .heading h3{font-size:20px}
+.expanded .live-telemetry .rosters{gap:12px}
+.expanded .team-name{font-size:16px;padding:9px 10px}
+.expanded .team-mini-logo{width:28px;height:28px}
+.expanded .team .player{min-height:48px;font-size:14px}
+.expanded .player-id .portrait{width:34px;height:34px}
+.expanded .player .nick,.expanded .player .hp-count{font-size:13px}
+.expanded .player .hp{height:4px}
+.expanded .map-hub{gap:8px;padding:15px 8px}
+.expanded .map-hub #round{font-size:22px}
+.expanded .map-hub .map-score{font-size:43px}
+.expanded .map-hub .clock,.expanded .map-hub .bomb-tag{font-size:13px}
+.expanded .event-title{font-size:16px}
+.expanded .event{font-size:13px;padding:7px 0}
+@container (min-width:900px){
+  .rosters:not(.economy,.advanced) .team .player,.rosters:not(.economy,.advanced) .team .stat-header{grid-template-columns:minmax(84px,1fr) repeat(3,minmax(17px,24px)) minmax(30px,48px) minmax(37px,54px);column-gap:5px}
+  .player-weapon,.stat-header span:nth-child(6){display:block}.player-label .compact-weapon{display:none}
+}
 @container (max-width:660px){.live-telemetry .rosters{grid-template-columns:repeat(2,minmax(0,1fr))}.live-telemetry .map-hub{grid-row:1;grid-column:1/-1;min-height:94px}}
 @container (max-width:355px){.live-telemetry .rosters{grid-template-columns:1fr}.live-telemetry .team{grid-column:1}}
 </style>
 <header class="card hero"><h2 class="a team-title"><img id="logoHome" class="team-logo" alt="" hidden><span id="home"></span></h2><div><div id="series" class="score">—</div><small id="matchMeta"></small></div><h2 class="b team-title"><span id="away"></span><img id="logoAway" class="team-logo" alt="" hidden></h2></header>
 <main class="columns">
   <section class="stack">
-    <section class="card">
+    <section class="card" id="streamCard">
       <div class="heading"><h3>Transmissão ao vivo</h3><small>Twitch · YouTube · Kick</small></div>
       <div class="controls"><select id="languages" aria-label="Idioma da transmissão" hidden></select><select id="channels" aria-label="Canal da transmissão" hidden></select><a id="openVideo" target="_blank" rel="noopener" hidden>Abrir canal oficial ↗</a></div>
       <div id="screen" class="screen"><div id="streamStatus" class="frame-placeholder">Buscando transmissões…</div></div>
     </section>
-    <section class="card">
-      <div class="heading"><h3>Acompanhamento ao vivo</h3><small id="updated">CitoAPI</small></div>
+    <section class="card" id="telemetry">
+      <div class="heading"><h3>Acompanhamento ao vivo</h3><div class="telemetry-heading"><small id="updated">CitoAPI</small><button type="button" id="expandTelemetry" aria-expanded="false">Ampliar painel</button></div></div>
       <div class="body live-telemetry">
         <div id="rosters" class="rosters"></div>
+        <section class="event-list"><div class="event-title">Log da partida</div><div id="log"></div></section>
         <div class="telemetry-tabs" role="tablist" aria-label="Detalhes dos jogadores">
           <button type="button" role="tab" data-live-tab="players" aria-selected="true">Jogadores</button>
           <button type="button" role="tab" data-live-tab="economy" aria-selected="false">Economia</button>
           <button type="button" role="tab" data-live-tab="advanced" aria-selected="false">Estatísticas</button>
           <button type="button" role="tab" data-live-tab="log" aria-selected="false">Log</button>
         </div>
-        <section class="event-list"><div class="event-title">Log da partida</div><div id="log"></div></section>
       </div>
     </section>
   </section>
-  <section class="stack">
+  <section class="stack" id="marketCards">
     <section class="card"><div class="heading"><h3>Chance implícita</h3><small id="chanceTime"></small></div><div class="body" id="chance"></div></section>
     <section class="card"><div class="heading"><h3>Odds da série e dos mapas</h3><small>Polymarket</small></div><div id="odds" class="body"></div></section>
     <section class="card"><div class="heading"><h3>Duelo dos times</h3><small>Até 10 séries anteriores</small></div><div id="duel" class="body"></div></section>
@@ -80,6 +128,27 @@
 const $ = id => document.getElementById(id);
 const node = (tag, text, className) => { const e = document.createElement(tag); if(text != null)e.textContent=text;if(className)e.className=className;return e };
 const number = n => typeof n==="number"&&Number.isFinite(n);
+const svgIcon = (shape,css) => {
+  const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const path=document.createElementNS(icon.namespaceURI,"path");
+  icon.setAttribute("viewBox","0 0 24 24");icon.setAttribute("class",css);icon.setAttribute("aria-hidden","true");
+  path.setAttribute("d",shape);icon.append(path);return icon;
+};
+const toolsIcon = () => {
+  const icon=svgIcon("M14 6a5 5 0 0 0-6 6l-5 5a2 2 0 0 0 3 3l5-5a5 5 0 0 0 6-6l-3 3-3-3 3-3Z","objective-icon");
+  icon.firstChild.setAttribute("fill","none");icon.firstChild.setAttribute("stroke","currentColor");
+  icon.firstChild.setAttribute("stroke-width","1.7");icon.firstChild.setAttribute("stroke-linejoin","round");return icon;
+};
+const weaponLabels={ak47:"AK-47",m4a1:"M4A4",m4a1_silencer:"M4A1-S",awp:"AWP",ssg08:"SSG 08",deagle:"Desert Eagle",glock:"Glock-18",hegrenade:"Granada HE",smokegrenade:"Granada de fumaça",flashbang:"Flashbang",molotov:"Molotov",usp_silencer:"USP-S",fiveseven:"Five-SeveN",elite:"Dual Berettas",cz75a:"CZ75-Auto",mp9:"MP9",mac10:"MAC-10",tec9:"Tec-9",p250:"P250",galilar:"Galil AR",famas:"FAMAS",incgrenade:"Granada incendiária"};
+function weaponName(name){const key=String(name||"").replace(/^weapon_/i,"");return weaponLabels[key.toLowerCase()]||key.replace(/_/g," ")}
+function weaponGraphic(weapon){
+  const key=weapon.toLowerCase().replace(/^weapon_/,"");
+  const shape=/^(awp|ssg08|scar20|g3sg1)$/.test(key)?"M1 11h4l3-2h4V7H9V5h8v2h-3v2h6v1h3v2h-9l-3 3H9l1-3H7l-3 3H1z":
+    /^(deagle|glock|usp_silencer|p250|fiveseven|elite|p2000|cz75a|tec9|revolver|hkp2000)$/.test(key)?"M4 7h17v4h-7l-2 2v4H7l2-6H4z":
+    /grenade|molotov|flashbang|decoy/.test(key)?"M12 4h6v2h-2v3l3 3v6l-3 3h-7l-3-3v-6l3-3V6h3z":
+    "M1 10h4l3-2h7l1 1h5v1h2v2h-8l-1 4h-3l-1-4H8l-3 3H1z";
+  const icon=svgIcon(shape,"weapon-icon");icon.firstChild.setAttribute("fill","currentColor");return icon;
+}
 const time = value => value ? new Date(value).toLocaleTimeString("pt-BR") : "—";
 const date = value => value ? new Date(value).toLocaleDateString("pt-BR") : "—";
 const pct = n => number(n) ? Math.round(n*100)+"%" : "—";
@@ -101,6 +170,18 @@ mapTitle.id="round";
 mapHub.append(mapTitle,mapScore,mapRound,mapClock,bombTag);
 const noPlayers=node("small","Aguardando cobertura de jogadores.","no-players");
 $("rosters").append(groups[0],mapHub,groups[1],noPlayers);
+const expandTelemetry=$("expandTelemetry");
+function setExpanded(open){
+  $("telemetry").classList.toggle("expanded",open);
+  $("streamCard").inert=open;
+  $("marketCards").inert=open;
+  expandTelemetry.setAttribute("aria-expanded",String(open));
+  expandTelemetry.textContent=open?"Voltar à transmissão":"Ampliar painel";
+}
+expandTelemetry.onclick=()=>setExpanded(expandTelemetry.getAttribute("aria-expanded")!=="true");
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape"&&expandTelemetry.getAttribute("aria-expanded")==="true")setExpanded(false);
+});
 function publicUrl(value, hosts){
   try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&hosts.includes(u.hostname)?u:null}catch{return null}
 }
@@ -153,15 +234,16 @@ $("languages").onchange=()=>{language=$("languages").value;selectStreams()};
 $("channels").onchange=()=>{channel=$("channels").value;selectStreams()};
 const cleanMap = name=>String(name||"").trim().toLowerCase().replace(/^de_/,"");
 const clock = value=>number(value)?Math.floor(value/60)+":"+String(value%60).padStart(2,"0"):"";
-const statColumns = {players:["Jogador","K","D","A","HP"],log:["Jogador","K","D","A","HP"],
+const statColumns = {players:["Jogador","K","D","A","HP","Arma"],log:["Jogador","K","D","A","HP","Arma"],
   economy:["Jogador","Dinheiro","Colete","Kit"],advanced:["Jogador","ADR","KAST","Rating"]};
 let shownColumns="",shownMap="";
 let seenBlast,blastTimer;
 function currentMapEvents(){
   const current=cleanMap(match.map_name),seen=Date.parse(match.map_seen_at);
-  return (match.game_log||[]).filter(event=>event.map_name
-    ? cleanMap(event.map_name)===current
-    : Number.isFinite(seen)&&Date.parse(event.occurred_at)>=seen);
+  return (match.game_log||[]).filter(event=>
+    (!number(event.round_number)||!number(match.current_round)||event.round_number<=match.current_round) &&
+    (event.map_name ? cleanMap(event.map_name)===current :
+      Number.isFinite(seen)&&Date.parse(event.occurred_at)>=seen));
 }
 function showMap(events){
   const hasRounds=number(match.round1)&&number(match.round2);
@@ -176,12 +258,12 @@ function showMap(events){
   if(shownMap!==slug){
     shownMap=slug;
     mapHub.style.backgroundImage=/^(ancient|anubis|cache|dust2|inferno|mirage|nuke|overpass|train|vertigo)$/.test(slug)
-      ? "linear-gradient(#10151cd8,#131821ee), url(https://api.citoapi.com/api/v1/public/images/cs2/maps/"+slug+".png)" : "";
+      ? "linear-gradient(#10151c52,#131821e8), url(https://api.citoapi.com/api/v1/public/images/cs2/maps/"+slug+".png)" : "";
   }
   mapTitle.textContent=isWaiting?waitingLabel:mapName||"Mapa";
   mapScore.textContent=roundsSeen?match.round1+" : "+match.round2:"";
   mapRound.textContent=roundsSeen?"Round "+match.current_round:isWaiting?mapName:"Aguardando placar";
-  mapClock.textContent=roundsSeen&&!match.bomb_planted&&number(match.round_clock)?"Round · "+clock(match.round_clock):"";
+  mapClock.textContent=roundsSeen&&number(match.round_clock)?"Round · "+clock(match.round_clock):"";
   const bomb=match.bomb_detail||{};
   const plant=events.find(event=>event.kind==="plant"&&event.round_number===match.current_round);
   const outcome=events.find(event=>event.official===true&&event.round_number===match.current_round&&
@@ -208,11 +290,15 @@ function showMap(events){
   const message=outcome?(outcome.extra==="Bomba explodiu"?"Bomba explodiu":"Bomba desarmada"):
     ["Bomba plantada",/^[AB]$/.test(site)?site:"",number(bomb.time)?clock(bomb.time):""].filter(Boolean).join(" · ");
   const status=[bomb.defuser?bomb.defuser+" desarmando":"Desarmando",number(bomb.defuse_time)?clock(bomb.defuse_time):""].filter(Boolean).join(" · ");
-  const bombKey=JSON.stringify([message,status,bomb.defusing]);
+  const bombKey=JSON.stringify([message,status,activeBomb&&bomb.defusing===true]);
   if(bombTag.dataset.key!==bombKey){
     bombTag.dataset.key=bombKey;
-    bombTag.replaceChildren(node("i",null,"c4-icon"),node("span",message,outcome?.extra==="Bomba explodiu"?"blast":""));
-    if(activeBomb&&bomb.defusing===true)bombTag.append(node("div",status,"defusing"));
+    const badge=node("div",null,"objective-badge"+(outcome?.extra==="Bomba explodiu"?" blast":""));
+    badge.append(node("i",null,"c4-icon"),node("span",message));bombTag.replaceChildren(badge);
+    if(activeBomb&&bomb.defusing===true){
+      const defusing=node("div",null,"objective-badge defusing");
+      defusing.append(toolsIcon(),node("span",status));bombTag.append(defusing);
+    }
   }
   return {isWaiting,roundsSeen};
 }
@@ -229,7 +315,9 @@ function showLive(){
   $("series").textContent=hasSeries?match.series1+" : "+match.series2:"—";
   const status=match.liveUnavailable?"ACOMPANHAMENTO INDISPONÍVEL":match.status==="live"?"● AO VIVO":"AGENDADA";
   $("matchMeta").replaceChildren(document.createTextNode((match.tournament||"CS2")+" · Mapas ganhos"),node("span",status,"status"));
-  $("updated").textContent="CitoAPI"+(match.players_at?" · jogadores "+time(match.players_at):"");
+  const liveFeed=match.status==="live"&&Date.now()-Date.parse(match.captured_at)<15000;
+  $("updated").textContent=liveFeed?"CitoAPI conectada":"CitoAPI"+(match.players_at?" · "+time(match.players_at):"");
+  $("updated").classList.toggle("live-feed",liveFeed);
   const events=currentMapEvents(), stage=showMap(events);
   const players=stage.roundsSeen?match.players||[]:[], pictures=new Map((detail.portraits||[]).map(x=>[x.id,x.url]));
   $("rosters").classList.toggle("economy",liveTab==="economy");
@@ -264,13 +352,14 @@ function showLive(){
     const group=groups[groupIndex];
     if(!cards.has(id)){
       const card=node("div",null,"player"),portrait=node("div",null,"portrait"),nickname=node("span",null,"nick");
-      const identity=node("div",null,"player-id"),caption=node("div",null,"player-label"),weapon=node("small");
+      const identity=node("div",null,"player-id"),caption=node("div",null,"player-label"),weapon=node("small",null,"compact-weapon");
+      const weaponSlot=node("div",null,"player-weapon");
       const hp=node("div",null,"hp"),fill=node("span"),hpCount=node("div",null,"hp-count"),vitals=node("div");
       const cells=[node("span",null,"kill-count"),node("span"),node("span")];
       hp.append(fill);vitals.append(hpCount,hp);caption.append(nickname,weapon);identity.append(portrait,caption);
-      card.append(identity,...cells,vitals);cards.set(id,{card,portrait,nickname,weapon,fill,hpCount,vitals,cells,photo:undefined});
+      card.append(identity,...cells,vitals,weaponSlot);cards.set(id,{card,portrait,nickname,weapon,weaponSlot,fill,hpCount,vitals,cells,photo:undefined});
     }
-    const {card,portrait,nickname,weapon,fill,hpCount,vitals,cells}=cards.get(id);
+    const {card,portrait,nickname,weapon,weaponSlot,fill,hpCount,vitals,cells}=cards.get(id);
     card.classList.toggle("eliminated",p.alive===false);
     nickname.textContent=p.nickname;
     const url=publicUrl(pictures.get(p.id),["api.citoapi.com"]);
@@ -288,8 +377,15 @@ function showLive(){
     fill.style.width=number(p.hp)?Math.min(100,Math.max(0,p.hp))+"%":"0";
     const kd=[p.kills,p.deaths,p.assists].map(v=>number(v)?v:"—").join("/");
     card.title=p.nickname+" · "+(p.alive===false?"Eliminado · ":"")+"HP "+(p.hp??"—")+" · A/M/A "+kd+(p.weapon?" · "+p.weapon:"");
-    weapon.textContent=p.alive===false?"Eliminado":p.weapon||"";
+    const gun=weaponName(p.weapon);
+    const caption=p.alive===false?(gun?"Eliminado · "+gun:"Eliminado"):gun;
+    if(weapon.textContent!==caption)weapon.textContent=caption;
     vitals.hidden=liveTab==="economy"||liveTab==="advanced";
+    weaponSlot.hidden=vitals.hidden;
+    if(weaponSlot.dataset.weapon!==p.weapon){
+      weaponSlot.dataset.weapon=p.weapon||"";
+      weaponSlot.replaceChildren(...(p.weapon?[weaponGraphic(p.weapon),node("small",gun)]:[node("small","—")]));
+    }
     hpCount.textContent=p.hp??"—";
     cells[0].classList.toggle("kill-count",!vitals.hidden);
     const stats=liveTab==="economy"
@@ -319,7 +415,7 @@ function showGameLog(currentEvents,waiting){
       if(event.actor)content.append(node("strong",event.actor),document.createTextNode(" eliminou "));
       content.append(node("strong",event.subject||"Jogador"));
       if(!event.actor)content.append(document.createTextNode(" eliminado"));
-      if(event.extra)content.append(node("small"," · "+event.extra.replace(/^weapon_/i,"").toUpperCase()));
+      if(event.extra)content.append(node("small"," · "+weaponName(event.extra)));
       const flags=event.flags||{};
       for(const [field,label] of Object.entries({smoke:"Pela smoke",headshot:"Headshot",trade:"Troca",no_scope:"Sem mira",
         blind:"Cegado",penetration:"Atravessou obstáculo"})) {
@@ -340,6 +436,7 @@ function showGameLog(currentEvents,waiting){
     if(event.round_number)content.append(node("small"," · R"+event.round_number));
     const mark=node("span",event.kind==="plant"?null:icon,"event-mark "+event.kind);mark.setAttribute("aria-hidden","true");
     if(event.kind==="plant")mark.append(node("i",null,"c4-icon"));
+    if(event.kind==="defuse")mark.replaceChildren(toolsIcon());
     row.append(node("span",time(event.occurred_at)),mark,content);
     return row;
   }));
