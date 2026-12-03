@@ -99,6 +99,7 @@ internal static class Setup
         if (MessageBox.Show("Desinstalar o 7x Intelligence deste computador?", Name,
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
+        RememberedSignIn.Forget();
         File.Delete(ShortcutPath);
         File.Delete(Path.Combine(InstallDir, "site.txt"));
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);

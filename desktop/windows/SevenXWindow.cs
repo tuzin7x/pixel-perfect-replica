@@ -1,0 +1,1062 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Row = System.Collections.Generic.Dictionary<string, object>;
+
+internal sealed class SevenXWindow : Form
+{
+    private static readonly Color Canvas = Color.FromArgb(14, 12, 23);
+    private static readonly Color Rail = Color.FromArgb(19, 16, 31);
+    private static readonly Color Card = Color.FromArgb(25, 21, 40);
+    private static readonly Color Raised = Color.FromArgb(34, 28, 54);
+    private static readonly Color Line = Color.FromArgb(53, 44, 76);
+    private static readonly Color Ink = Color.FromArgb(245, 241, 255);
+    private static readonly Color Muted = Color.FromArgb(177, 164, 202);
+    private static readonly Color Violet = Color.FromArgb(198, 164, 255);
+    private static readonly Color Active = Color.FromArgb(59, 38, 94);
+    private static readonly Color Green = Color.FromArgb(124, 230, 183);
+    private static readonly Color Red = Color.FromArgb(255, 156, 175);
+    private static readonly Color CardBorder = Color.FromArgb(69, 57, 101);
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+    private readonly Font regular = new Font("Segoe UI", 10);
+    private readonly Font small = new Font("Segoe UI", 9);
+    private readonly Font strong = new Font("Segoe UI Semibold", 10);
+    private readonly Font title = new Font("Segoe UI Semibold", 25);
+    private readonly Font metric = new Font("Segoe UI Semibold", 23);
+    private readonly Func<SevenXApi> openSession;
+    private readonly NotifyIcon tray = new NotifyIcon();
+    private readonly Timer poll = new Timer { Interval = 30000 };
+    private readonly HashSet<string> known = new HashSet<string>();
+    private readonly Dictionary<Section, Button> links = new Dictionary<Section, Button>();
+    private SevenXApi api;
+    private Panel body;
+    private Label connection;
+    private Label alertCount;
+    private Section active;
+    private Page current;
+    private int requestVersion;
+    private bool primed;
+    private bool polling;
+
+    private sealed class Section
+    {
+        internal readonly string Name, Subtitle, Symbol;
+        internal readonly Page[] Tabs;
+        internal Section(string name, string subtitle, string symbol, params Page[] tabs)
+        { Name = name; Subtitle = subtitle; Symbol = symbol; Tabs = tabs; }
+    }
+
+    private static readonly Section Home = new Section("Início", "Acompanhe a agenda, os resultados e os alertas do 7x.", "⌂");
+    private static readonly Section Games = new Section("Partidas", "Agenda e placares de CS2.", "▤", Pages.Matches, Pages.Results);
+    private static readonly Section Predict = new Section("7x Predict", "Histórico de palpites e leitura dos modelos.", "↗", Pages.Elo, Pages.EloEstimates, Pages.ML);
+    private static readonly Section Fixers = new Section("Fixers", "Índice de fix e desempenho das entradas simuladas.", "◈", Pages.Fix, Pages.Simulation);
+    private static readonly Section Operations = new Section("Operações", "Acompanhe carteiras e movimentações do terminal.", "▣", Pages.Wallets, Pages.Movements);
+    private static readonly Section Alerts = new Section("Notificações", "Alertas vinculados à sua conta.", "◉", Pages.Alerts);
+    private static readonly Section Settings = new Section("Ajustes", "Administração e aprovação de contas.", "⚙", Pages.Admin);
+    private static readonly Section[] Sections = { Home, Games, Predict, Fixers, Operations, Alerts, Settings };
+
+    internal SevenXWindow(Uri address, Func<SevenXApi> openSession = null)
+    {
+        this.openSession = openSession ?? (() => new SevenXApi(address));
+        Text = "7x Intelligence";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        MinimumSize = new Size(990, 690);
+        Size = new Size(1300, 820);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        StartPosition = FormStartPosition.CenterScreen;
+        Font = regular;
+        BackColor = Canvas;
+        ForeColor = Ink;
+        tray.Icon = Icon;
+        tray.Text = Text;
+        tray.BalloonTipClicked += async delegate { WindowState = FormWindowState.Normal; Activate(); await Navigate(Alerts, Pages.Alerts); };
+        poll.Tick += async delegate { await PollAlerts(); };
+        ShowLogin();
+    }
+
+    private Label Caption(string value, Font font, Color color)
+    {
+        return new Label { Text = value, Font = font, ForeColor = color, AutoSize = true,
+            Margin = new Padding(0), BackColor = Color.Transparent };
+    }
+
+    private Button Action(string label, bool primary)
+    {
+        Button button = new RoundButton { Text = label, Font = strong, AutoSize = true, Height = 42,
+            Padding = new Padding(15, 0, 15, 0), Margin = new Padding(0, 0, 8, 0),
+            FlatStyle = FlatStyle.Flat, ForeColor = primary ? Canvas : Ink, BackColor = primary ? Violet : Raised,
+            UseVisualStyleBackColor = false, Cursor = Cursors.Hand };
+        button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(225, 208, 255) : Active;
+        button.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(174, 130, 241) : Rail;
+        return button;
+    }
+
+    private static TableLayoutPanel CreateLayout(int columns, int rows)
+    {
+        return new TableLayoutPanel { ColumnCount = columns, RowCount = rows, Dock = DockStyle.Fill,
+            Margin = new Padding(0), GrowStyle = TableLayoutPanelGrowStyle.FixedSize };
+    }
+
+    private static FlowLayoutPanel Flow(bool vertical)
+    {
+        return new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0),
+            FlowDirection = vertical ? FlowDirection.TopDown : FlowDirection.LeftToRight };
+    }
+
+    private static void Clear(Control parent)
+    {
+        while (parent.Controls.Count > 0) parent.Controls[0].Dispose();
+    }
+
+    private PictureBox BrandIcon(int size)
+    {
+        Bitmap bitmap;
+        using (Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("SevenX.Brand.png"))
+        {
+            if (resource == null) bitmap = Icon.ToBitmap();
+            else using (Image source = Image.FromStream(resource)) bitmap = new Bitmap(source);
+        }
+        PictureBox image = new PictureBox { Size = new Size(size, size), SizeMode = PictureBoxSizeMode.Zoom,
+            Margin = new Padding(0, 0, 12, 0), Image = bitmap };
+        image.Disposed += delegate { image.Image.Dispose(); };
+        return image;
+    }
+
+    private void ShowLogin()
+    {
+        requestVersion++;
+        poll.Stop();
+        tray.Visible = false;
+        if (api != null) api.Dispose();
+        api = null;
+        known.Clear();
+        primed = false;
+        links.Clear();
+        AcceptButton = null;
+        Clear(this);
+        TableLayoutPanel shell = CreateLayout(2, 1);
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 49));
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 51));
+        GradientPanel art = new GradientPanel { Dock = DockStyle.Fill, Margin = new Padding(13, 13, 0, 13), Padding = new Padding(44) };
+        FlowLayoutPanel brand = Flow(true);
+        brand.BackColor = Color.Transparent;
+        PictureBox logo = BrandIcon(74);
+        logo.Margin = new Padding(0, 18, 0, 22);
+        Label product = Caption("7x Intelligence", title, Ink);
+        product.Margin = new Padding(0, 0, 0, 12);
+        Label description = Caption("Seu painel de inteligência para CS2.", regular, Muted);
+        description.Margin = new Padding(0, 0, 0, 28);
+        brand.Controls.AddRange(new Control[] { logo, product, description });
+        foreach (string text in new[] { "▤   Agenda e resultados", "↗   Modelos Elo e ML", "◈   Fixers e carteiras" })
+        {
+            Label feature = Caption(text, strong, Ink);
+            RoundPanel pill = new RoundPanel(14) { Size = new Size(203, 36), Surface = Raised,
+                Outline = CardBorder, Margin = new Padding(0, 0, 0, 8) };
+            feature.Location = new Point(12, 8);
+            pill.Controls.Add(feature);
+            brand.Controls.Add(pill);
+        }
+        art.Controls.Add(brand);
+        shell.Controls.Add(art, 0, 0);
+
+        TableLayoutPanel center = CreateLayout(3, 3);
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 454));
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        center.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        center.RowStyles.Add(new RowStyle(SizeType.Absolute, 458));
+        center.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        FlowLayoutPanel form = Flow(true);
+        RememberedSignIn saved = RememberedSignIn.Load();
+        Label heading = Caption(saved == null ? "Bem-vindo ao 7x" : "Bem-vindo de volta", title, Ink);
+        heading.Margin = new Padding(0, 0, 0, 7);
+        Label intro = Caption("Entre para abrir seu painel.", regular, Muted);
+        intro.Margin = new Padding(0, 0, 0, 23);
+        TextBox email, password;
+        Control emailField = LoginField("E-mail", false, out email);
+        Control passwordField = LoginField("Senha", true, out password);
+        if (saved != null) email.Text = saved.Email;
+        Button signIn = Action(saved == null ? "Entrar" : "Continuar", true);
+        signIn.AutoSize = false;
+        signIn.Size = new Size(400, 44);
+        signIn.Margin = new Padding(0, 8, 0, 10);
+        CheckBox remember = new CheckBox { Text = "Lembrar minha conta neste PC", Checked = saved != null,
+            ForeColor = Ink, Font = regular, AutoSize = true, Margin = new Padding(0, 4, 12, 3) };
+        CheckBox showPassword = new CheckBox { Text = "Mostrar senha", ForeColor = Muted, Font = small,
+            AutoSize = true, Margin = new Padding(0, 6, 0, 2) };
+        showPassword.CheckedChanged += delegate { password.UseSystemPasswordChar = !showPassword.Checked; };
+        FlowLayoutPanel options = Flow(false);
+        options.Dock = DockStyle.None;
+        options.Size = new Size(400, 32);
+        options.Controls.AddRange(new Control[] { remember, showPassword });
+        Label message = Caption(saved == null ? "" : "Clique em Continuar para usar sua sessão salva.", small, Violet);
+        message.MaximumSize = new Size(400, 56);
+        form.Controls.AddRange(new[] { (Control)heading, intro, emailField, passwordField, options, signIn, message });
+        RoundPanel loginCard = new RoundPanel(24) { Dock = DockStyle.Fill, Surface = Card,
+            Outline = CardBorder, Padding = new Padding(26, 25, 26, 19), Margin = new Padding(0) };
+        loginCard.Controls.Add(form);
+        center.Controls.Add(loginCard, 1, 1);
+        shell.Controls.Add(center, 1, 0);
+        Controls.Add(shell);
+        AcceptButton = signIn;
+        ActiveControl = saved == null ? (Control)email : signIn;
+        EventHandler updateAction = delegate
+        {
+            if (signIn.Enabled) signIn.Text = CanResume(saved, email.Text, password.Text, remember.Checked) ? "Continuar" : "Entrar";
+        };
+        email.TextChanged += updateAction;
+        password.TextChanged += updateAction;
+        remember.CheckedChanged += delegate
+        {
+            if (!remember.Checked && saved != null)
+            {
+                saved = null;
+                message.Text = TryForget() ? "Sessão salva removida." : "Não foi possível remover a sessão deste PC.";
+            }
+            updateAction(remember, EventArgs.Empty);
+        };
+        signIn.Click += async delegate
+        {
+            string account = email.Text.Trim();
+            bool resume = CanResume(saved, account, password.Text, remember.Checked);
+            if (String.IsNullOrWhiteSpace(account) || !resume && String.IsNullOrEmpty(password.Text))
+            {
+                message.Text = "Preencha seu e-mail e sua senha.";
+                return;
+            }
+            signIn.Enabled = false;
+            signIn.Text = "Entrando…";
+            email.ReadOnly = true;
+            password.ReadOnly = true;
+            remember.Enabled = false;
+            showPassword.Enabled = false;
+            showPassword.Checked = false;
+            message.Text = "";
+            SevenXApi session = openSession();
+            try
+            {
+                if (resume) await session.Resume(saved.RefreshToken);
+                else await session.SignIn(account, password.Text);
+                await session.Read("account_approvals?select=status&limit=1");
+                if (IsDisposed) { session.Dispose(); return; }
+                bool stored = !remember.Checked || TryRemember(account, session.RefreshToken);
+                if (remember.Checked)
+                    session.RefreshTokenChanged += token => TryRemember(account, token);
+                password.Clear();
+                api = session;
+                ShowDashboard(account, stored);
+                await Task.WhenAll(Navigate(Home, null), PollAlerts());
+            }
+            catch (Exception error)
+            {
+                session.Dispose();
+                if (api == session) ShowLogin();
+                if (error is SavedSessionExpiredException)
+                {
+                    saved = null;
+                    TryForget();
+                    if (!password.IsDisposed) password.Focus();
+                }
+                if (!message.IsDisposed) message.Text = Explain(error);
+            }
+            finally
+            {
+                if (!signIn.IsDisposed)
+                {
+                    signIn.Enabled = true;
+                    email.ReadOnly = false;
+                    password.ReadOnly = false;
+                    remember.Enabled = true;
+                    showPassword.Enabled = true;
+                    updateAction(signIn, EventArgs.Empty);
+                }
+            }
+        };
+    }
+
+    private static bool CanResume(RememberedSignIn saved, string email, string password, bool remember)
+    {
+        return saved != null && remember && String.IsNullOrEmpty(password) &&
+            String.Equals(saved.Email, email.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryRemember(string account, string token)
+    {
+        try { RememberedSignIn.Save(account, token); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (CryptographicException) { return false; }
+    }
+
+    private static bool TryForget()
+    {
+        try { RememberedSignIn.Forget(); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private Control LoginField(string fieldName, bool secret, out TextBox editor)
+    {
+        TableLayoutPanel field = CreateLayout(1, 2);
+        field.Dock = DockStyle.None;
+        field.Size = new Size(400, 71);
+        field.Margin = new Padding(0, 0, 0, 6);
+        field.RowStyles.Add(new RowStyle(SizeType.Absolute, 23));
+        field.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        field.Controls.Add(Caption(fieldName, strong, Muted), 0, 0);
+        RoundPanel border = new RoundPanel(11) { Dock = DockStyle.Fill, Surface = Raised, Outline = Line,
+            Margin = new Padding(0, 0, 0, 5), Padding = new Padding(13, 11, 13, 6) };
+        editor = new TextBox { Dock = DockStyle.Fill, AccessibleName = fieldName, UseSystemPasswordChar = secret,
+            BorderStyle = BorderStyle.None, ForeColor = Ink, BackColor = Raised, Font = regular };
+        editor.Enter += delegate { border.Outline = Violet; border.Invalidate(); };
+        editor.Leave += delegate { border.Outline = Line; border.Invalidate(); };
+        border.Controls.Add(editor);
+        field.Controls.Add(border, 0, 1);
+        return field;
+    }
+
+    private void ShowDashboard(string account, bool stored)
+    {
+        AcceptButton = null;
+        Clear(this);
+        links.Clear();
+        TableLayoutPanel shell = CreateLayout(2, 1);
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 232));
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        TableLayoutPanel sidebar = CreateLayout(1, 3);
+        sidebar.BackColor = Rail;
+        sidebar.Padding = new Padding(14, 20, 14, 12);
+        sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        sidebar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        FlowLayoutPanel branding = Flow(false);
+        branding.Controls.Add(BrandIcon(36));
+        Label name = Caption("7x Intelligence", strong, Ink);
+        name.Margin = new Padding(0, 8, 0, 0);
+        branding.Controls.Add(name);
+        sidebar.Controls.Add(branding, 0, 0);
+        FlowLayoutPanel nav = Flow(true);
+        nav.AutoScroll = true;
+        foreach (Section section in Sections)
+        {
+            Button link = Action(section.Symbol + "   " + section.Name, false);
+            link.AccessibleName = section.Name;
+            link.TextAlign = ContentAlignment.MiddleLeft;
+            link.AutoSize = false;
+            link.Size = new Size(186, 41);
+            link.Margin = new Padding(0, 0, 0, 5);
+            link.Click += async delegate { await Navigate(section, section.Tabs.FirstOrDefault()); };
+            links.Add(section, link);
+            nav.Controls.Add(link);
+        }
+        sidebar.Controls.Add(nav, 0, 1);
+        FlowLayoutPanel profile = Flow(true);
+        Label email = Caption(account, small, Muted);
+        email.AutoSize = false;
+        email.AutoEllipsis = true;
+        email.Size = new Size(186, 21);
+        Button signOut = Action("Sair da conta", false);
+        signOut.Click += async delegate
+        {
+            signOut.Enabled = false;
+            poll.Stop();
+            try { await api.SignOut(); }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException) { }
+            catch (InvalidOperationException) { }
+            if (!IsDisposed)
+            {
+                bool removed = TryForget();
+                ShowLogin();
+                if (!removed)
+                    MessageBox.Show(this, "O Windows não conseguiu remover a sessão salva.", Text,
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
+        profile.Controls.AddRange(new Control[] { email, signOut });
+        sidebar.Controls.Add(profile, 0, 2);
+        RoundPanel sidebarFrame = new RoundPanel(18) { Dock = DockStyle.Fill, Surface = Rail,
+            Outline = CardBorder, Padding = new Padding(2), Margin = new Padding(10, 10, 0, 10) };
+        sidebarFrame.Controls.Add(sidebar);
+        shell.Controls.Add(sidebarFrame, 0, 0);
+        TableLayoutPanel main = CreateLayout(1, 3);
+        main.Padding = new Padding(26, 16, 26, 10);
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
+        main.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        FlowLayoutPanel bar = Flow(false);
+        bar.FlowDirection = FlowDirection.RightToLeft;
+        Button notifications = Action("Alertas", false);
+        notifications.Click += async delegate { await Navigate(Alerts, Pages.Alerts); };
+        alertCount = Caption("", strong, Violet);
+        alertCount.Margin = new Padding(0, 10, 9, 0);
+        Button pin = Action("Fixar", false);
+        pin.AccessibleName = "Fixar o 7x na barra de tarefas";
+        pin.Click += async delegate
+        {
+            pin.Enabled = false;
+            try
+            {
+                bool? pinned = await RequestTaskbarPin();
+                if (pin.IsDisposed) return;
+                if (!pinned.HasValue)
+                    MessageBox.Show(this, "Clique com o botão direito no ícone roxo do 7x na barra de tarefas e escolha “Fixar na barra de tarefas”.",
+                        "Fixar o 7x Intelligence", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                else if (pinned.Value)
+                    pin.Text = "Fixado";
+            }
+            finally { if (!pin.IsDisposed) pin.Enabled = pin.Text != "Fixado"; }
+        };
+        bar.Controls.AddRange(new Control[] { notifications, alertCount, pin });
+        main.Controls.Add(bar, 0, 0);
+        body = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
+        main.Controls.Add(body, 0, 1);
+        connection = Caption("●  Conectado à VPS", small, Green);
+        connection.Margin = new Padding(0, 4, 0, 0);
+        main.Controls.Add(connection, 0, 2);
+        shell.Controls.Add(main, 1, 0);
+        Controls.Add(shell);
+        if (!stored)
+            MessageBox.Show(this, "A conta está conectada, mas o Windows não conseguiu salvar a sessão neste PC.", Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        tray.Visible = true;
+        poll.Start();
+    }
+
+    private static async Task<bool?> RequestTaskbarPin()
+    {
+        // Older Windows builds can require an access token for this WinRT API.
+        try
+        {
+            Type managerType = Type.GetType("Windows.UI.Shell.TaskbarManager, Windows, ContentType=WindowsRuntime");
+            Type extensions = Type.GetType("System.WindowsRuntimeSystemExtensions, System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089");
+            if (managerType == null || extensions == null) return null;
+            MethodInfo getDefault = managerType.GetMethod("GetDefault");
+            PropertyInfo allowed = managerType.GetProperty("IsPinningAllowed");
+            MethodInfo request = managerType.GetMethod("RequestPinCurrentAppAsync");
+            if (getDefault == null || allowed == null || request == null) return null;
+            object manager = getDefault.Invoke(null, null);
+            if (manager == null || !(bool)allowed.GetValue(manager, null)) return null;
+            MethodInfo asTask = extensions.GetMethods().FirstOrDefault(method => method.Name == "AsTask" &&
+                method.IsGenericMethodDefinition && method.GetGenericArguments().Length == 1 &&
+                method.GetParameters().Length == 1 && method.GetParameters()[0].ParameterType.Name == "IAsyncOperation`1");
+            if (asTask == null) return null;
+            object operation = request.Invoke(manager, null);
+            return await (Task<bool>)asTask.MakeGenericMethod(typeof(bool)).Invoke(null, new[] { operation });
+        }
+        catch (TargetInvocationException) { return null; }
+        catch (COMException) { return null; }
+        catch (NotSupportedException) { return null; }
+        catch (InvalidOperationException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    private async Task Navigate(Section section, Page page)
+    {
+        if (api == null || IsDisposed) return;
+        bool changed = active != section || current != page;
+        active = section;
+        current = page;
+        foreach (KeyValuePair<Section, Button> link in links)
+        {
+            link.Value.BackColor = link.Key == section ? Active : Rail;
+            link.Value.ForeColor = link.Key == section ? Violet : Muted;
+        }
+        int version = ++requestVersion;
+        SevenXApi session = api;
+        Clear(body);
+        TableLayoutPanel view = CreateLayout(1, section.Tabs.Length > 1 ? 3 : 2);
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 83));
+        if (section.Tabs.Length > 1) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 51));
+        view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        TableLayoutPanel heading = CreateLayout(2, 1);
+        heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        FlowLayoutPanel copy = Flow(true);
+        Label label = Caption(section.Name, title, Ink);
+        label.Margin = new Padding(0, 0, 0, 4);
+        copy.Controls.AddRange(new Control[] { label, Caption(section.Subtitle, regular, Muted) });
+        heading.Controls.Add(copy, 0, 0);
+        Button reload = Action("Atualizar", false);
+        reload.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        reload.Margin = new Padding(0, 10, 0, 0);
+        reload.Click += async delegate { await Navigate(section, page); };
+        heading.Controls.Add(reload, 1, 0);
+        view.Controls.Add(heading, 0, 0);
+        if (section.Tabs.Length > 1)
+        {
+            FlowLayoutPanel tabs = Flow(false);
+            foreach (Page tab in section.Tabs)
+            {
+                Button item = Action(tab.Title, tab == page);
+                item.AccessibleName = tab.Title;
+                item.Click += async delegate { await Navigate(section, tab); };
+                tabs.Controls.Add(item);
+            }
+            view.Controls.Add(tabs, 0, 1);
+        }
+        Panel area = section == Home
+            ? new Panel { BackColor = Canvas }
+            : new RoundPanel(18) { Surface = Card, Outline = CardBorder, Padding = new Padding(2) };
+        area.Dock = DockStyle.Fill;
+        area.Margin = new Padding(0, 0, 0, 8);
+        view.Controls.Add(area, 0, view.RowCount - 1);
+        body.Controls.Add(view);
+        if (changed) Reveal(view);
+        LoadingStrip loading = new LoadingStrip { Dock = DockStyle.Top, Height = 3 };
+        Label wait = Caption("Carregando…", regular, Muted);
+        wait.Location = new Point(21, 20);
+        area.Controls.AddRange(new Control[] { wait, loading });
+        reload.Enabled = false;
+        try
+        {
+            if (section == Home)
+            {
+                Task<Row[]> matches = session.Read(Pages.QueryFor(Pages.Matches));
+                Task<Row[]> results = session.Read(Pages.Results.Query);
+                Task<Row[]> alerts = session.Read(Pages.Alerts.Query);
+                await Task.WhenAll(matches, results, alerts);
+                if (version == requestVersion && !IsDisposed)
+                    RenderHome(area, matches.Result, results.Result, alerts.Result);
+                return;
+            }
+            Row[] rows = await session.Read(Pages.QueryFor(page));
+            if (version == requestVersion && !IsDisposed) RenderPage(area, section, page, rows, session, version);
+        }
+        catch (Exception error)
+        {
+            if (version == requestVersion && !IsDisposed)
+            {
+                Clear(area);
+                ShowMessage(area, "Não foi possível carregar esta área", Explain(error));
+            }
+        }
+        finally { if (!reload.IsDisposed) reload.Enabled = true; }
+    }
+
+    private void RenderHome(Panel area, Row[] matches, Row[] results, Row[] alerts)
+    {
+        Clear(area);
+        area.BackColor = Canvas;
+        TableLayoutPanel home = CreateLayout(1, 2);
+        home.RowStyles.Add(new RowStyle(SizeType.Absolute, 137));
+        home.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        TableLayoutPanel metrics = MetricGrid();
+        AddMetric(metrics, 0, "Agenda", matches.Length.ToString(PtBr), "Partidas no radar", Games, Pages.Matches);
+        AddMetric(metrics, 1, "Resultados recentes", results.Length.ToString(PtBr), "Partidas encerradas na lista", Games, Pages.Results);
+        AddMetric(metrics, 2, "Notificações", alerts.Count(Unread).ToString(PtBr), "Alertas não lidos na lista", Alerts, Pages.Alerts);
+        home.Controls.Add(metrics, 0, 0);
+        RoundPanel latest = new RoundPanel(19) { Dock = DockStyle.Fill, Surface = Card,
+            Outline = CardBorder, Margin = new Padding(0), Padding = new Padding(2) };
+        TableLayoutPanel recent = CreateLayout(1, 2);
+        recent.RowStyles.Add(new RowStyle(SizeType.Absolute, 47));
+        recent.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Label recentTitle = Caption("Últimos resultados", strong, Ink);
+        recentTitle.Margin = new Padding(17, 14, 0, 0);
+        recent.Controls.Add(recentTitle, 0, 0);
+        recent.Controls.Add(CreateGrid(Pages.Results, results.Take(8).ToArray()), 0, 1);
+        latest.Controls.Add(recent);
+        home.Controls.Add(latest, 0, 1);
+        area.Controls.Add(home);
+    }
+
+    private static TableLayoutPanel MetricGrid()
+    {
+        TableLayoutPanel grid = CreateLayout(3, 1);
+        for (int i = 0; i < 3; i++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / 3));
+        return grid;
+    }
+
+    private void AddMetric(TableLayoutPanel grid, int column, string key, string value, string note, Section target, Page destination)
+    {
+        RoundPanel tile = new RoundPanel(16) { Dock = DockStyle.Fill, Surface = Raised, Outline = CardBorder,
+            Padding = new Padding(17, 13, 12, 9), Margin = new Padding(0, 0, column == 2 ? 0 : 12, 12) };
+        FlowLayoutPanel captionsPanel = Flow(true);
+        captionsPanel.BackColor = Color.Transparent;
+        Control[] captions = { Caption(key, strong, Muted), Caption(value, metric, Violet), Caption(note, small, Muted) };
+        captionsPanel.Controls.AddRange(captions);
+        tile.Controls.Add(captionsPanel);
+        if (target != null)
+        {
+            foreach (Control control in new[] { (Control)tile, captionsPanel }.Concat(captions))
+            {
+                control.Cursor = Cursors.Hand;
+                control.Click += async delegate { await Navigate(target, destination); };
+            }
+        }
+        grid.Controls.Add(tile, column, 0);
+    }
+
+    private void RenderPage(Panel area, Section section, Page page, Row[] rows, SevenXApi session, int version)
+    {
+        Clear(area);
+        if (rows.Length == 0)
+        {
+            ShowMessage(area, page == Pages.Matches ? "Nenhuma partida na agenda" : "Nenhum registro disponível",
+                page == Pages.Matches ? "Novos jogos aparecem aqui quando o servidor atualiza a agenda." : page.Detail);
+            return;
+        }
+        TableLayoutPanel layout = CreateLayout(1, page == Pages.Simulation ? 3 : 2);
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 57));
+        if (page == Pages.Simulation)
+        {
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 136));
+            TableLayoutPanel metrics = MetricGrid();
+            metrics.Margin = new Padding(14, 0, 14, 0);
+            int won = rows.Count(row => Equals(row["result"], "won"));
+            int settled = won + rows.Count(row => Equals(row["result"], "lost"));
+            decimal profit = rows.Where(row => row["profit"] != null).Sum(row => Convert.ToDecimal(row["profit"]));
+            AddMetric(metrics, 0, "Entradas", rows.Length.ToString(PtBr), "Simulações mais recentes", null, null);
+            AddMetric(metrics, 1, "Acertos", won + " / " + settled, "Entradas encerradas", null, null);
+            AddMetric(metrics, 2, "Saldo simulado", "US$ " + profit.ToString("+0.00;-0.00;0.00", PtBr), "Resultado após taxas", null, null);
+            layout.Controls.Add(metrics, 0, 1);
+        }
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        FlowLayoutPanel tools = Flow(false);
+        tools.Padding = new Padding(14, 10, 6, 0);
+        RoundPanel searchField = new RoundPanel(10) { Size = new Size(180, 36), Surface = Raised, Outline = Line,
+            Padding = new Padding(11, 8, 11, 6), Margin = new Padding(0, 3, 10, 0) };
+        TextBox search = new TextBox { Dock = DockStyle.Fill, AccessibleName = "Buscar nesta lista", BackColor = Raised,
+            ForeColor = Ink, BorderStyle = BorderStyle.None };
+        search.Enter += delegate { searchField.Outline = Violet; searchField.Invalidate(); };
+        search.Leave += delegate { searchField.Outline = Line; searchField.Invalidate(); };
+        searchField.Controls.Add(search);
+        Label tally = Caption("", small, Muted);
+        tally.Margin = new Padding(0, 9, 10, 0);
+        Button clear = Action("Limpar", false);
+        clear.Click += delegate { search.Clear(); search.Focus(); };
+        Label searchLabel = Caption("Buscar", small, Ink);
+        searchLabel.Margin = new Padding(0, 9, 8, 0);
+        tools.Controls.AddRange(new Control[] { searchLabel, searchField, clear, tally });
+        layout.Controls.Add(tools, 0, 0);
+        DataGridView grid = CreateGrid(page, rows);
+        layout.Controls.Add(grid, 0, layout.RowCount - 1);
+        search.TextChanged += delegate { FilterGrid(grid, search.Text, tally); };
+        FilterGrid(grid, "", tally);
+        area.Controls.Add(layout);
+        if (page == Pages.Admin)
+        {
+            foreach (bool approve in new[] { true, false })
+            {
+                Button decide = Action(approve ? "Aprovar" : "Recusar", approve);
+                tools.Controls.Add(decide);
+                decide.Click += async delegate
+                {
+                    Row record = grid.CurrentRow == null ? null : grid.CurrentRow.Tag as Row;
+                    if (record == null || !grid.CurrentRow.Visible) return;
+                    string email = Convert.ToString(record["email"]);
+                    if (MessageBox.Show(this, decide.Text + " o acesso de " + email + "?", Text,
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                    decide.Enabled = false;
+                    try
+                    {
+                        await session.DecideApproval(Convert.ToString(record["user_id"]), approve);
+                        if (version == requestVersion) await Navigate(section, page);
+                    }
+                    catch (Exception error) { if (!tally.IsDisposed) tally.Text = Explain(error); }
+                    finally { if (!decide.IsDisposed) decide.Enabled = true; }
+                };
+            }
+        }
+        if (page == Pages.Alerts)
+        {
+            Button mark = Action("Marcar como lida", false);
+            tools.Controls.Add(mark);
+            mark.Click += async delegate { await MarkSelectedAlert(grid, session, version, tally); };
+            grid.CellDoubleClick += async delegate(object sender, DataGridViewCellEventArgs args)
+            { if (args.RowIndex >= 0) await MarkSelectedAlert(grid, session, version, tally); };
+        }
+    }
+
+    private async Task MarkSelectedAlert(DataGridView grid, SevenXApi session, int version, Label tally)
+    {
+        Row record = grid.CurrentRow == null ? null : grid.CurrentRow.Tag as Row;
+        if (record == null || !Unread(record)) return;
+        try
+        {
+            await session.MarkRead(Convert.ToString(record["id"]));
+            if (version == requestVersion) await Task.WhenAll(Navigate(Alerts, Pages.Alerts), PollAlerts());
+        }
+        catch (Exception error) { if (!tally.IsDisposed) tally.Text = Explain(error); }
+    }
+
+    private static void FilterGrid(DataGridView grid, string value, Label tally)
+    {
+        int visible = 0;
+        string needle = value.Trim();
+        grid.CurrentCell = null;
+        foreach (DataGridViewRow row in grid.Rows)
+        {
+            row.Visible = needle.Length == 0 || row.Cells.Cast<DataGridViewCell>().Any(cell =>
+                PtBr.CompareInfo.IndexOf(Convert.ToString(cell.Value), needle, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
+            if (row.Visible) visible++;
+        }
+        tally.Text = visible + (visible == 1 ? " registro" : " registros");
+    }
+
+    private DataGridView CreateGrid(Page page, Row[] rows)
+    {
+        BufferedGrid grid = new BufferedGrid { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
+            AllowUserToDeleteRows = false, AllowUserToResizeRows = false, RowHeadersVisible = false, BackgroundColor = Card,
+            BorderStyle = BorderStyle.None, GridColor = Line, CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+            ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None, ColumnHeadersHeight = 36,
+            ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            MultiSelect = false, EnableHeadersVisualStyles = false };
+        grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Raised, ForeColor = Muted,
+            SelectionBackColor = Raised, SelectionForeColor = Muted, Font = strong, Padding = new Padding(6, 0, 0, 0) };
+        grid.DefaultCellStyle = new DataGridViewCellStyle { BackColor = Card, ForeColor = Ink, Font = regular,
+            SelectionBackColor = Active, SelectionForeColor = Ink, Padding = new Padding(6, 0, 5, 0) };
+        grid.AlternatingRowsDefaultCellStyle.BackColor = Rail;
+        grid.RowTemplate.Height = 41;
+        foreach (Column column in page.Columns)
+        {
+            int index = grid.Columns.Add(column.Key, column.Label);
+            grid.Columns[index].SortMode = DataGridViewColumnSortMode.NotSortable;
+            grid.Columns[index].MinimumWidth = 64;
+            if (column.Key == "address" || column.Key == "body" || column.Key == "email")
+                grid.Columns[index].FillWeight = 180;
+        }
+        foreach (Row row in rows)
+        {
+            int index = grid.Rows.Add(page.Columns.Select(column => (object)FormatValue(row, column.Key)).ToArray());
+            grid.Rows[index].Tag = row;
+        }
+        grid.CellFormatting += delegate(object sender, DataGridViewCellFormattingEventArgs args)
+        {
+            string key = grid.Columns[args.ColumnIndex].Name;
+            if (key != "status" && key != "result" && key != "level" && key != "profit") return;
+            string value = Convert.ToString(args.Value);
+            if (value == "Acerto" || value == "Aprovada" || value == "Ao vivo" || key == "profit" && value.StartsWith("+"))
+                args.CellStyle.ForeColor = Green;
+            else if (value == "Erro" || value == "Recusada" || value == "Suspeita alta" || key == "profit" && value.StartsWith("-"))
+                args.CellStyle.ForeColor = Red;
+            else args.CellStyle.ForeColor = Violet;
+        };
+        grid.CellPainting += delegate(object sender, DataGridViewCellPaintingEventArgs args)
+        {
+            if (args.RowIndex < 0 || args.ColumnIndex < 0) return;
+            string key = grid.Columns[args.ColumnIndex].Name;
+            if (key != "status" && key != "result" && key != "level") return;
+            string status = Convert.ToString(args.FormattedValue);
+            if (String.IsNullOrWhiteSpace(status) || status == "–") return;
+            args.Paint(args.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground |
+                DataGridViewPaintParts.Border | DataGridViewPaintParts.Focus);
+            int width = Math.Min(args.CellBounds.Width - 16, TextRenderer.MeasureText(status, small).Width + 14);
+            Rectangle badge = new Rectangle(args.CellBounds.X + 8, args.CellBounds.Y + 8, width, args.CellBounds.Height - 16);
+            GraphicsState old = args.Graphics.Save();
+            try
+            {
+                args.Graphics.SetClip(args.CellBounds, CombineMode.Intersect);
+                args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (GraphicsPath shape = Rounded(badge, 10))
+                using (SolidBrush fill = new SolidBrush(Color.FromArgb(46, args.CellStyle.ForeColor)))
+                    args.Graphics.FillPath(fill, shape);
+                TextRenderer.DrawText(args.Graphics, status, small, badge, args.CellStyle.ForeColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
+                    TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping);
+            }
+            finally { args.Graphics.Restore(old); }
+            args.Handled = true;
+        };
+        return grid;
+    }
+
+    private void ShowMessage(Panel area, string heading, string detail)
+    {
+        FlowLayoutPanel text = Flow(true);
+        text.Padding = new Padding(22, 20, 12, 12);
+        Label label = Caption(heading, strong, Ink);
+        label.Margin = new Padding(0, 0, 0, 7);
+        text.Controls.AddRange(new Control[] { label, Caption(detail, regular, Muted) });
+        area.Controls.Add(text);
+    }
+
+    private static void Reveal(Control view)
+    {
+        if (!SystemInformation.IsMenuAnimationEnabled) return;
+        Stopwatch elapsed = Stopwatch.StartNew();
+        Timer timer = new Timer { Interval = 16 };
+        view.Padding = new Padding(0, 11, 0, 0);
+        view.Disposed += delegate { timer.Dispose(); };
+        timer.Tick += delegate
+        {
+            double remaining = Math.Max(0, 1 - elapsed.Elapsed.TotalMilliseconds / 165);
+            view.Padding = new Padding(0, (int)Math.Round(11 * remaining * remaining), 0, 0);
+            if (remaining == 0) timer.Stop();
+        };
+        timer.Start();
+    }
+
+    private static string FormatValue(Row row, string key)
+    {
+        object value = row;
+        foreach (string name in key.Split('.'))
+        {
+            Row child = value as Row;
+            if (child == null || !child.TryGetValue(name, out value) || value == null) return "–";
+        }
+        string text = Convert.ToString(value, PtBr);
+        DateTimeOffset date;
+        if (text.Contains("T") && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+            return date.ToLocalTime().ToString("dd/MM/yyyy HH:mm", PtBr);
+        if (value is bool) return (bool)value ? "Sim" : "Não";
+        if (key == "profit") return Convert.ToDecimal(value).ToString("+0.00;-0.00;0.00", PtBr);
+        if (key == "probability") return text + "%";
+        if (key == "status" || key == "result" || key == "outcome" || key == "level")
+        {
+            switch (text)
+            {
+                case "upcoming": return "Agendada";
+                case "live": return "Ao vivo";
+                case "finished": return "Encerrada";
+                case "cancelled": return "Cancelada";
+                case "postponed": return "Adiada";
+                case "approved": return "Aprovada";
+                case "rejected": return "Recusada";
+                case "won": return "Acerto";
+                case "lost": return "Erro";
+                case "void": return "Anulada";
+                case "pending": return "Pendente";
+                case "settled": return "Resolvido";
+                case "atencao": return "Atenção";
+                case "alta": return "Suspeita alta";
+            }
+        }
+        return text;
+    }
+
+    private static bool Unread(Row row) { return row["read_at"] == null; }
+
+    private static string Explain(Exception error)
+    {
+        if (error is HttpRequestException || error is TaskCanceledException)
+            return "Não foi possível conectar ao 7x. Tente novamente.";
+        return error is InvalidOperationException ? error.Message : "Tente atualizar a página.";
+    }
+
+    private async Task PollAlerts()
+    {
+        if (api == null || polling || IsDisposed) return;
+        SevenXApi session = api;
+        polling = true;
+        try
+        {
+            Row[] rows = await session.Read(Pages.Alerts.Query);
+            if (api != session || IsDisposed) return;
+            connection.ForeColor = Green;
+            connection.Text = "●  Conectado à VPS  ·  Alertas do Windows ativos";
+            int unread = rows.Count(Unread);
+            alertCount.Text = unread == 0 ? "" : unread + " não lidas";
+            Row[] fresh = rows.Where(row => known.Add(Convert.ToString(row["id"])) && Unread(row)).ToArray();
+            if (primed && fresh.Length > 0)
+            {
+                string header = fresh.Length == 1 ? Convert.ToString(fresh[0]["title"]) : fresh.Length + " novos alertas";
+                string text = fresh.Length == 1 ? Convert.ToString(fresh[0]["body"]) : "Abra as notificações do 7x.";
+                tray.ShowBalloonTip(6000, header, String.IsNullOrWhiteSpace(text) ? Text : text, ToolTipIcon.Info);
+            }
+            primed = true;
+        }
+        catch (Exception error)
+        {
+            if (api == session && !IsDisposed)
+            {
+                connection.ForeColor = Violet;
+                connection.Text = "Alertas · " + Explain(error);
+            }
+        }
+        finally { polling = false; }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (!disposing) return;
+        poll.Dispose();
+        tray.Dispose();
+        if (api != null) api.Dispose();
+        regular.Dispose();
+        small.Dispose();
+        strong.Dispose();
+        title.Dispose();
+        metric.Dispose();
+    }
+
+    protected override void OnHandleCreated(EventArgs args)
+    {
+        base.OnHandleCreated(args);
+        if (Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+        int enabled = 1;
+        if (SetWindowAttribute(Handle, 20, ref enabled, sizeof(int)) != 0)
+            SetWindowAttribute(Handle, 19, ref enabled, sizeof(int));
+    }
+
+    [DllImport("dwmapi.dll", EntryPoint = "DwmSetWindowAttribute")]
+    private static extern int SetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private sealed class BufferedGrid : DataGridView
+    {
+        internal BufferedGrid() { DoubleBuffered = true; }
+    }
+
+    private static GraphicsPath Rounded(Rectangle box, int radius)
+    {
+        var shape = new GraphicsPath();
+        int d = Math.Min(radius * 2, Math.Min(box.Width, box.Height));
+        if (d <= 1) { shape.AddRectangle(box); return shape; }
+        shape.AddArc(box.Left, box.Top, d, d, 180, 90);
+        shape.AddArc(box.Right - d, box.Top, d, d, 270, 90);
+        shape.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90);
+        shape.AddArc(box.Left, box.Bottom - d, d, d, 90, 90);
+        shape.CloseFigure();
+        return shape;
+    }
+
+    private class RoundPanel : Panel
+    {
+        private readonly int radius;
+        internal Color Surface { get { return BackColor; } set { BackColor = value; } }
+        internal Color Outline { get; set; }
+
+        internal RoundPanel(int radius)
+        {
+            this.radius = radius;
+            DoubleBuffered = true;
+            Surface = Card;
+        }
+
+        protected override void OnSizeChanged(EventArgs args)
+        {
+            base.OnSizeChanged(args);
+            if (Width < 2 || Height < 2) return;
+            Region old = Region;
+            using (GraphicsPath shape = Rounded(new Rectangle(0, 0, Width, Height), radius)) Region = new Region(shape);
+            if (old != null) old.Dispose();
+        }
+
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            base.OnPaint(args);
+            if (Outline.IsEmpty || Width < 3 || Height < 3) return;
+            args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath shape = Rounded(new Rectangle(0, 0, Width - 1, Height - 1), radius))
+            using (Pen edge = new Pen(Outline)) args.Graphics.DrawPath(edge, shape);
+        }
+    }
+
+    private sealed class RoundButton : Button
+    {
+        private bool hover, down;
+
+        internal RoundButton() { DoubleBuffered = true; }
+        protected override void OnMouseEnter(EventArgs args) { base.OnMouseEnter(args); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs args) { base.OnMouseLeave(args); hover = down = false; Invalidate(); }
+        protected override void OnMouseDown(MouseEventArgs args) { base.OnMouseDown(args); down = true; Invalidate(); }
+        protected override void OnMouseUp(MouseEventArgs args) { base.OnMouseUp(args); down = false; Invalidate(); }
+        protected override void OnGotFocus(EventArgs args) { base.OnGotFocus(args); Invalidate(); }
+        protected override void OnLostFocus(EventArgs args) { base.OnLostFocus(args); down = false; Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            if (Width < 3 || Height < 3) return;
+            Color behind = Parent == null ? Canvas : Parent.BackColor;
+            args.Graphics.Clear(behind.A == 255 ? behind : Canvas);
+            args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color fill = !Enabled ? Raised : down ? FlatAppearance.MouseDownBackColor :
+                hover ? FlatAppearance.MouseOverBackColor : BackColor;
+            using (GraphicsPath shape = Rounded(new Rectangle(1, 1, Width - 3, Height - 3), 10))
+            using (SolidBrush brush = new SolidBrush(fill))
+            {
+                args.Graphics.FillPath(brush, shape);
+                if (Focused && ShowFocusCues)
+                    using (Pen focus = new Pen(Violet)) args.Graphics.DrawPath(focus, shape);
+            }
+            Rectangle text = new Rectangle(Padding.Left, 0, Math.Max(0, Width - Padding.Horizontal), Height);
+            TextFormatFlags alignment = TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
+            TextRenderer.DrawText(args.Graphics, Text, Font, text, Enabled ? ForeColor : Muted,
+                alignment | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    private sealed class GradientPanel : RoundPanel
+    {
+        private readonly Image artwork;
+
+        internal GradientPanel() : base(28)
+        {
+            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("SevenX.LoginArt.jpg"))
+            {
+                if (stream != null) using (Image source = Image.FromStream(stream)) artwork = new Bitmap(source);
+            }
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs args)
+        {
+            if (ClientRectangle.Width == 0 || ClientRectangle.Height == 0) return;
+            using (LinearGradientBrush brush = new LinearGradientBrush(ClientRectangle, Rail, Active, 48F))
+                args.Graphics.FillRectangle(brush, ClientRectangle);
+            if (artwork != null)
+            {
+                float scale = Math.Max((float)Width / artwork.Width, (float)Height / artwork.Height);
+                float w = artwork.Width * scale;
+                float h = artwork.Height * scale;
+                args.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                args.Graphics.DrawImage(artwork, (Width - w) / 2F, (Height - h) / 2F, w, h);
+                using (var overlay = new LinearGradientBrush(ClientRectangle, Color.FromArgb(222, Canvas),
+                    Color.FromArgb(19, Canvas), 90F)) args.Graphics.FillRectangle(overlay, ClientRectangle);
+                return;
+            }
+            args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (Pen outline = new Pen(Color.FromArgb(80, 197, 155, 252), 1F))
+            {
+                int diameter = Math.Max(280, Width / 2);
+                for (int i = 0; i < 4; i++)
+                    args.Graphics.DrawEllipse(outline, Width - diameter / 2 - i * 20, Height - diameter / 2 - i * 20,
+                        diameter + i * 40, diameter + i * 40);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && artwork != null) artwork.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class LoadingStrip : Control
+    {
+        private readonly Stopwatch elapsed = Stopwatch.StartNew();
+        private readonly Timer timer = new Timer { Interval = 19 };
+        internal LoadingStrip()
+        {
+            DoubleBuffered = true;
+            timer.Tick += delegate { Invalidate(); };
+            if (SystemInformation.IsMenuAnimationEnabled) timer.Start();
+        }
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            args.Graphics.Clear(Line);
+            int segment = Math.Max(32, Width / 4);
+            int position = timer.Enabled ? (int)((elapsed.Elapsed.TotalMilliseconds % 850) / 850 * (Width + segment)) - segment : 0;
+            using (SolidBrush brush = new SolidBrush(Violet))
+                args.Graphics.FillRectangle(brush, position, 0, segment, Height);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) timer.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+}

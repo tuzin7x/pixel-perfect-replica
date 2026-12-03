@@ -4,6 +4,8 @@ O instalador WinForms abre uma janela própria e usa a API 7x na Vultr. Para com
 
 O login usa a conta 7x com e-mail e senha. O servidor consulta a aprovação antes de liberar dados. As notificações chegam pelo feed individual a cada 30 segundos enquanto o app estiver aberto. A simulação do fix usa a estratégia registrada `fix-paper-v1` e mostra até 20 entradas.
 
+`Lembrar minha conta neste PC` guarda a sessão com a proteção do usuário do Windows. Na próxima abertura, `Continuar` retoma o acesso. `Sair da conta` remove a sessão local. O botão `Fixar` pede a confirmação do Windows em versões compatíveis e mostra o caminho manual nas demais.
+
 ## VPS
 
 A configuração em `desktop/windows/backend` usa a rede Docker `7x-platform`. Restaure o arquivo PostgreSQL indicado no script e mantenha a cópia original. A configuração exclui sessões antigas e impede a execução automática dos jobs do banco de origem.
