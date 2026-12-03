@@ -46,6 +46,7 @@ internal static class BotUiSmoke
             if(visual) Save(area,"resultados-visual-117");
             var match=new Row {{"id","04263214-1253-49ef-b119-4d8997bb6021"},{"team1","Equipe A"},{"team2","Equipe B"},{"status","live"},
                 {"format","BO3"},{"tournament","Torneio de teste"},{"score1",1},{"score2",0},{"odds1",2.083333333},{"odds2",1.92},
+                {"series_flow",new Row{{"side1",1240.30},{"side2",843.90},{"count",2},{"mapped",2},{"wallets",2}}},
                 {"wallets",new[]{new Row{{"side","BUY"},{"outcome","Equipe A"},{"value_usd",1240.30},{"address","0x1111111111111111111111111111111111111111"}},
                     new Row{{"side","BUY"},{"outcome","Equipe B"},{"value_usd",843.90}}}}};
             Call(app,"RenderBotMatches",area,new Row[]{match},true);
@@ -53,7 +54,7 @@ internal static class BotUiSmoke
             Call(app,"RenderBotLab",area,null,new Row[]{match});
             Call(app,"DrawLab",match);
             Check(area,"MAPAS, VETO E JOGADORES"); Check(area,"Por que entrou?");
-            Check(area,"Fluxo recente");
+            Check(area,"Compras no mercado da série"); Check(area,"Indícios"); Check(area,"Elite");
             if(Tree(area).OfType<TextBox>().Any(text=>text.Multiline))
                 throw new InvalidOperationException("O laboratório não deve usar rolagem dentro dos cartões.");
             var draft=new Row(match);

@@ -24,7 +24,7 @@ export function snapshotDue(prev: { as_of: string; stage: string; score: number;
   return prev.stage !== a.stage || prev.score !== a.score || (Math.abs(Number(prev.total_usd) - a.totalUsd) >= 1 && age >= cadence);
 }
 
-export async function recordIntegrity(db: Db, now = Date.now(), deadline = now + 15_000) {
+export async function recordIntegrity(db: Db, now = Date.now(), deadline = now + 15_000, options: { snapshotsOnly?: boolean } = {}) {
   const out = { matches: 0, snapshots: 0, entries: 0, settled: 0, fixSnapshots: 0, errors: [] as string[] };
   // Module switches (Ajustes › Terminal e coleta, migration 0187). Settlement always runs.
   const { readFlags } = await import("./ops-control.server");
@@ -65,7 +65,7 @@ export async function recordIntegrity(db: Db, now = Date.now(), deadline = now +
         if (ie) out.errors.push(`snapshot ${m.id}: ${ie.message}`); else out.snapshots++;
       }
       // Simulated entry: first time the index reaches the threshold (decision-time price only).
-      if (flags.integrity_paper && a.score >= PAPER_RULE.minScore && a.focus) {
+      if (!options.snapshotsOnly && flags.integrity_paper && a.score >= PAPER_RULE.minScore && a.focus) {
         const { data: has } = await db.from("integrity_paper_entries").select("id").eq("match_id", m.id).eq("version", PAPER_RULE.version).limit(1);
         if (!has?.length) {
           const e = paperEntryNow(loaded.input, a, now);
@@ -80,7 +80,7 @@ export async function recordIntegrity(db: Db, now = Date.now(), deadline = now +
       out.errors.push(`${m.id}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  out.fixSnapshots = await recordFixSnapshots(db, loadedForFix, now).catch((e) => { out.errors.push("fix: " + String(e)); return 0; });
+  out.fixSnapshots = await recordFixSnapshots(db, loadedForFix, now, options.snapshotsOnly===true).catch((e) => { out.errors.push("fix: " + String(e)); return 0; });
   out.settled = await settleIntegrityEntries(db, now, deadline).catch((e) => { out.errors.push("liquidação: " + String(e)); return 0; });
   return out;
 }
@@ -92,7 +92,7 @@ export function fixSnapshotDue(prev: { as_of: string; score: number; level: stri
   return stage === "live" && now - Date.parse(prev.as_of) >= 15 * 60_000;
 }
 
-async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullable<Awaited<ReturnType<typeof loadIntegrityInput>>>; stage: string }[], now: number): Promise<number> {
+async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullable<Awaited<ReturnType<typeof loadIntegrityInput>>>; stage: string }[], now: number, snapshotsOnly: boolean): Promise<number> {
   if (!items.length) return 0;
   const { fixScore, FIX_MODEL_VERSION } = await import("./engine/fix-score");
   const { buildFixContexts, listIntegrityMatches } = await import("./integrity-monitor.server");
@@ -106,7 +106,8 @@ async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullab
     if (it.stage === "live") live.push({ input: it.loaded.input, preA: f.openA });
     const { data: last } = await db.from("fix_snapshots").select("as_of,score,level").eq("match_id", it.id).eq("model_version", FIX_MODEL_VERSION)
       .order("as_of", { ascending: false }).limit(1);
-    if (!fixSnapshotDue(last?.[0] ?? null, f.score, f.level, it.stage, now)) continue;
+    const baseline=snapshotsOnly&&!last?.length&&f.totalUsd>0;
+    if (!baseline&&!fixSnapshotDue(last?.[0] ?? null, f.score, f.level, it.stage, now)) continue;
     const { error } = await db.from("fix_snapshots").insert({
       match_id: it.id, model_version: FIX_MODEL_VERSION, as_of: new Date(now).toISOString(), stage: it.stage, score: f.score, level: f.level,
       side: f.side, reasons: f.reasons, total_usd: Math.round(f.totalUsd * 100) / 100, open_price_a: f.openA, fetched_at: new Date(now).toISOString(),
@@ -114,7 +115,7 @@ async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullab
     if (error) throw new Error(`fix_snapshots ${it.id}: ${error.message}`); // never a silent refusal
     n++;
     // Simulated entry (migration 0196): first time the match reaches "Suspeita alta", US$ 10 on the money side.
-    if (f.level === "alta" && f.side) {
+    if (!snapshotsOnly && f.level === "alta" && f.side) {
       const { FIX_PAPER, fixPaperEntryNow } = await import("./engine/fix-paper");
       const { data: has } = await db.from("fix_paper_entries").select("id").eq("match_id", it.id).eq("version", FIX_PAPER.version).limit(1);
       const e = has?.length ? null : fixPaperEntryNow(it.loaded.input, f.side, now);

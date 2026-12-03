@@ -72,7 +72,7 @@ internal static class Pages
         "Histórico do terminal", "timestamp", "Horário local", "wallet.alias", "Carteira", "side", "Lado",
         "outcome", "Seleção", "price", "Preço", "value_usd", "Valor (US$)");
     internal static readonly Page Alerts = new Page("Notificações",
-        "notifications?select=id,title,body,created_at,read_at&order=created_at.desc&limit=100",
+        "notifications?select=id,title,body,created_at,read_at&dedupe_key=not.like.strong%3A%2A&order=created_at.desc&limit=100",
         "Entradas, vendas, resultados e avisos do bot", "created_at", "Recebida em", "title", "Título",
         "body", "Mensagem", "read_at", "Lida em");
     internal static readonly Page Admin = new Page("Administração",

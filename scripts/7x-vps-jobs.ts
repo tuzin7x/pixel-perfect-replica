@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const job = process.argv[2];
-if (!["fix", "settlement", "ml", "sync"].includes(job ?? "")) throw new Error("Job do 7x desconhecido.");
+if (!["fix", "settlement", "ml", "sync", "wallet", "wallet-live"].includes(job ?? "")) throw new Error("Job do 7x desconhecido.");
 const credential = process.env.CREDENTIALS_DIRECTORY;
 if (!credential) throw new Error("Credencial do banco não configurada.");
 const signingKey = (await readFile(join(credential, "jwt"), "utf-8")).trim();
 const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
 const claims = Buffer.from(JSON.stringify({
-  role: "service_role", iss: "supabase", exp: Math.floor(Date.now() / 1000) + 1800,
+  role: "service_role", iss: "supabase", exp: Math.floor(Date.now() / 1000) + (job==="wallet-live"?3600:1800),
 })).toString("base64url");
 const signature = createHmac("sha256", signingKey).update(`${header}.${claims}`).digest("base64url");
 
@@ -29,12 +29,28 @@ const gateway = Bun.serve({
 });
 process.env.SUPABASE_URL = gateway.url.origin;
 process.env.SUPABASE_SERVICE_ROLE_KEY = `${header}.${claims}.${signature}`;
+process.env.SEVENX_NATIVE_PUBLISH_LEGACY_NOTICES = "0";
 
 try {
   const { supabaseAdmin: db } = await import("../src/integrations/supabase/client.server");
   if (job === "fix") {
     const { recordIntegrity } = await import("../src/lib/integrity-recorder.server");
-    console.log(JSON.stringify(await recordIntegrity(db, Date.now(), Date.now() + 60_000)));
+    console.log(JSON.stringify(await recordIntegrity(db, Date.now(), Date.now() + 60_000, { snapshotsOnly: true })));
+  }
+  if (job === "wallet") {
+    const { data, error } = await db.rpc("sevenx_wallet_conditions" as never) as {
+      data: { condition_id: string }[] | null; error: { message: string } | null;
+    };
+    if(error)throw new Error("Mercados da coleta: "+error.message);
+    const conditions=(data??[]).map(row=>row.condition_id);
+    const { runWalletIncrementalCloud }=await import("../src/lib/wallet-incremental-cloud.server");
+    const result=await runWalletIncrementalCloud(db,conditions,{nativeScope:true});
+    console.log(JSON.stringify({ conditions:conditions.length,...result }));
+    if(result.status==="error")process.exitCode=1;
+  }
+  if (job === "wallet-live") {
+    const {runNativeWalletLive}=await import("./sevenx-wallet-live.ts");
+    await runNativeWalletLive(db);
   }
   if (job === "settlement") {
     const { runScheduledSettlement } = await import("../src/lib/scheduled-settlement.server");

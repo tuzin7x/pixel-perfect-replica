@@ -323,12 +323,16 @@ BEGIN
     'odds1',CASE WHEN book.market_status='open' THEN book.team1_odds END,
     'odds2',CASE WHEN book.market_status='open' THEN book.team2_odds END,
     'veto',veto.steps,'veto_status',lm.veto_status,'series_maps',lm.maps,
-    'wallets',wallets.payload,'players',lineup.payload,'history',decisions.payload)
+    'wallets',wallets.payload,'wallet_flags',wallets.flags,'series_flow',wallets.flow,
+    'players',lineup.payload,'history',decisions.payload)
   FROM public.matches m JOIN public.teams a ON a.id=m.team1_id JOIN public.teams b ON b.id=m.team2_id
   LEFT JOIN public.tournaments t ON t.id=m.tournament_id
   LEFT JOIN native_7x.cito_team_art la ON la.team_id=m.team1_id LEFT JOIN native_7x.cito_team_art lb ON lb.team_id=m.team2_id
   LEFT JOIN native_7x.cito_polymarket_scope s ON s.match_id=m.id
   LEFT JOIN native_7x.cito_lab_maps lm ON lm.cito_id=s.cito_id
+  LEFT JOIN LATERAL (SELECT q->>CASE WHEN s.provider_swapped THEN 'token2' ELSE 'token1' END AS token1,
+    q->>CASE WHEN s.provider_swapped THEN 'token1' ELSE 'token2' END AS token2
+    FROM jsonb_array_elements(s.poly_books) q WHERE q->>'market'='h2h' AND q->>'condition'=s.condition_id LIMIT 1) series ON true
   LEFT JOIN native_7x.bot_live_context lc ON lc.match_id=m.id
   LEFT JOIN native_7x.cito_live_odds book ON book.match_id=m.id AND book.market='h2h' AND book.provider='polymarket'
     AND book.source_at>=now()-interval '5 minutes' AND m.status IN ('live','upcoming')
@@ -336,15 +340,30 @@ BEGIN
     FROM public.fix_snapshots z WHERE z.match_id=m.id ORDER BY z.as_of DESC LIMIT 1) fix ON true
   LEFT JOIN LATERAL (SELECT z.steps FROM public.cito_series_vetoes z WHERE (z.match_id=m.id OR z.cito_match_id=s.cito_id) AND z.known_at<=now()
     ORDER BY z.known_at DESC LIMIT 1) veto ON true
-  LEFT JOIN LATERAL (SELECT jsonb_agg(to_jsonb(w) ORDER BY w.at DESC) payload FROM (
-    SELECT tr.timestamp AS at,wa.address,wa.alias,tr.outcome,tr.side,tr.price,tr.value_usd,
-      e.address IS NOT NULL AS elite,link.market_name AS market
-    FROM public.match_market_links link JOIN public.wallet_trades tr ON tr.condition_id=link.condition_id
-    JOIN public.wallet_addresses wa ON wa.id=tr.wallet_id
-    LEFT JOIN public.elite_wallets e ON lower(e.address)=lower(wa.address)
-    WHERE link.match_id=m.id AND tr.received_at<=now()
-    ORDER BY tr.timestamp DESC,tr.id DESC LIMIT 35
-  ) w) wallets ON true
+  LEFT JOIN LATERAL (
+    WITH fills AS MATERIALIZED (SELECT * FROM native_7x.wallet_market_activity(m.id)),
+    recent AS (
+      SELECT p.event_at AS at,p.address,p.alias,p.outcome,p.side,p.price,p.value_usd,p.market,p.onchain,
+        EXISTS(SELECT FROM public.elite_wallets e WHERE e.address=p.address) AS elite,
+        EXISTS(SELECT FROM public.suspicious_wallets z WHERE z.address=p.address) AS marked,
+        (SELECT e.reasons FROM public.wallet_match_events e WHERE e.match_id=m.id AND e.wallet=p.address
+          AND e.event_at>=now()-interval '6 hours' ORDER BY e.event_at DESC LIMIT 1) AS tags,
+        (SELECT z.anomaly_type FROM public.trade_anomalies z WHERE z.wallet_id=p.wallet_id
+          AND z.condition_id=p.condition_id AND z.detected_at>=now()-interval '6 hours' AND NOT z.resolved
+          ORDER BY z.detected_at DESC LIMIT 1) AS anomaly
+      FROM (SELECT f.* FROM fills f ORDER BY f.event_at DESC,f.address,f.condition_id LIMIT 35) p
+    )
+    SELECT (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.at DESC) FROM recent r) AS payload,
+      (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.at DESC) FROM (
+        SELECT z.event_at AS at,z.wallet AS address,z.team AS outcome,z.market,z.usd AS value_usd,z.reasons AS tags,z.kind
+        FROM public.wallet_match_events z WHERE z.match_id=m.id AND z.event_at>=now()-interval '6 hours'
+        ORDER BY z.event_at DESC LIMIT 18) e) AS flags,
+      (SELECT jsonb_build_object('side1',coalesce(sum(f.value_usd) FILTER(WHERE f.token_id=series.token1),0),
+        'side2',coalesce(sum(f.value_usd) FILTER(WHERE f.token_id=series.token2),0),
+        'count',count(*),'wallets',count(DISTINCT f.address),'latest',max(f.event_at),
+        'mapped',count(*) FILTER(WHERE f.token_id IN(series.token1,series.token2)))
+       FROM fills f WHERE f.condition_id=s.condition_id AND f.side='BUY') AS flow
+  ) wallets ON true
   LEFT JOIN LATERAL (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.map_number,p.cito_team_id,p.cito_player_id) payload FROM (
     SELECT r.map_number,r.map_name,r.cito_team_id,r.cito_player_id,r.kills,r.deaths,r.assists,r.rating
     FROM public.cito_map_player_stats r WHERE r.match_id=m.id AND r.fetched_at<=now()

@@ -15,6 +15,7 @@ internal sealed partial class SevenXWindow
     private bool labLoading;
     private DateTime labLastLoad;
     private int labPage;
+    private string labWalletFilter="Todas";
     private const int LabPageSize = 5;
 
     private FlowLayoutPanel LabColumn()
@@ -166,9 +167,12 @@ internal sealed partial class SevenXWindow
 
         var fix=LabObject(row,"fix"); var live=LabObject(row,"telemetry");
         var trades=Children(row,"wallets");
-        double totalA=LabBuyTotal(trades,a), totalB=LabBuyTotal(trades,b);
-        var flow=new LabFlowChart { Text="Fluxo recente · Polymarket", TeamA=a,TeamB=b,A=totalA,B=totalB,
-            Height=100,Font=strong,MetaFont=small };
+        var totals=LabObject(row,"series_flow");
+        double totalA=BotNumber(totals,"side1"),totalB=BotNumber(totals,"side2");
+        int observed=(int)BotNumber(totals,"count"),wallets=(int)BotNumber(totals,"wallets");
+        var flow=new LabFlowChart { Text="Compras no mercado da série · últimas 6 h", TeamA=a,TeamB=b,A=totalA,B=totalB,
+            Summary=observed>0?observed.ToString("N0",PtBr)+" operações observadas · "+wallets.ToString("N0",PtBr)+" carteiras":"Aguardando operações da série",
+            Unmapped=observed>0&&observed>(int)BotNumber(totals,"mapped"),Height=108,Font=strong,MetaFont=small };
         AddSized(labDetail,flow);
         if(fix.Count>0)
         {
@@ -176,17 +180,30 @@ internal sealed partial class SevenXWindow
             string score=BotLabel(Cell(fix,"level"))+" · "+Cell(fix,"score")+" pts";
             LabText(labDetail,"Índice Fix",score+"\n"+(reasons.Length>0?reasons+"\n":"")+"Sinal de mercado. Não comprova manipulação.",Accent);
         }
-        else LabText(labDetail,"Índice Fix","Ainda sem leitura de fluxo suficiente.",Accent);
+        else LabText(labDetail,"Índice Fix",observed>0?"Fluxo disponível. Aguardando a rodada do Índice Fix.":"Aguardando operações suficientes para calcular o índice.",Accent);
         if(labQuestion!="Mapas e jogadores")
             LabText(labDetail,"Mapas, veto e jogadores",LabMatchStatus(live)+"\n"+LabMapList(row)+
                 (Children(row,"veto").Length>0?"\nVeto oficial disponível em Mapas e jogadores.":"\n"+LabVeto(row)),Cyan);
-        AddSized(labDetail,Caption("Movimentações recentes",strong,Green));
-        foreach(Row trade in trades.Take(6))
+        AddSized(labDetail,Caption("Movimentações recentes · todos os mercados",strong,Green));
+        var options=Flow(false);options.Dock=DockStyle.None;options.Height=31;
+        foreach(string filter in new[]{"Todas","Indícios","Elite"})
+        {
+            var button=Compact(filter,labWalletFilter==filter);
+            button.Click+=delegate{labWalletFilter=filter;RedrawTogether(labDetail,delegate{DrawLab(labRecord??row);});};
+            options.Controls.Add(button);
+        }
+        AddSized(labDetail,options);
+        Row[] shown=FilteredLabWallets(row);
+        foreach(Row trade in shown.Take(12))
         {
             string address=Cell(trade,"address"), alias=Cell(trade,"alias");
             string shortAddr=address.Length>13?address.Substring(0,6)+"…"+address.Substring(address.Length-4):address;
-            var wallet=Compact((alias=="–"?shortAddr:alias)+(Cell(trade,"elite")=="True"?" · Elite":"")+"   ·   "+
-                Cell(trade,"outcome")+"   ·   US$ "+BotNumber(trade,"value_usd").ToString("N2",PtBr)+"  ↗",false);
+            string action=Cell(trade,"side")=="SELL"?"Vendeu":Cell(trade,"side")=="BUY"?"Comprou":"Movimentou";
+            string caption=(alias=="–"?shortAddr:alias)+WalletFlag(trade);
+            var wallet=BotRow(caption+"  ↗",action+" · "+Cell(trade,"outcome")+" · US$ "+
+                BotNumber(trade,"value_usd").ToString("N2",PtBr),ShortMarket(Cell(trade,"market"))+
+                (Cell(trade,"onchain")=="True"?" · Polygon":"")+" · "+FormatValue(trade,"at"));
+            wallet.ForeColor=WalletFlag(trade).Length>0?Amber:Ink;
             wallet.TextAlign=ContentAlignment.MiddleLeft;
             wallet.Click+=delegate
             {
@@ -196,16 +213,46 @@ internal sealed partial class SevenXWindow
             };
             AddSized(labDetail,wallet);
         }
-        if (trades.Length==0) AddSized(labDetail,Caption("Sem movimentações registradas nesta partida.",small,Muted));
+        if (shown.Length==0) AddSized(labDetail,Caption(trades.Length==0?"O 7x ainda não recebeu movimentações desta partida.":
+            "Nenhuma operação observada com o filtro selecionado.",small,Muted));
         labDetail.ResumeLayout(true);
         if (scroll>0) labDetail.AutoScrollPosition=new Point(0,scroll);
     }
 
-    private static double LabBuyTotal(Row[] trades, string team)
+    private Row[] FilteredLabWallets(Row row)
     {
-        return trades.Where(trade => String.Equals(Cell(trade,"side"),"buy",StringComparison.OrdinalIgnoreCase)
-            && String.Equals(Cell(trade,"outcome").Trim(),team.Trim(),StringComparison.OrdinalIgnoreCase))
-            .Sum(trade => Math.Max(0,BotNumber(trade,"value_usd")));
+        Row[] trades=Children(row,"wallets");
+        if(labWalletFilter=="Elite")return trades.Where(trade=>Cell(trade,"elite")=="True").ToArray();
+        if(labWalletFilter!="Indícios")return trades;
+        return trades.Where(trade=>WalletFlag(trade).Length>0&&Cell(trade,"elite")!="True")
+            .Concat(Children(row,"wallet_flags")).GroupBy(trade=>Cell(trade,"address")+"|"+Cell(trade,"at"))
+            .Select(group=>group.First()).OrderByDescending(trade=>BoardDate(trade,"at")).ToArray();
+    }
+
+    private static string WalletFlag(Row row)
+    {
+        if(Cell(row,"elite")=="True")return " · Elite";
+        if(Cell(row,"marked")=="True")return " · Marcada";
+        string anomaly=Cell(row,"anomaly");
+        if(anomaly=="large_trade")return " · Operação grande";
+        if(anomaly=="position_change")return " · Mudança de posição";
+        if(anomaly!="–")return " · Indício";
+        object raw;
+        var tags=row.TryGetValue("tags",out raw)?raw as System.Collections.IEnumerable:null;
+        if(tags!=null&&!(raw is string))
+        {
+            var values=tags.Cast<object>().OfType<string>().ToArray();
+            if(values.Contains("reincidente"))return " · Reincidente";
+            if(values.Contains("marcada"))return " · Marcada";
+            if(values.Contains("seguida"))return " · Monitorada";
+        }
+        return "";
+    }
+
+    private static string ShortMarket(string name)
+    {
+        if(name=="–")return "Mercado";
+        return name.Length>78?name.Substring(0,77)+"…":name;
     }
 
     private static string LabMatchStatus(Row live)
@@ -218,7 +265,9 @@ internal sealed partial class SevenXWindow
     {
         object value;
         var reasons=fix.TryGetValue("reasons",out value)?value as System.Collections.IEnumerable:null;
-        return reasons==null||reasons is string?new string[0]:reasons.Cast<object>().OfType<string>().Take(4).Select(reason=>"• "+reason).ToArray();
+        return reasons==null||reasons is string?new string[0]:reasons.Cast<object>()
+            .Select(reason=>reason as string??Cell(reason as Row??new Row(),"text")).Where(reason=>reason!="–"&&reason.Length>0)
+            .Take(4).Select(reason=>"• "+reason).ToArray();
     }
 
     private static string LabVeto(Row row)
@@ -302,7 +351,12 @@ internal sealed partial class SevenXWindow
         switch(labQuestion)
         {
             case "Quem entrou?":
-                answer=string.Join("\n",Children(row,"wallets").Take(7).Select(w=>Cell(w,"outcome")+" · US$ "+Cell(w,"value_usd")+(Cell(w,"elite")=="True"?" · Elite":"")));
+                answer=string.Join("\n",FilteredLabWallets(row).Take(5).Select(w=>{
+                    string alias=Cell(w,"alias"),address=Cell(w,"address");
+                    if(alias=="–")alias=address.Length>13?address.Substring(0,6)+"…"+address.Substring(address.Length-4):address;
+                    return alias+WalletFlag(w)+" · "+Cell(w,"outcome")+" · US$ "+BotNumber(w,"value_usd").ToString("N2",PtBr);
+                }));
+                if(answer.Length==0)answer="Nenhuma operação recebida com o filtro "+labWalletFilter.ToLower(PtBr)+".";
                 break;
             case "O que mudou?": answer=string.Join("\n",history.Take(7).Select(h=>FormatValue(h,"observed_at")+" · "+BotLabel(Cell(h,"mode"))+" · "+BotLabel(Cell(h,"category")))); break;
             default:
@@ -408,7 +462,8 @@ internal sealed partial class SevenXWindow
 
     private sealed class LabFlowChart : Control
     {
-        internal string TeamA,TeamB;
+        internal string TeamA,TeamB,Summary;
+        internal bool Unmapped;
         internal double A,B;
         internal Font MetaFont;
         internal LabFlowChart(){ DoubleBuffered=true; }
@@ -421,7 +476,7 @@ internal sealed partial class SevenXWindow
             TextRenderer.DrawText(g,Text,Font,new Rectangle(16,9,Width-32,25),Cyan,LabLine);
             if(A+B<=0)
             {
-                TextRenderer.DrawText(g,"Sem compras recentes atribuídas aos dois times.",MetaFont,
+                TextRenderer.DrawText(g,Unmapped?"Há operações sem vínculo confirmado com um dos times.":Summary,MetaFont,
                     new Rectangle(16,44,Width-32,30),Muted,LabLine);
                 return;
             }
@@ -434,6 +489,7 @@ internal sealed partial class SevenXWindow
             int half=usable/2;
             TextRenderer.DrawText(g,TeamA+" · US$ "+A.ToString("N2",PtBr),MetaFont,new Rectangle(17,58,half,26),Cyan,LabLine);
             TextRenderer.DrawText(g,TeamB+" · US$ "+B.ToString("N2",PtBr),MetaFont,new Rectangle(17+half,58,half,26),Amber,LabLine|TextFormatFlags.Right);
+            TextRenderer.DrawText(g,Summary,MetaFont,new Rectangle(17,85,usable,15),Muted,LabLine);
         }
     }
 }

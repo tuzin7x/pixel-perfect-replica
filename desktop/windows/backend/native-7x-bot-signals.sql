@@ -74,17 +74,20 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
   LEFT JOIN LATERAL (SELECT jsonb_agg(k.value) facts FROM (SELECT value FROM native_7x.cito_team_memory(x->>'providerTeam1',least(now(),m.scheduled_at)) q(value) LIMIT 4) k) memory_a ON true
   LEFT JOIN LATERAL (SELECT jsonb_agg(k.value) facts FROM (SELECT value FROM native_7x.cito_team_memory(x->>'providerTeam2',least(now(),m.scheduled_at)) q(value) LIMIT 4) k) memory_b ON true
   LEFT JOIN LATERAL (
-    SELECT sum(w.value_usd) FILTER(WHERE lower(trim(w.outcome))=lower(trim(x->>'team1Name'))) a,
-      sum(w.value_usd) FILTER(WHERE lower(trim(w.outcome))=lower(trim(x->>'team2Name'))) b,
-      sum(w.value_usd) FILTER(WHERE e.address IS NOT NULL AND lower(trim(w.outcome))=lower(trim(x->>'team1Name'))) ea,
-      sum(w.value_usd) FILTER(WHERE e.address IS NOT NULL AND lower(trim(w.outcome))=lower(trim(x->>'team2Name'))) eb,
-      sum(w.value_usd) FILTER(WHERE e.address IS NULL AND like_list.address IS NOT NULL AND lower(trim(w.outcome))=lower(trim(x->>'team1Name'))) sa,
-      sum(w.value_usd) FILTER(WHERE e.address IS NULL AND like_list.address IS NOT NULL AND lower(trim(w.outcome))=lower(trim(x->>'team2Name'))) sb
-    FROM public.wallet_trades w JOIN public.wallet_addresses wa ON wa.id=w.wallet_id
-    LEFT JOIN public.elite_wallets e ON lower(e.address)=lower(wa.address)
-    LEFT JOIN candidate_wallets like_list ON like_list.address=lower(wa.address)
-    WHERE x->>'fixLevel'='alta' AND w.condition_id=market.b->>'condition' AND upper(w.side::text)='BUY'
-      AND w.timestamp>=now()-interval '6 hours' AND w.timestamp<=now() AND w.received_at<=now()
+    SELECT sum(w.value_usd) FILTER(WHERE w.token_id=k.a) a,
+      sum(w.value_usd) FILTER(WHERE w.token_id=k.b) b,
+      sum(w.value_usd) FILTER(WHERE e.address IS NOT NULL AND w.token_id=k.a) ea,
+      sum(w.value_usd) FILTER(WHERE e.address IS NOT NULL AND w.token_id=k.b) eb,
+      sum(w.value_usd) FILTER(WHERE e.address IS NULL AND like_list.address IS NOT NULL AND w.token_id=k.a) sa,
+      sum(w.value_usd) FILTER(WHERE e.address IS NULL AND like_list.address IS NOT NULL AND w.token_id=k.b) sb
+    FROM (SELECT
+      market.b->>CASE WHEN s.provider_swapped THEN 'token2' ELSE 'token1' END a,
+      market.b->>CASE WHEN s.provider_swapped THEN 'token1' ELSE 'token2' END b
+      WHERE x->>'fixLevel'='alta') k
+    CROSS JOIN LATERAL native_7x.wallet_market_activity(m.id,market.b->>'condition') w
+    LEFT JOIN public.elite_wallets e ON e.address=w.address
+    LEFT JOIN candidate_wallets like_list ON like_list.address=w.address
+    WHERE w.side='BUY'
   ) flow ON true
   LEFT JOIN LATERAL (
     SELECT jsonb_object_agg(ready.mode,ready.result) m FROM (
