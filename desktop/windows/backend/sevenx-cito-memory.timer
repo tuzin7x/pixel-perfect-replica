@@ -1,0 +1,11 @@
+[Unit]
+Description=7x Intelligence archival team memory schedule
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=60min
+RandomizedDelaySec=90s
+Unit=sevenx-cito-memory.service
+
+[Install]
+WantedBy=timers.target

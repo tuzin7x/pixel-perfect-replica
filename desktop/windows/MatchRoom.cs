@@ -211,6 +211,14 @@ internal sealed class MatchRoom : Panel
             Row[] rows = await api.Read("rpc/sevenx_cito_match_room?fixture=" + id.ToString("D"));
             if (!StillOpen(opening)) return;
             Row updated = rows.Length == 0 ? new Row() : rows[0];
+            try
+            {
+                updated["bot_analysis"] = await api.Read("rpc/sevenx_bot_app_feed?p_fixture=" + id.ToString("D"));
+            }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException) { }
+            catch (InvalidOperationException) { }
+            if (!StillOpen(opening)) return;
             object currentStreams;
             if ((refreshingStreams || lookupRevision != streamLookupRevision) && detail != null && detail.TryGetValue("streams", out currentStreams))
             {
@@ -228,6 +236,11 @@ internal sealed class MatchRoom : Panel
         catch (TaskCanceledException) { DelayDetails(opening); }
         catch (InvalidOperationException) { DelayDetails(opening); }
         finally { if (StillOpen(opening)) loading = false; }
+    }
+
+    internal void InvalidateBotDetails()
+    {
+        nextDetail = DateTime.MinValue;
     }
 
     private bool StillOpen(int opening) { return !IsDisposed && visit == opening; }

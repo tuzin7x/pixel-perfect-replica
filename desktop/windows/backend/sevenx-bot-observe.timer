@@ -1,0 +1,11 @@
+[Unit]
+Description=7x Intelligence observation schedule
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=60s
+RandomizedDelaySec=5s
+Unit=sevenx-bot-observe.service
+
+[Install]
+WantedBy=timers.target

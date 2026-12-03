@@ -82,6 +82,12 @@ internal sealed class SevenXApi : IDisposable
         return json.Deserialize<Row[]>(await Send(HttpMethod.Get, "rest/v1/" + path, null, token));
     }
 
+    internal async Task AddEliteWallet(string address)
+    {
+        string token = await AccessToken();
+        await Send(HttpMethod.Post, "rest/v1/rpc/sevenx_bot_add_elite", new Row { { "p_address", address } }, token);
+    }
+
     internal async Task ListenChanges(Action<string> receive, CancellationToken stop,
         Action<Row> matchChanged = null, Action<bool> matchCapability = null)
     {

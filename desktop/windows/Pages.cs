@@ -6,6 +6,23 @@ internal static class Pages
 {
     private const string MatchNames = "a:teams!matches_team1_id_fkey(name),b:teams!matches_team2_id_fkey(name)";
     private const string MatchColumns = "scheduled_at,status,team1_score,team2_score," + MatchNames;
+    internal static readonly Page Bot = new Page("7x Intelligence", "rpc/sevenx_bot_app_feed",
+        "Pré-match, Ao vivo e Fix. Selecione uma análise para ver as evidências.", "observed_at", "Atualizado em",
+        "mode", "Modo", "team1", "Time 1", "team2", "Time 2", "category", "Decisão");
+    internal static readonly Page BotFix = new Page("Análise do Bot 7x", "rpc/sevenx_bot_app_feed?p_mode=fix",
+        "Sinais de integridade e fluxo analisados pelo 7x Intelligence.", "observed_at", "Atualizado em",
+        "team1", "Time 1", "team2", "Time 2", "category", "Decisão");
+    internal static readonly Page BotLab = new Page("Laboratório do 7x", "rpc/sevenx_bot_lab_board",
+        "Pré-match e ao vivo · evidências do bot, veto, jogadores e fluxo da Polymarket.", "team1", "Time 1", "team2", "Time 2");
+    internal static readonly Page BotDaily = new Page("Resultados do dia", "rpc/sevenx_bot_dashboard",
+        "Trajetória, entradas e resultados da banca simulada do 7x.", "fixture", "Partida", "pick", "Palpite");
+    internal static readonly Page BotFinished = new Page("Partidas encerradas", "rpc/sevenx_bot_result_matches?p_market=false",
+        "Resultados do dia em horário de Brasília.", "team1", "Time 1", "team2", "Time 2");
+    internal static readonly Page BotMarkets = new Page("Com mercado na Polymarket", "rpc/sevenx_bot_result_matches?p_market=true",
+        "Partidas com mercado verificado e análise do 7x Intelligence.", "team1", "Time 1", "team2", "Time 2");
+    internal static readonly Page SimilarWallets = new Page("Sugestões de carteiras", "rpc/sevenx_bot_similar_wallets",
+        "Perfis semelhantes à lista elite. A inclusão é feita manualmente.", "name", "Nome", "address", "Carteira",
+        "score", "Similaridade", "shared_markets", "Mercados em comum");
     internal static readonly Page Matches = new Page("Partidas",
         "matches?select=" + MatchColumns + "&source_id=eq.cito&order=scheduled_at.asc.nullslast,id.desc&limit=100",
         "Agenda CitoAPI de jogos com mercado na Polymarket", "scheduled_at", "Horário local", "a.name", "Time 1", "b.name", "Time 2",
@@ -80,13 +97,13 @@ internal static class Pages
     internal static readonly Page DataStatus = new Page("Fontes e histórico", "rpc/sevenx_data_status",
         "Volume de dados e última execução registrada na VPS", "source", "Fonte ou arquivo", "status", "Estado",
         "checked_at", "Último registro", "records", "Registros");
-    internal static readonly Page[] All = { Matches, Results, Maps, Teams, Ranking, Tournaments, Elo, EloEstimates, EloArchive,
-        ML, MLRegistry, MLResearch, Fix, Simulation, Elite, Wallets, Movements, Positions, Alerts, DataStatus, Admin };
+    internal static readonly Page[] All = { Matches, BotDaily, BotFinished, BotMarkets, Bot, BotFix, BotLab,
+        SimilarWallets, Elite, Wallets, Movements, Positions, Alerts, DataStatus, Admin };
     internal const int PageSize = 100;
 
     internal static bool AllowsPaging(Page page)
     {
-        return page != Simulation && page != EloEstimates && page != Admin && page != Alerts && page != DataStatus && page != Ranking;
+        return page != Bot && page != BotFix && page != BotLab && page != BotDaily && page != BotFinished && page != BotMarkets && page != SimilarWallets && page != Simulation && page != EloEstimates && page != Admin && page != Alerts && page != DataStatus && page != Ranking;
     }
 
     internal static string QueryFor(Page page, int? offset = null)

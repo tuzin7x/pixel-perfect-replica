@@ -108,6 +108,7 @@
   <section class="stack">
     <section class="card"><div class="heading"><h3>Chance implícita</h3><small id="chanceTime"></small></div><div class="body" id="chance"></div></section>
     <section class="card"><div class="heading"><h3>Odds da série e dos mapas</h3><small>Polymarket</small></div><div id="odds" class="body"></div></section>
+    <section class="card"><div class="heading"><h3>7x Intelligence</h3><small>Análise da partida</small></div><div id="botAnalysis" class="body"></div></section>
     <section class="card"><div class="heading"><h3>Duelo dos times</h3><small>Até 10 séries anteriores</small></div><div id="duel" class="body"></div></section>
     <section class="card"><div class="heading"><div class="tabs" role="tablist"><button role="tab" data-tab="resumo" aria-selected="true">Resumo</button><button role="tab" data-tab="mapas" aria-selected="false">Mapas</button><button role="tab" data-tab="confrontos" aria-selected="false">Confrontos</button></div></div><div id="analysis" class="body"></div></section>
   </section>
@@ -149,7 +150,7 @@ const price = n => number(n) ? n.toLocaleString("pt-BR",{minimumFractionDigits:2
 const langs = new Map([["pt","Português"],["en","English"],["es","Español"],["ru","Русский"],["fr","Français"],["de","Deutsch"],["pl","Polski"],["tr","Türkçe"],["uk","Українська"],["zh","中文"],["sv","Svenska"],["da","Dansk"],["no","Norsk"],["fi","Suomi"],["ja","日本語"],["ko","한국어"]]);
 const platforms = new Map([["twitch","player.twitch.tv"],["youtube","www.youtube.com"],["kick","player.kick.com"]]);
 const platformNames={twitch:"Twitch",youtube:"YouTube",kick:"Kick"};
-let detail={}, match={}, tab="resumo", liveTab="players", streamList=[], renderedStreams, channel="", language="", playerFrame, oldSnapshot, oldOdds, oldLog;
+let detail={}, match={}, tab="resumo", liveTab="players", streamList=[], renderedStreams, channel="", language="", playerFrame, oldSnapshot, oldOdds, oldLog, oldBotAnalysis;
 let consultedLives=false,videoPlatform="",streamRefresh=false;
 const groups=[node("div",null,"team a"),node("div",null,"team b")], cards=new Map();
 const roundWeapons=new Map();
@@ -587,7 +588,7 @@ function resetRoom(){
   if(playerFrame)playerFrame.remove();
   playerFrame=null;
   consultedLives=false;videoPlatform=channel=language="";
-  streamList=[];renderedStreams=oldSnapshot=oldOdds=oldLog=null;
+  streamList=[];renderedStreams=oldSnapshot=oldOdds=oldLog=oldBotAnalysis=null;
   roundClockSample=null;showRoundClock=false;
   for(const id of ["screen","streamControls","streamStatus","liveSearchLinks"])$(id).hidden=true;
   for(const row of cards.values())row.card.remove();
@@ -621,6 +622,21 @@ window.chrome.webview.addEventListener("message", e=>{
   if(!e.data||!e.data.match)return;
   match=keepCurrentScore(e.data.match);detail=e.data.detail||{};streamRefresh=e.data.streamRefresh===true;
   refreshStreams();showLive();showOdds();
+  const signals=detail.bot_analysis||[];
+  const decisions={sinal_simulado:"EV positivo em avaliação",entrada_simulada:"Entrada simulada",sem_valor:"Sem valor na odd atual",cotacao_indisponivel:"Aguardando cotação",modelo_indisponivel:"Aguardando leitura do modelo",fix_sem_gatilho:"Sem gatilho Fix",telemetria_indisponivel:"Aguardando telemetria"};
+  const modes={pre_match:"Pré-match",live:"Ao vivo",fix:"Fix"};
+  const botSignature=JSON.stringify([match.id,signals]);
+  if(botSignature!==oldBotAnalysis){
+    const expanded=new Set([...$("botAnalysis").querySelectorAll("details[open]")].map(item=>item.dataset.mode));
+    $("botAnalysis").replaceChildren(...(signals.length ? signals.map(signal=>{
+    const item=node("details");
+    item.dataset.mode=signal.mode;item.open=expanded.has(signal.mode);
+    item.append(node("summary",`${modes[signal.mode]||"7x"} · ${decisions[signal.category]||"Em análise"}`));
+    for(const line of String(signal.reason||"").split("\n").filter(Boolean)) item.append(node("p",line));
+    return item;
+    }) : [node("small","Aguardando a primeira análise desta partida.")]));
+    oldBotAnalysis=botSignature;
+  }
   const snapshot=JSON.stringify([detail.team_a,detail.team_b,detail.map_form,detail.head_to_head,detail.logo_a,detail.logo_b,match.team1,match.team2]);
   if(snapshot!==oldSnapshot){showDuel();showAnalysis();oldSnapshot=snapshot}
   document.body.style.visibility="";

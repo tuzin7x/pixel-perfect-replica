@@ -1,0 +1,11 @@
+[Unit]
+Description=7x Intelligence daily statement at midnight in Brasília
+
+[Timer]
+OnCalendar=*-*-* 00:00:00 America/Sao_Paulo
+AccuracySec=1s
+Persistent=true
+Unit=sevenx-telegram-daily.service
+
+[Install]
+WantedBy=timers.target

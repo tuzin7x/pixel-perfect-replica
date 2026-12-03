@@ -82,12 +82,11 @@ internal sealed partial class SevenXWindow : Form
     }
 
     private static readonly Section Home = new Section("Ao vivo", "Partidas de CS2 com mercado na Polymarket.", "●");
-    private static readonly Section Games = new Section("Resultados", "Agenda, resultados e arquivo competitivo de CS2.", "▤",
-        Pages.Results, Pages.Matches, Pages.Maps, Pages.Teams, Pages.Ranking, Pages.Tournaments);
-    private static readonly Section Predict = new Section("7x Predict", "Histórico de palpites e leitura dos modelos.", "↗",
-        Pages.Elo, Pages.EloEstimates, Pages.EloArchive, Pages.ML, Pages.MLRegistry, Pages.MLResearch);
+    private static readonly Section Games = new Section("Resultados", "Banca do 7x, partidas encerradas e mercados analisados.", "▤",
+        Pages.BotDaily, Pages.BotFinished, Pages.BotMarkets);
+    private static readonly Section Predict = new Section("7x Predict", "Análises do 7x Intelligence.", "↗", Pages.Bot);
     private static readonly Section Fixers = new Section("Fixers", "Sinais por partida, entradas simuladas e carteiras acompanhadas.", "◈",
-        Pages.Fix, Pages.Simulation, Pages.Elite);
+        Pages.BotLab, Pages.Elite, Pages.SimilarWallets);
     private static readonly Section Operations = new Section("Operações", "Acompanhe carteiras e movimentações do terminal.", "▣", Pages.Wallets, Pages.Movements, Pages.Positions);
     private static readonly Section Alerts = new Section("Notificações", "Alertas vinculados à sua conta.", "◉", Pages.Alerts);
     private static readonly Section Settings = new Section("Ajustes", "Fontes, histórico de importação e aprovação de contas.", "⚙", Pages.DataStatus, Pages.Admin);
@@ -737,9 +736,17 @@ internal sealed partial class SevenXWindow : Form
 
     private void RenderRecords(Section section, Page page, Panel area, SevenXApi session, int version, int offset, Row[] rows)
     {
-        if (!Changed(new object[] { rows, currentRanks })) return;
+        if (!Changed(new object[] { rows, currentRanks }))
+        {
+            if (page == Pages.BotLab) RefreshSelectedLab(session);
+            return;
+        }
         RedrawTogether(area, delegate
         {
+            if (page == Pages.BotLab) { RenderBotLab(area, session, rows); return; }
+            if (page == Pages.BotDaily) { RenderBotDaily(area, rows); return; }
+            if (page == Pages.BotFinished || page == Pages.BotMarkets) { RenderBotMatches(area, rows, page == Pages.BotMarkets); return; }
+            if (page == Pages.Wallets) { RenderBotWallets(area, rows.Take(Pages.PageSize).ToArray(), offset, rows.Length > Pages.PageSize); return; }
             if (page == Pages.Fix && rows.Length > 0)
             {
                 RenderFixWorkspace(area, rows.Take(Pages.PageSize).ToArray(), offset, rows.Length > Pages.PageSize);
@@ -797,7 +804,12 @@ internal sealed partial class SevenXWindow : Form
                             liveDirty = true;
                             ShowConnection();
                         }
-                        else if (AffectsPage(dataset)) liveDirty = true;
+                        else if (AffectsPage(dataset))
+                        {
+                            if (dataset == "sevenx_bot_decisions" && matchRoom != null && !matchRoom.IsDisposed)
+                                matchRoom.InvalidateBotDetails();
+                            liveDirty = true;
+                        }
                     }, stop.Token, delta =>
                     {
                         if (!stop.IsCancellationRequested && api == session && !IsDisposed) ShowMatchDelta(delta);
@@ -848,6 +860,9 @@ internal sealed partial class SevenXWindow : Form
 
     private bool AffectsPage(string dataset)
     {
+        if (dataset == "sevenx_bot_decisions" && (active == Predict || active == Fixers || active == Home || active == Games)) return true;
+        if (dataset == "shared_cache" && active == Games) return true;
+        if (dataset == "elite_wallets" && active == Fixers) return true;
         if (matchDeltas && (dataset == "cito_live_state" || dataset == "cito_live_players")) return false;
         if (dataset == "cito_team_rank") { rankingChecked = DateTime.MinValue; return true; }
         if (active == Home && dataset.StartsWith("cito_", StringComparison.Ordinal)) return true;
@@ -856,7 +871,7 @@ internal sealed partial class SevenXWindow : Form
         if (active == Predict)
             return dataset == "predictions" || dataset == "pregame_opinions" || dataset == "matches" ||
                 dataset == "ml_model_versions" || dataset == "shadow_forecasts" || dataset == "shared_cache";
-        if (active == Fixers) return dataset == "matches" || dataset == "fix_snapshots" || dataset == "fix_paper_entries";
+        if (active == Fixers) return dataset == "matches" || dataset == "fix_snapshots" || dataset == "wallet_trades" || dataset == "cito_live_odds";
         if (active == Operations)
             return dataset == "wallet_addresses" || dataset == "wallet_positions" || dataset == "wallet_trades";
         return active == Settings && current == Pages.DataStatus;
@@ -963,7 +978,7 @@ internal sealed partial class SevenXWindow : Form
     {
         Clear(area);
         visibleSearch = null;
-        if (rows.Length == 0)
+        if (rows.Length == 0 && page != Pages.Elite && page != Pages.SimilarWallets)
         {
             ShowMessage(area, page == Pages.Matches ? "Nenhuma partida na agenda" : "Nenhum registro disponível",
                 page == Pages.Matches ? "Novos jogos aparecem aqui quando o servidor atualiza a agenda." : page.Detail);
@@ -1008,6 +1023,46 @@ internal sealed partial class SevenXWindow : Form
         tools.Controls.AddRange(new Control[] { searchLabel, searchField, clear, tally });
         layout.Controls.Add(tools, 0, 0);
         DataGridView grid = CreateGrid(page, rows);
+        if (page == Pages.Bot || page == Pages.BotFix || page == Pages.SimilarWallets)
+        {
+            Button evidence = Action("Evidências", false);
+            Action browse = delegate
+            {
+                Row record = grid.CurrentRow == null ? null : grid.CurrentRow.Tag as Row;
+                object reason;
+                if (record != null && record.TryGetValue("reason", out reason))
+                    MessageBox.Show(this, Convert.ToString(reason), "7x Intelligence · Evidências", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            evidence.Click += delegate { browse(); };
+            grid.CellDoubleClick += delegate(object sender, DataGridViewCellEventArgs args) { if (args.RowIndex >= 0) browse(); };
+            tools.Controls.Add(evidence);
+        }
+        if (page == Pages.Elite || page == Pages.SimilarWallets)
+        {
+            var address = new TextBox { AccessibleName = "Endereço da carteira", Width = 168, BackColor = Raised, ForeColor = Ink };
+            address.Margin = new Padding(4, 10, 4, 0);
+            var add = Action(page == Pages.Elite ? "Adicionar carteira" : "Adicionar à elite", true);
+            if (page == Pages.Elite) tools.Controls.Add(address);
+            tools.Controls.Add(add);
+            add.Click += async delegate
+            {
+                Row record = grid.CurrentRow == null ? null : grid.CurrentRow.Tag as Row;
+                object selected;
+                string value = page == Pages.Elite ? address.Text.Trim() :
+                    record != null && record.TryGetValue("address", out selected) ? Convert.ToString(selected) : "";
+                if (!System.Text.RegularExpressions.Regex.IsMatch(value, "^0x[0-9a-fA-F]{40}$"))
+                { tally.Text = "Selecione ou informe um endereço 0x válido."; return; }
+                add.Enabled = false;
+                try
+                {
+                    await session.AddEliteWallet(value);
+                    pageCache.Clear();
+                    if (version == requestVersion) await Navigate(section, Pages.Elite);
+                }
+                catch (Exception error) { if (!tally.IsDisposed) tally.Text = Explain(error); }
+                finally { if (!add.IsDisposed) add.Enabled = true; }
+            };
+        }
         layout.Controls.Add(grid, 0, gridRow);
         if (paged)
         {
@@ -1216,6 +1271,7 @@ internal sealed partial class SevenXWindow : Form
         }
         if (key == "profit") return Convert.ToDecimal(value).ToString("+0.00;-0.00;0.00", PtBr);
         if (key == "probability") return text + "%";
+        if (key == "mode" || key == "category") return BotLabel(text);
         if (key == "status" || key == "result" || key == "outcome" || key == "level")
         {
             switch (text)

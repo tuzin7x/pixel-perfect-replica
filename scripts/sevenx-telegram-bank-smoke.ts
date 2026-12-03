@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { openTelegramBank, validEntry, validClosure, type Entry } from "./sevenx-telegram-bank.ts";
+
+const bank = openTelegramBank(":memory:");
+const time = Date.now() - 2000;
+const row: Entry = { id: "fixture-1", fixture: "Equipe A × Equipe B", mode: "fix", market: "Série",
+  pick: "Equipe A", odds: 2, link: "https://polymarket.com/event/exemplo", evidence: ["Fluxo observado"], recordedAt: time,entryPhase:"live" };
+assert.equal(bank.balance().cash, 15000);
+assert.ok(validEntry(row));
+assert.ok(!validEntry({ ...row, link: "https://polymarket.com.fake/event/exemplo" }));
+for (let i = 1; i <= 7; i++) assert.equal(bank.add.immediate({ ...row, id: `fixture-${i}` }), "recorded");
+assert.equal(bank.add.immediate(row), "duplicate");
+assert.equal(bank.add.immediate({ ...row, id: "fixture-8" }), "insufficient_cash");
+assert.equal(bank.balance().cash, 1000);
+assert.equal(bank.balance().tied, 14000);
+const lose = { id: row.id, kind: "loss", netReturnCents: 0, evidence: ["Adversário fechou o mapa"], recordedAt: time + 500 } as const;
+const loss = { ...lose, evidence: [...lose.evidence] };
+assert.ok(validClosure(loss));
+assert.equal(bank.close.immediate(loss), "recorded");
+assert.equal(bank.close.immediate(loss), "not_open");
+assert.equal(bank.balance().losses, 1);
+assert.equal(bank.balance().profit, -2000);
+assert.equal(bank.close.immediate({ ...loss, id: "fixture-2", kind: "win", netReturnCents: 3900 }), "recorded");
+assert.equal(bank.close.immediate({ ...loss, id: "fixture-3", kind: "sell", netReturnCents: 1200 }), "recorded");
+assert.equal(bank.balance().cash, 6100);
+assert.equal(bank.balance().profit, -900);
+assert.equal(bank.balance().losses, 2);
+assert.equal(bank.list("closed").length, 3);
+assert.match(bank.evidence(row.id, "entry")!, /Fluxo observado/);
+assert.match(bank.evidence(row.id, "close")!, /fechou o mapa/);
+const entry = bank.claim.immediate()!;
+assert.match(bank.format(entry).text, /ENTRADA AO VIVO/);
+assert.equal(entry.cash_cents, 13000);
+bank.acknowledge(entry.id, 1);
+assert.notEqual(bank.claim.immediate()!.id, entry.id);
+console.log("Banca e evidências verificadas com SQLite em memória");

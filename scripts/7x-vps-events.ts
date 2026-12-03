@@ -9,7 +9,7 @@ const db = postgres(url, { max: 1, idle_timeout: 0, connect_timeout: 8, prepare:
 const datasets = new Set(["matches", "match_maps", "liquipedia_map_results", "teams", "tournaments", "pregame_opinions", "predictions",
   "ml_model_versions", "ml_runs", "shadow_forecasts", "fix_snapshots", "fix_paper_entries", "wallet_addresses",
   "wallet_positions", "wallet_trades", "shared_cache", "cito_live_state", "cito_live_players",
-  "cito_live_odds", "cito_team_rank", "cito_polymarket_scope", "cito_room_match_facts", "cito_game_events"]);
+  "cito_live_odds", "cito_team_rank", "cito_polymarket_scope", "cito_room_match_facts", "cito_game_events", "sevenx_bot_decisions", "elite_wallets"]);
 const clients = new Set<{ push(value: string): void; close(): void }>();
 const pending = new Set<string>();
 const liveFixtures = new Set<string>();
