@@ -12,6 +12,39 @@
 .rosters{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}.team{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;align-content:start}.team-name{grid-column:1/-1;font-size:10px;font-weight:700;margin:2px 0 4px}.player small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}.player .portrait{max-width:100%}.event-list{margin-top:10px}.event-title{padding:5px 0 6px;font-size:11px;color:var(--muted);font-weight:650}.event{display:grid;grid-template-columns:56px 25px 1fr;gap:5px}.event strong{color:var(--ink);font-weight:600}.event-data{color:var(--ink)}.event-mark{color:var(--red)}.event-mark.round{color:var(--green)}.event-mark.plant,.event-mark.defuse{color:var(--gold)}.quote.up{color:#7cf2ac;background:#173628;border:1px solid #286145}.quote.down{color:#ff9fab;background:#451d26;border:1px solid #7d3444}.quote.neutral{border:1px solid transparent}
 .team-title{display:flex;align-items:center;justify-content:center;gap:9px;min-width:0}.team-logo{width:32px;height:32px;object-fit:contain;flex:none}.team-title span{overflow:hidden;text-overflow:ellipsis}.form-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.form-col{min-width:0}.form-col+.form-col{border-left:1px solid var(--line);padding-left:12px}.form-name{padding:6px 0;font-weight:700;font-size:13px}.form-name .team-logo{width:24px;height:24px}.form-game{padding:8px 0;border-top:1px solid var(--line)}.form-opponent{display:flex;align-items:center;gap:5px;font-size:13px}.form-date,.form-event{display:block;margin:3px 0 0 26px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.form-pill{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-weight:700;background:#38232c;color:#ff8ca5;flex:none}.form-pill.win{color:#77e7a7;background:#183b2c}.form-rate{padding:7px 0;text-align:center;border-top:1px solid var(--line);font-weight:700}.direct{margin:12px 0 4px}
 @media(max-width:720px){.columns{grid-template-columns:1fr}.columns>.stack:first-child{position:static}.screen{min-height:300px}}
+.live-telemetry{container-type:inline-size}
+.live-telemetry .rosters{grid-template-columns:minmax(0,1fr) minmax(112px,.58fr) minmax(0,1fr);gap:8px;align-items:start}
+.live-telemetry .team{display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:9px;background:#101217;overflow:hidden}
+.live-telemetry .team-name{display:flex;align-items:center;gap:6px;margin:0;padding:7px 8px;font-size:12px;background:#192330}
+.live-telemetry .team.b .team-name{background:#30241d}
+.live-telemetry .team-name b{margin-left:auto;font-size:11px}
+.team-mini-logo{width:19px;height:19px;object-fit:contain;flex:none}
+.team .stat-header,.team .player{display:grid;grid-template-columns:minmax(63px,1fr) repeat(3,minmax(14px,20px)) minmax(28px,40px);gap:3px;align-items:center}
+.team .stat-header{padding:4px 6px;color:var(--muted);font-size:9px}
+.team .player{padding:5px 6px;border-top:1px solid var(--line);text-align:center;color:var(--ink);font-size:11px;min-height:35px}
+.player-id{display:flex;gap:4px;min-width:0;align-items:center;text-align:left}
+.player-id .portrait{width:23px;height:23px;margin:0;flex:none;font-size:8px}
+.player-label{min-width:0;flex:1}.player-label small{font-size:9px;line-height:1.2}
+.player .nick{font-size:11px}.player .hp{width:100%;margin:3px 0 0;height:2px}.player .hp-count{font-size:10px;line-height:1}
+.player .kill-count{font-weight:700;color:var(--blue)}.team.b .player .kill-count{color:var(--gold)}
+.player.eliminated .nick,.player.eliminated .hp-count{color:var(--muted)}
+.live-telemetry .map-hub{padding:13px 6px;border:1px solid var(--line);border-radius:9px;min-height:154px;
+ background:#191f2a center/cover;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.map-hub #round{margin:0;font-size:12px}.map-hub .map-score{font:700 29px Consolas,monospace}
+.map-hub .clock{font-size:11px;color:var(--muted)}.map-hub .bomb-tag{color:#ff7f99;font-size:10px;line-height:1.5}
+.map-hub .bomb-tag .c4-icon{margin-right:5px}.map-hub .defusing{color:#78e6c2}
+.map-hub .blast{color:#ffb574;font-weight:700;font-size:11px}
+.map-hub.c4-impact{animation:c4-impact .7s ease-out}
+@keyframes c4-impact{0%{box-shadow:inset 0 0 32px #ff88377a;border-color:#ffab6b}100%{box-shadow:inset 0 0 0 transparent}}
+@media(prefers-reduced-motion:reduce){.map-hub.c4-impact{animation:none}}
+.telemetry-tabs{margin-top:9px;display:flex;gap:5px}.telemetry-tabs button{font-size:11px;padding:4px 8px}
+.telemetry-tabs [aria-selected=true]{border-color:var(--red);background:#341722}
+.live-telemetry .economy .player,.live-telemetry .economy .stat-header{grid-template-columns:minmax(63px,1fr) minmax(30px,42px) repeat(2,minmax(18px,24px))}
+.live-telemetry .advanced .player,.live-telemetry .advanced .stat-header{grid-template-columns:minmax(63px,1fr) minmax(28px,36px) repeat(2,minmax(27px,35px))}
+.rosters .no-players{grid-column:1/-1;text-align:center}
+.event-chip{display:inline-block;margin-left:6px;padding:1px 4px;border:1px solid #373a46;border-radius:4px;color:var(--muted);white-space:nowrap}
+@container (max-width:660px){.live-telemetry .rosters{grid-template-columns:repeat(2,minmax(0,1fr))}.live-telemetry .map-hub{grid-row:1;grid-column:1/-1;min-height:94px}}
+@container (max-width:355px){.live-telemetry .rosters{grid-template-columns:1fr}.live-telemetry .team{grid-column:1}}
 </style>
 <header class="card hero"><h2 class="a team-title"><img id="logoHome" class="team-logo" alt="" hidden><span id="home"></span></h2><div><div id="series" class="score">—</div><small id="matchMeta"></small></div><h2 class="b team-title"><span id="away"></span><img id="logoAway" class="team-logo" alt="" hidden></h2></header>
 <main class="columns">
@@ -23,7 +56,16 @@
     </section>
     <section class="card">
       <div class="heading"><h3>Acompanhamento ao vivo</h3><small id="updated">CitoAPI</small></div>
-      <div class="body"><div id="round" class="round"></div><div id="rosters" class="rosters"></div><section class="event-list"><div class="event-title">Log da partida</div><div id="log"></div></section></div>
+      <div class="body live-telemetry">
+        <div id="rosters" class="rosters"></div>
+        <div class="telemetry-tabs" role="tablist" aria-label="Detalhes dos jogadores">
+          <button type="button" role="tab" data-live-tab="players" aria-selected="true">Jogadores</button>
+          <button type="button" role="tab" data-live-tab="economy" aria-selected="false">Economia</button>
+          <button type="button" role="tab" data-live-tab="advanced" aria-selected="false">Estatísticas</button>
+          <button type="button" role="tab" data-live-tab="log" aria-selected="false">Log</button>
+        </div>
+        <section class="event-list"><div class="event-title">Log da partida</div><div id="log"></div></section>
+      </div>
     </section>
   </section>
   <section class="stack">
@@ -44,11 +86,21 @@ const pct = n => number(n) ? Math.round(n*100)+"%" : "—";
 const price = n => number(n) ? n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:n<1.01?4:2}) : "—";
 const langs = new Map([["pt","Português"],["en","English"],["es","Español"],["ru","Русский"],["fr","Français"],["de","Deutsch"],["pl","Polski"],["tr","Türkçe"],["uk","Українська"],["zh","中文"]]);
 const platforms = new Map([["twitch","player.twitch.tv"],["youtube","www.youtube.com"],["kick","player.kick.com"]]);
-let detail={}, match={}, tab="resumo", streamList=[], renderedStreams, channel="", language="", playerFrame, oldSnapshot, oldOdds, oldLog;
+let detail={}, match={}, tab="resumo", liveTab="players", streamList=[], renderedStreams, channel="", language="", playerFrame, oldSnapshot, oldOdds, oldLog;
 const groups=[node("div",null,"team a"),node("div",null,"team b")], cards=new Map();
-const groupTitles=groups.map(group=>{const title=node("div",null,"team-name");group.append(title);return title});
-const noPlayers=node("small","Aguardando cobertura de jogadores.");
-$("rosters").append(...groups,noPlayers);
+const groupHeadings=groups.map(group=>{
+  const heading=node("div",null,"team-name"), image=node("img",null,"team-mini-logo"), name=node("span"), side=node("b");
+  image.alt="";image.hidden=true;heading.append(image,name,side);
+  const columns=node("div",null,"stat-header");
+  group.append(heading,columns);
+  return {image,name,side,columns};
+});
+const mapHub=node("div",null,"map-hub"),mapTitle=node("div",null,"round"),mapScore=node("div",null,"map-score"),
+  mapRound=node("small"),mapClock=node("div",null,"clock"),bombTag=node("div",null,"bomb-tag");
+mapTitle.id="round";
+mapHub.append(mapTitle,mapScore,mapRound,mapClock,bombTag);
+const noPlayers=node("small","Aguardando cobertura de jogadores.","no-players");
+$("rosters").append(groups[0],mapHub,groups[1],noPlayers);
 function publicUrl(value, hosts){
   try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&hosts.includes(u.hostname)?u:null}catch{return null}
 }
@@ -99,19 +151,93 @@ function refreshStreams(){
 }
 $("languages").onchange=()=>{language=$("languages").value;selectStreams()};
 $("channels").onchange=()=>{channel=$("channels").value;selectStreams()};
+const cleanMap = name=>String(name||"").trim().toLowerCase().replace(/^de_/,"");
+const clock = value=>number(value)?Math.floor(value/60)+":"+String(value%60).padStart(2,"0"):"";
+const statColumns = {players:["Jogador","K","D","A","HP"],log:["Jogador","K","D","A","HP"],
+  economy:["Jogador","Dinheiro","Colete","Kit"],advanced:["Jogador","ADR","KAST","Rating"]};
+let shownColumns="",shownMap="";
+let seenBlast,blastTimer;
+function currentMapEvents(){
+  const current=cleanMap(match.map_name),seen=Date.parse(match.map_seen_at);
+  return (match.game_log||[]).filter(event=>event.map_name
+    ? cleanMap(event.map_name)===current
+    : Number.isFinite(seen)&&Date.parse(event.occurred_at)>=seen);
+}
+function showMap(events){
+  const hasRounds=number(match.round1)&&number(match.round2);
+  const roundsSeen=hasRounds&&(match.round1+match.round2>0||match.current_round>1||match.bomb_planted||
+    events.some(event=>event.round_number===match.current_round && (event.kind==="kill"||event.kind==="plant")));
+  const isWaiting=match.status==="upcoming"||(hasRounds&&!roundsSeen);
+  const hasPrevious=(match.series1||0)+(match.series2||0)>0 ||
+    (match.game_log||[]).some(event=>event.map_name&&cleanMap(event.map_name)!==cleanMap(match.map_name));
+  const waitingLabel=hasPrevious?"Mapa a Iniciar":"Partida a Iniciar";
+  const slug=cleanMap(match.map_name);
+  const mapName=slug?slug[0].toUpperCase()+slug.slice(1):"";
+  if(shownMap!==slug){
+    shownMap=slug;
+    mapHub.style.backgroundImage=/^(ancient|anubis|cache|dust2|inferno|mirage|nuke|overpass|train|vertigo)$/.test(slug)
+      ? "linear-gradient(#10151cd8,#131821ee), url(https://api.citoapi.com/api/v1/public/images/cs2/maps/"+slug+".png)" : "";
+  }
+  mapTitle.textContent=isWaiting?waitingLabel:mapName||"Mapa";
+  mapScore.textContent=roundsSeen?match.round1+" : "+match.round2:"";
+  mapRound.textContent=roundsSeen?"Round "+match.current_round:isWaiting?mapName:"Aguardando placar";
+  mapClock.textContent=roundsSeen&&!match.bomb_planted&&number(match.round_clock)?"Round · "+clock(match.round_clock):"";
+  const bomb=match.bomb_detail||{};
+  const plant=events.find(event=>event.kind==="plant"&&event.round_number===match.current_round);
+  const outcome=events.find(event=>event.official===true&&event.round_number===match.current_round&&
+    (event.kind==="defuse"||event.extra==="Bomba explodiu"||event.extra==="Bomba desarmada"));
+  const activeBomb=roundsSeen&&match.bomb_planted&&!outcome;
+  const latestBlast=events.find(event=>event.official===true&&event.extra==="Bomba explodiu");
+  const blastKey=latestBlast?(latestBlast.round_number??latestBlast.event_key):null;
+  const scope=String(match.id||"")+":"+slug;
+  if(!seenBlast||seenBlast.scope!==scope){
+    clearTimeout(blastTimer);
+    mapHub.classList.remove("c4-impact");
+    seenBlast={scope,key:blastKey};
+  }else if(blastKey!==null&&blastKey!==seenBlast.key){
+    seenBlast.key=blastKey;
+    const age=Date.now()-Date.parse(latestBlast.occurred_at);
+    if(age>=-1000&&age<=15000&&match.status==="live"){
+      mapHub.classList.add("c4-impact");
+      clearTimeout(blastTimer);
+      blastTimer=setTimeout(()=>mapHub.classList.remove("c4-impact"),750);
+    }
+  }
+  bombTag.hidden=!activeBomb&&!outcome;
+  const site=bomb.site||plant?.extra||"";
+  const message=outcome?(outcome.extra==="Bomba explodiu"?"Bomba explodiu":"Bomba desarmada"):
+    ["Bomba plantada",/^[AB]$/.test(site)?site:"",number(bomb.time)?clock(bomb.time):""].filter(Boolean).join(" · ");
+  const status=[bomb.defuser?bomb.defuser+" desarmando":"Desarmando",number(bomb.defuse_time)?clock(bomb.defuse_time):""].filter(Boolean).join(" · ");
+  const bombKey=JSON.stringify([message,status,bomb.defusing]);
+  if(bombTag.dataset.key!==bombKey){
+    bombTag.dataset.key=bombKey;
+    bombTag.replaceChildren(node("i",null,"c4-icon"),node("span",message,outcome?.extra==="Bomba explodiu"?"blast":""));
+    if(activeBomb&&bomb.defusing===true)bombTag.append(node("div",status,"defusing"));
+  }
+  return {isWaiting,roundsSeen};
+}
+document.querySelectorAll("[data-live-tab]").forEach(button=>button.onclick=()=>{
+  liveTab=button.dataset.liveTab;
+  document.querySelectorAll("[data-live-tab]").forEach(item=>item.setAttribute("aria-selected",item===button));
+  showLive();
+});
 function showLive(){
   $("home").textContent=match.label1||match.team1||"";
   $("away").textContent=match.label2||match.team2||"";
   logo($("logoHome"),detail.logo_a);logo($("logoAway"),detail.logo_b);
   const hasSeries=number(match.series1)&&number(match.series2);
-  const hasRounds=number(match.round1)&&number(match.round2);
   $("series").textContent=hasSeries?match.series1+" : "+match.series2:"—";
   const status=match.liveUnavailable?"ACOMPANHAMENTO INDISPONÍVEL":match.status==="live"?"● AO VIVO":"AGENDADA";
   $("matchMeta").replaceChildren(document.createTextNode((match.tournament||"CS2")+" · Mapas ganhos"),node("span",status,"status"));
   $("updated").textContent="CitoAPI"+(match.players_at?" · jogadores "+time(match.players_at):"");
-  const rounds=hasRounds;
-  $("round").textContent=rounds?[String(match.map_name||"").replace(/^de_/,""),match.round1+" : "+match.round2,"Round "+match.current_round,match.bomb_planted?"Bomba plantada":""].filter(Boolean).join("   ·   "):"Aguardando o placar do mapa.";
-  const players=match.players||[], pictures=new Map((detail.portraits||[]).map(x=>[x.id,x.url]));
+  const events=currentMapEvents(), stage=showMap(events);
+  const players=stage.roundsSeen?match.players||[]:[], pictures=new Map((detail.portraits||[]).map(x=>[x.id,x.url]));
+  $("rosters").classList.toggle("economy",liveTab==="economy");
+  $("rosters").classList.toggle("advanced",liveTab==="advanced");
+  if(shownColumns!==liveTab){
+    shownColumns=liveTab;
+    for(const g of groupHeadings)g.columns.replaceChildren(...statColumns[liveTab].map(name=>node("span",name)));
+  }
   const rosterSide=p=>String(p.side||"").toUpperCase().replace(/[ _-]/g,"");
   const rawSide=p=>["CT","COUNTERTERRORIST"].includes(rosterSide(p))?"CT":["T","TR","TERRORIST"].includes(rosterSide(p))?"TR":"";
   const knownTeam=p=>p.team===match.team1?0:p.team===match.team2?1:null;
@@ -125,8 +251,11 @@ function showLive(){
   if(sides.size===1){const [side,index]=sides.entries().next().value;sides.set(side==="CT"?"TR":"CT",1-index)}
   const namesKnown=ids.size>0||sides.size>0;
   if(!sides.size){sides.set("CT",0);sides.set("TR",1);}
-  groupTitles[0].textContent=namesKnown?match.team1:"CT";
-  groupTitles[1].textContent=namesKnown?match.team2:"TR";
+  groupHeadings[0].name.textContent=namesKnown?match.team1:"CT";
+  groupHeadings[1].name.textContent=namesKnown?match.team2:"TR";
+  logo(groupHeadings[0].image,detail.logo_a);logo(groupHeadings[1].image,detail.logo_b);
+  groupHeadings[0].side.textContent=[...sides].find(([,i])=>i===0)?.[0]||"";
+  groupHeadings[1].side.textContent=[...sides].find(([,i])=>i===1)?.[0]||"";
   const visible=new Set();
   for(const p of players){
     const id=p.id||((p.team||p.side||"")+":"+p.nickname);
@@ -135,10 +264,13 @@ function showLive(){
     const group=groups[groupIndex];
     if(!cards.has(id)){
       const card=node("div",null,"player"),portrait=node("div",null,"portrait"),nickname=node("span",null,"nick");
-      const hp=node("div",null,"hp"),fill=node("span"),stats=node("small");
-      hp.append(fill);card.append(portrait,nickname,hp,stats);cards.set(id,{card,portrait,nickname,fill,stats,photo:undefined});
+      const identity=node("div",null,"player-id"),caption=node("div",null,"player-label"),weapon=node("small");
+      const hp=node("div",null,"hp"),fill=node("span"),hpCount=node("div",null,"hp-count"),vitals=node("div");
+      const cells=[node("span",null,"kill-count"),node("span"),node("span")];
+      hp.append(fill);vitals.append(hpCount,hp);caption.append(nickname,weapon);identity.append(portrait,caption);
+      card.append(identity,...cells,vitals);cards.set(id,{card,portrait,nickname,weapon,fill,hpCount,vitals,cells,photo:undefined});
     }
-    const {card,portrait,nickname,fill,stats}=cards.get(id);
+    const {card,portrait,nickname,weapon,fill,hpCount,vitals,cells}=cards.get(id);
     card.classList.toggle("eliminated",p.alive===false);
     nickname.textContent=p.nickname;
     const url=publicUrl(pictures.get(p.id),["api.citoapi.com"]);
@@ -156,21 +288,31 @@ function showLive(){
     fill.style.width=number(p.hp)?Math.min(100,Math.max(0,p.hp))+"%":"0";
     const kd=[p.kills,p.deaths,p.assists].map(v=>number(v)?v:"—").join("/");
     card.title=p.nickname+" · "+(p.alive===false?"Eliminado · ":"")+"HP "+(p.hp??"—")+" · A/M/A "+kd+(p.weapon?" · "+p.weapon:"");
-    stats.textContent=p.alive===false?"Eliminado":(p.hp??"—")+" HP · "+kd;
+    weapon.textContent=p.alive===false?"Eliminado":p.weapon||"";
+    vitals.hidden=liveTab==="economy"||liveTab==="advanced";
+    hpCount.textContent=p.hp??"—";
+    cells[0].classList.toggle("kill-count",!vitals.hidden);
+    const stats=liveTab==="economy"
+      ? [number(p.money)?"$"+p.money.toLocaleString("pt-BR"):"—",p.armor??"—",p.defuse_kit===true?"Sim":p.defuse_kit===false?"Não":"—"]
+      :liveTab==="advanced"
+      ? [number(p.adr)?p.adr.toFixed(1):"—",number(p.kast)?pct(p.kast>1?p.kast/100:p.kast):"—",number(p.rating)?p.rating.toFixed(2):"—"]
+      : [p.kills??"—",p.deaths??"—",p.assists??"—"];
+    cells.forEach((cell,i)=>{if(cell.textContent!==String(stats[i]))cell.textContent=stats[i]});
     if(card.parentElement!==group)group.append(card);
   }
   for(const [id,row] of cards)if(!visible.has(id)){row.card.remove();cards.delete(id)}
-  noPlayers.hidden=players.length>0;
+  noPlayers.hidden=players.length>0||stage.isWaiting;
   for(const group of groups)group.hidden=!players.length;
-  showGameLog();
+  showGameLog(events,stage.isWaiting);
 }
-function showGameLog(){
-  const events=match.game_log||[];
-  const key=JSON.stringify(events);
+function showGameLog(currentEvents,waiting){
+  const full=liveTab==="log";
+  const events=full?match.game_log||[]:waiting?[]:currentEvents;
+  const key=JSON.stringify([full,waiting,events]);
   if(key===oldLog)return;
   oldLog=key;
   const log=$("log");
-  log.replaceChildren(...events.slice(0,8).map(event=>{
+  log.replaceChildren(...events.slice(0,full?25:8).map(event=>{
     const row=node("div",null,"event"),content=node("div",null,"event-data");
     const icon={kill:"×",plant:"◉",defuse:"◇",round:"✓"}[event.kind]||"·";
     if(event.kind==="kill"){
@@ -178,21 +320,30 @@ function showGameLog(){
       content.append(node("strong",event.subject||"Jogador"));
       if(!event.actor)content.append(document.createTextNode(" eliminado"));
       if(event.extra)content.append(node("small"," · "+event.extra.replace(/^weapon_/i,"").toUpperCase()));
+      const flags=event.flags||{};
+      for(const [field,label] of Object.entries({smoke:"Pela smoke",headshot:"Headshot",trade:"Troca",no_scope:"Sem mira",
+        blind:"Cegado",penetration:"Atravessou obstáculo"})) {
+        if(flags[field]===true)content.append(node("small",label,"event-chip"));
+      }
+      if(flags.demo)content.append(node("small","Demo Cito","event-chip"));
     }else if(event.kind==="plant"||event.kind==="defuse"){
       if(event.actor)content.append(node("strong",event.actor),document.createTextNode(event.kind==="plant"?" plantou a bomba":" desarmou a bomba"));
       else content.append(node("strong",event.kind==="plant"?"Bomba plantada":"Bomba desarmada"));
       if(event.extra)content.append(document.createTextNode(" · Ponto "+event.extra));
+    }else if(event.extra==="Bomba explodiu"&&!event.actor){
+      content.append(node("strong",event.extra));
     }else{
       content.append(node("strong",event.actor?event.actor+" venceu o round":"Round encerrado"));
       if(event.extra)content.append(document.createTextNode(" · "+event.extra));
     }
+    if(full&&event.map_name)content.append(node("small"," · "+event.map_name.replace(/^de_/,"")));
     if(event.round_number)content.append(node("small"," · R"+event.round_number));
     const mark=node("span",event.kind==="plant"?null:icon,"event-mark "+event.kind);mark.setAttribute("aria-hidden","true");
     if(event.kind==="plant")mark.append(node("i",null,"c4-icon"));
     row.append(node("span",time(event.occurred_at)),mark,content);
     return row;
   }));
-  if(!events.length)log.append(node("small","Aguardando eventos da partida."));
+  if(!events.length)log.append(node("small",waiting?"O log do mapa aparece quando o jogo começar.":"Aguardando eventos do mapa."));
 }
 function showOdds(){
   const key=JSON.stringify(match.odds||[]);

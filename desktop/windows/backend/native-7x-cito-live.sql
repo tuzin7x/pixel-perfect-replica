@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_live_state (
   bomb_planted boolean,
   captured_at timestamptz NOT NULL
 );
+ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS map_seen_at timestamptz;
+ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS round_clock integer CHECK(round_clock BETWEEN 0 AND 300);
+ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS bomb_detail jsonb;
 CREATE TABLE IF NOT EXISTS native_7x.cito_room_match_facts (
   match_id uuid PRIMARY KEY REFERENCES native_7x.cito_polymarket_scope(match_id),
   series1 integer CHECK (series1 BETWEEN 0 AND 5),
@@ -66,9 +69,10 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_game_events (
   official boolean NOT NULL DEFAULT false,
   PRIMARY KEY(match_id,event_key)
 );
+ALTER TABLE native_7x.cito_game_events ADD COLUMN IF NOT EXISTS flags jsonb NOT NULL DEFAULT '{}'::jsonb;
 CREATE INDEX IF NOT EXISTS cito_game_event_time ON native_7x.cito_game_events (match_id,occurred_at DESC);
 ALTER TABLE native_7x.cito_game_events ENABLE ROW LEVEL SECURITY;
-CREATE OR REPLACE TRIGGER sevenx_native_event AFTER INSERT ON native_7x.cito_game_events
+CREATE OR REPLACE TRIGGER sevenx_native_event AFTER INSERT OR UPDATE ON native_7x.cito_game_events
   FOR EACH ROW EXECUTE FUNCTION native_7x.publish_change();
 
 CREATE OR REPLACE FUNCTION native_7x.record_cito_state_events()
@@ -100,6 +104,10 @@ RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$
 BEGIN
   IF OLD.map_name IS DISTINCT FROM NEW.map_name OR OLD.current_round IS DISTINCT FROM NEW.current_round
     OR NEW.captured_at-OLD.captured_at > interval '45 seconds' THEN RETURN NULL; END IF;
+  IF NEW.current_round <= 1 AND (jsonb_array_length(NEW.players)<10 OR jsonb_array_length(OLD.players)<10
+    OR EXISTS(SELECT 1 FROM jsonb_array_elements(NEW.players || OLD.players) row
+      WHERE COALESCE((row->>'rounds_played')::integer,0)>1 OR COALESCE((row->>'deaths')::integer,0)>1
+        OR COALESCE((row->>'kills')::integer,0)>5)) THEN RETURN NULL; END IF;
   INSERT INTO native_7x.cito_game_events(match_id,event_key,kind,occurred_at,map_name,round_number,subject)
   SELECT NEW.match_id,'state:kill:'||NEW.map_name||':'||NEW.current_round||':'||
     COALESCE(p->>'id',(p->>'team_id')||':'||(p->>'nickname')),
@@ -124,24 +132,56 @@ CREATE OR REPLACE TRIGGER cito_log_players AFTER UPDATE ON native_7x.cito_live_p
 
 CREATE OR REPLACE FUNCTION public.sevenx_cito_receive_game_events(cito_match text, entries jsonb)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
-  INSERT INTO native_7x.cito_game_events(match_id,event_key,kind,occurred_at,map_name,round_number,actor,subject,extra,official)
+  INSERT INTO native_7x.cito_game_events(match_id,event_key,kind,occurred_at,map_name,round_number,actor,subject,extra,official,flags)
   SELECT s.match_id,'cito:'||e.event_key,e.kind,e.occurred_at,left(e.map_name,60),e.round_number,
-    left(e.actor,90),left(e.subject,90),left(e.extra,90),true
+    left(e.actor,90),left(e.subject,90),left(e.extra,90),true,
+    CASE WHEN jsonb_typeof(e.flags)='object' THEN e.flags ELSE '{}'::jsonb END
   FROM native_7x.cito_polymarket_scope s
   CROSS JOIN LATERAL jsonb_to_recordset(entries) e(event_key text,kind text,occurred_at timestamptz,
-    map_name text,round_number integer,actor text,subject text,extra text)
+    map_name text,round_number integer,actor text,subject text,extra text,flags jsonb)
   WHERE auth.jwt()->>'role'='service_role' AND s.verified_at>now()-interval '30 minutes'
     AND s.cito_id=cito_match AND jsonb_typeof(entries)='array' AND jsonb_array_length(entries)<=500
     AND e.event_key ~ '^[a-zA-Z0-9_:-]{1,110}$' AND e.kind IN ('kill','plant','defuse','round')
     AND e.occurred_at BETWEEN now()-interval '8 hours' AND now()+interval '1 minute'
-  ON CONFLICT DO NOTHING;
+  ON CONFLICT(match_id,event_key) DO UPDATE SET actor=COALESCE(EXCLUDED.actor,cito_game_events.actor),
+    subject=COALESCE(EXCLUDED.subject,cito_game_events.subject),extra=COALESCE(EXCLUDED.extra,cito_game_events.extra),
+    flags=cito_game_events.flags||EXCLUDED.flags
+  WHERE (EXCLUDED.actor IS NOT NULL AND EXCLUDED.actor IS DISTINCT FROM cito_game_events.actor)
+     OR (EXCLUDED.extra IS NOT NULL AND EXCLUDED.extra IS DISTINCT FROM cito_game_events.extra)
+     OR NOT (cito_game_events.flags @> EXCLUDED.flags);
+$$;
+
+CREATE OR REPLACE FUNCTION public.sevenx_cito_enrich_demo_kills(cito_match text, stage_map text, entries jsonb)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE updated integer;
+BEGIN
+  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Feed exclusivo do servidor 7x' USING ERRCODE='42501';
+  END IF;
+  IF jsonb_typeof(entries) IS DISTINCT FROM 'array' OR jsonb_array_length(entries)>500 THEN RETURN 0; END IF;
+  WITH parsed AS (
+    SELECT e.*,count(*) OVER(PARTITION BY e.round_number,lower(e.subject)) AS occurrences
+    FROM jsonb_to_recordset(entries) e(round_number integer,actor text,subject text,extra text,flags jsonb)
+    WHERE e.round_number>0 AND e.actor IS NOT NULL AND e.subject IS NOT NULL
+  )
+  UPDATE native_7x.cito_game_events observed
+  SET actor=left(parsed.actor,90),extra=COALESCE(left(parsed.extra,90),observed.extra),
+      flags=observed.flags||COALESCE(parsed.flags,'{}'::jsonb)||'{"demo":true}'::jsonb
+  FROM native_7x.cito_polymarket_scope scoped,parsed
+  WHERE scoped.cito_id=cito_match AND scoped.match_id=observed.match_id AND observed.kind='kill'
+    AND NOT observed.official AND NOT (observed.flags ? 'demo') AND parsed.occurrences=1
+    AND observed.round_number=parsed.round_number AND lower(observed.subject)=lower(parsed.subject)
+    AND regexp_replace(lower(observed.map_name),'^de_','')=regexp_replace(lower(stage_map),'^de_','');
+  GET DIAGNOSTICS updated=ROW_COUNT;
+  RETURN updated;
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION native_7x.cito_game_log(fixture uuid)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
   SELECT COALESCE(jsonb_agg(to_jsonb(log) ORDER BY log.occurred_at DESC,log.event_key),'[]'::jsonb)
   FROM (
-    SELECT e.event_key,e.kind,e.occurred_at,e.map_name,e.round_number,e.actor,e.subject,e.extra,e.official
+    SELECT e.event_key,e.kind,e.occurred_at,e.map_name,e.round_number,e.actor,e.subject,e.extra,e.official,e.flags
     FROM native_7x.cito_game_events e WHERE e.match_id=fixture AND e.occurred_at>now()-interval '8 hours'
       AND NOT (NOT e.official AND EXISTS(
         SELECT 1 FROM native_7x.cito_game_events o
@@ -154,8 +194,10 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
 $$;
 
 REVOKE ALL ON FUNCTION public.sevenx_cito_receive_game_events(text,jsonb), native_7x.cito_game_log(uuid),
+  public.sevenx_cito_enrich_demo_kills(text,text,jsonb),
   native_7x.record_cito_state_events(), native_7x.record_cito_player_events() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.sevenx_cito_receive_game_events(text,jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.sevenx_cito_enrich_demo_kills(text,text,jsonb) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.sevenx_cito_live_rooms()
 RETURNS TABLE (cito_id text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -166,8 +208,11 @@ RETURNS TABLE (cito_id text) LANGUAGE sql STABLE SECURITY DEFINER SET search_pat
   ORDER BY (m.status='live') DESC,m.scheduled_at,s.cito_id LIMIT 32;
 $$;
 
+DROP FUNCTION IF EXISTS public.sevenx_cito_receive_live(text,timestamptz,text,integer,integer,integer,boolean);
+DROP FUNCTION IF EXISTS public.sevenx_cito_receive_live(text,timestamptz,text,integer,integer,integer,boolean,integer);
 CREATE OR REPLACE FUNCTION public.sevenx_cito_receive_live(cito_match text, captured timestamptz,
-  map_name text, current_round integer, score1 integer, score2 integer, bomb boolean)
+  map_name text, current_round integer, score1 integer, score2 integer, bomb boolean, round_time integer DEFAULT NULL,
+  bomb_status jsonb DEFAULT NULL)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE scope native_7x.cito_polymarket_scope%ROWTYPE;
 BEGIN
@@ -180,12 +225,15 @@ BEGIN
     OR captured<now()-interval '20 minutes' OR current_round IS NULL
     OR score1 IS NULL OR score2 IS NULL OR map_name IS NULL THEN RETURN false;
   END IF;
-  INSERT INTO native_7x.cito_live_state AS state(match_id,map_name,current_round,round1,round2,bomb_planted,captured_at)
+  INSERT INTO native_7x.cito_live_state AS state(match_id,map_name,current_round,round1,round2,bomb_planted,captured_at,map_seen_at,round_clock,bomb_detail)
   VALUES (scope.match_id,left(map_name,40),current_round,
      CASE WHEN scope.provider_swapped THEN score2 ELSE score1 END,
-     CASE WHEN scope.provider_swapped THEN score1 ELSE score2 END,bomb,captured)
+     CASE WHEN scope.provider_swapped THEN score1 ELSE score2 END,bomb,captured,captured,round_time,
+     CASE WHEN bomb IS TRUE AND jsonb_typeof(bomb_status)='object' THEN bomb_status END)
   ON CONFLICT ON CONSTRAINT cito_live_state_pkey DO UPDATE SET map_name=EXCLUDED.map_name,current_round=EXCLUDED.current_round,
-     round1=EXCLUDED.round1,round2=EXCLUDED.round2,bomb_planted=EXCLUDED.bomb_planted,captured_at=EXCLUDED.captured_at
+     round1=EXCLUDED.round1,round2=EXCLUDED.round2,bomb_planted=EXCLUDED.bomb_planted,captured_at=EXCLUDED.captured_at,
+     map_seen_at=CASE WHEN state.map_name=EXCLUDED.map_name THEN COALESCE(state.map_seen_at,state.captured_at) ELSE EXCLUDED.captured_at END,
+     round_clock=EXCLUDED.round_clock,bomb_detail=EXCLUDED.bomb_detail
   WHERE EXCLUDED.captured_at>state.captured_at;
   IF NOT FOUND THEN RETURN false; END IF;
   RETURN true;
@@ -287,11 +335,11 @@ BEGIN
   ORDER BY l.source_at DESC,m.id,l.market,l.provider LIMIT 240;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.sevenx_cito_live_rooms(), public.sevenx_cito_receive_live(text,timestamptz,text,integer,integer,integer,boolean),
+REVOKE ALL ON FUNCTION public.sevenx_cito_live_rooms(), public.sevenx_cito_receive_live(text,timestamptz,text,integer,integer,integer,boolean,integer,jsonb),
   public.sevenx_cito_live_board(), public.sevenx_cito_receive_players(text,timestamptz,text,integer,jsonb),
   public.sevenx_cito_players_board(), public.sevenx_cito_receive_odds(text,timestamptz,text,text,numeric,numeric,text),
   public.sevenx_cito_odds_board() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.sevenx_cito_live_rooms(), public.sevenx_cito_receive_live(text,timestamptz,text,integer,integer,integer,boolean),
+GRANT EXECUTE ON FUNCTION public.sevenx_cito_live_rooms(), public.sevenx_cito_receive_live(text,timestamptz,text,integer,integer,integer,boolean,integer,jsonb),
   public.sevenx_cito_receive_players(text,timestamptz,text,integer,jsonb),
   public.sevenx_cito_receive_odds(text,timestamptz,text,text,numeric,numeric,text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.sevenx_cito_live_board(), public.sevenx_cito_players_board(),
@@ -385,7 +433,7 @@ CREATE FUNCTION public.sevenx_cito_match_board()
 RETURNS TABLE (id uuid, team1 text, team2 text, tournament text, status text, scheduled_at timestamptz,
   series1 integer, series2 integer, map_name text, current_round integer, round1 integer, round2 integer,
   bomb_planted boolean, captured_at timestamptz, players_at timestamptz, players jsonb, odds jsonb, game_log jsonb,
-  logo1 text,logo2 text)
+  logo1 text,logo2 text,map_seen_at timestamptz,round_clock integer,bomb_detail jsonb)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   PERFORM native_7x.enforce_approval();
@@ -400,7 +448,7 @@ BEGIN
     COALESCE((SELECT jsonb_agg(to_jsonb(o) - 'match_id' ORDER BY o.market,o.provider)
       FROM native_7x.cito_live_odds o WHERE o.match_id=m.id AND o.provider='polymarket' AND s.verified_at>now()-interval '10 minutes'
         AND EXISTS(SELECT 1 FROM jsonb_array_elements(s.poly_books) b WHERE b->>'market'=o.market AND b->>'condition'=o.condition_id)),'[]'::jsonb),
-    native_7x.cito_game_log(m.id),art_a.file_name,art_b.file_name
+    native_7x.cito_game_log(m.id),art_a.file_name,art_b.file_name,l.map_seen_at,l.round_clock,l.bomb_detail
   FROM native_7x.cito_polymarket_scope s
   JOIN public.matches m ON m.id=s.match_id
   JOIN public.teams a ON a.id=m.team1_id

@@ -41,6 +41,10 @@ internal sealed partial class SevenXWindow : Form
     private readonly NotifyIcon tray = new NotifyIcon();
     private readonly Timer poll = new Timer { Interval = 30000 };
     private readonly Timer liveTick = new Timer { Interval = 250 };
+    private readonly Timer updateTick = new Timer { Interval = 30000 };
+    private AppUpdate availableUpdate;
+    private Button updateButton;
+    private bool checkingUpdate, installingUpdate;
     private readonly JavaScriptSerializer snapshot = new JavaScriptSerializer();
     private readonly HashSet<string> known = new HashSet<string>();
     private readonly Dictionary<Section, Button> links = new Dictionary<Section, Button>();
@@ -119,6 +123,11 @@ internal sealed partial class SevenXWindow : Form
         poll.Tick += async delegate { await PollAlerts(); };
         liveTick.Tick += async delegate { await RefreshLive(); };
         ShowLogin();
+        if (updatesEnabled)
+        {
+            Shown += async delegate { updateTick.Start(); await CheckForUpdate(); };
+            updateTick.Tick += async delegate { await CheckForUpdate(); };
+        }
     }
 
     private Label Caption(string value, Font font, Color color)
@@ -170,37 +179,66 @@ internal sealed partial class SevenXWindow : Form
         return image;
     }
 
-    private async void OfferUpdate(FlowLayoutPanel form, Label status)
+    private async Task CheckForUpdate()
     {
+        if (checkingUpdate || installingUpdate || IsDisposed) return;
+        checkingUpdate = true;
         try
         {
-            AppUpdate release = await AppUpdate.Check();
-            if (release == null || form.IsDisposed || IsDisposed) return;
-            Button update = Action("Instalar atualização " + release.Version, false);
-            update.Margin = new Padding(0, 8, 0, 0);
-            form.Controls.Add(update);
-            update.Click += async delegate
-            {
-                update.Enabled = false;
-                status.Text = "Baixando e verificando a atualização…";
-                try
-                {
-                    await release.Launch();
-                    if (!IsDisposed) Close();
-                }
-                catch (Exception error)
-                {
-                    if (update.IsDisposed) return;
-                    status.Text = "Atualização pendente · " + Explain(error);
-                    update.Enabled = true;
-                }
-            };
+            availableUpdate = await AppUpdate.Check();
+            RenderUpdateButton();
         }
         catch (Exception error)
         {
             if (error is OutOfMemoryException) throw;
             // A release check runs alongside sign-in and never prevents it.
         }
+        finally { checkingUpdate = false; }
+    }
+
+    private void AddUpdateButton(FlowLayoutPanel host, bool dashboard)
+    {
+        if (!updatesEnabled) return;
+        updateButton = Action("Atualizar 7x", true);
+        updateButton.Margin = dashboard ? new Padding(0, 2, 10, 0) : new Padding(0, 8, 0, 0);
+        updateButton.MinimumSize = new Size(136, 34);
+        updateButton.Visible = false;
+        updateButton.Click += async delegate
+        {
+            AppUpdate release = availableUpdate;
+            if (release == null || installingUpdate) return;
+            installingUpdate = true;
+            RenderUpdateButton();
+            try
+            {
+                await release.Launch();
+                if (!IsDisposed) Close();
+            }
+            catch (Exception error)
+            {
+                if (error is OutOfMemoryException) throw;
+                if (!IsDisposed)
+                    MessageBox.Show(this, "Atualização pendente. " + Explain(error), Text,
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                installingUpdate = false;
+                RenderUpdateButton();
+            }
+        };
+        host.Controls.Add(updateButton);
+        RenderUpdateButton();
+    }
+
+    private void RenderUpdateButton()
+    {
+        if (IsDisposed || updateButton == null || updateButton.IsDisposed) return;
+        updateButton.Visible = installingUpdate || availableUpdate != null;
+        updateButton.Enabled = !installingUpdate;
+        updateButton.Text = installingUpdate ? "Atualizando…" : "Atualizar 7x";
+        if (availableUpdate != null)
+            toolbarTips.SetToolTip(updateButton, "Instalar a versão " + availableUpdate.Version);
     }
 
     private void ShowLogin()
@@ -281,7 +319,7 @@ internal sealed partial class SevenXWindow : Form
         shell.Controls.Add(center, 1, 0);
         Controls.Add(shell);
         AcceptButton = signIn;
-        if (updatesEnabled) OfferUpdate(form, message);
+        AddUpdateButton(form, false);
         ActiveControl = saved == null ? (Control)email : signIn;
         EventHandler updateAction = delegate
         {
@@ -503,6 +541,7 @@ internal sealed partial class SevenXWindow : Form
             pin.Invalidate();
         };
         bar.Controls.AddRange(new Control[] { reload, alertsIcon, pin });
+        AddUpdateButton(bar, true);
         var header = CreateLayout(2, 1);
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 47));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 53));
@@ -1255,6 +1294,8 @@ internal sealed partial class SevenXWindow : Form
         poll.Dispose();
         StopLive();
         liveTick.Dispose();
+        updateTick.Dispose();
+        toolbarTips.Dispose();
         tray.Dispose();
         if (api != null) api.Dispose();
         regular.Dispose();

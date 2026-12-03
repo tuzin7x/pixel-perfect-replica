@@ -126,13 +126,28 @@ let lastFacts = 0;
 const activeMaps = new Map<string, string>();
 const activeEventCoverage = new Map<string, number>();
 const lastEventPoll = new Map<string, number>();
+const liveNames = new Map<string,Map<string,string>>();
+const demoQueue = new Map<string,{id:string;map:string;attempts:number;next:number}>();
+let readingDemo = false;
 let eventPolling = false, eventDay = "", eventRequests = 0, eventCooldown = 0;
 
-function normalizeGameEvent(row: any) {
+function killFlags(row: any) {
+  const other = row.details ?? row.payload ?? {};
+  return {
+    ...(row.throughSmoke === true || other.throughSmoke === true ? { smoke: true } : {}),
+    ...(row.headshot === true || other.headshot === true ? { headshot: true } : {}),
+    ...(row.tradeKill === true || other.tradeKill === true ? { trade: true } : {}),
+    ...(row.noScope === true || other.noScope === true ? { no_scope: true } : {}),
+    ...(row.attackerBlind === true || other.attackerBlind === true ? { blind: true } : {}),
+    ...(Number(row.penetratedObjects ?? other.penetratedObjects ?? 0) > 0 ? { penetration: true } : {}),
+  };
+}
+
+function normalizeGameEvent(row: any, names: Map<string,string> | undefined) {
   const type = String(row.eventType ?? row.type ?? "").toLowerCase().replace(/[^a-z]/g, "");
   const payload = row.payload ?? {};
-  const kind = ({ kill: "kill", playerkill: "kill", playerdeath: "kill", bombplanted: "plant",
-    bombdefused: "defuse", roundend: "round" } as Record<string, string>)[type];
+  const kind = ({ kill: "kill", playerkill: "kill", playerdeath: "kill", playerkilled: "kill", bombplanted: "plant",
+    bombdefused: "defuse", bombexploded: "round", roundend: "round" } as Record<string, string>)[type];
   const id = label(row.eventId ?? row.id, 110);
   const occurred = row.observedAt ?? row.capturedAt;
   if (!kind || !id || typeof occurred !== "string" || !Number.isFinite(Date.parse(occurred))) return null;
@@ -141,9 +156,11 @@ function normalizeGameEvent(row: any) {
   let subject = null;
   let extra = null;
   if (kind === "kill") {
-    actor = label(row.killerNick ?? row.killerName ?? row.attackerNick ?? row.attackerName ??
-      payload.killerNick ?? payload.killerName ?? payload.attackerNick ?? payload.attackerName, 90);
-    subject = label(row.victimNick ?? row.victimName ?? payload.victimNick ?? payload.victimName, 90);
+    actor = label(row.actor?.playerName ?? row.killerNick ?? row.killerName ?? row.attackerNick ?? row.attackerName ??
+      payload.killerNick ?? payload.killerName ?? payload.attackerNick ?? payload.attackerName ??
+      names?.get(row.killerPlayerId ?? payload.killerPlayerId), 90);
+    subject = label(row.target?.playerName ?? row.victimNick ?? row.victimName ?? payload.victimNick ?? payload.victimName ??
+      names?.get(row.victimPlayerId ?? payload.victimPlayerId), 90);
     extra = label(row.weaponName ?? row.weapon ?? payload.weaponName ?? payload.weapon, 60);
     if (!subject) return null;
   } else if (kind === "round") {
@@ -152,14 +169,50 @@ function normalizeGameEvent(row: any) {
       (["CT","COUNTERTERRORIST","COUNTER_TERRORIST"].includes(winner) ? "CT" :
       ["T","TERRORIST"].includes(winner) ? "TR" : null);
     const reason = String(row.winType ?? payload.winType ?? "").toLowerCase().replace(/[^a-z]/g, "");
-    extra = ({ targetbombed: "Bomba explodiu", bombdefused: "Bomba desarmada", targetsecured: "Tempo esgotado" } as Record<string,string>)[reason] ?? null;
+    extra = type === "bombexploded" ? "Bomba explodiu" :
+      ({ targetbombed: "Bomba explodiu", bombdefused: "Bomba desarmada", targetsecured: "Tempo esgotado" } as Record<string,string>)[reason] ?? null;
   } else {
     const site = String(row.bombSite ?? payload.bombSite ?? "").toUpperCase();
     extra = /^[AB]$/.test(site) ? site : null;
   }
   return { event_key: id, kind, occurred_at: occurred, round_number: round,
-    map_name: label(row.mapName ?? row.map ?? payload.mapName, 55), actor, subject, extra };
+    map_name: label(row.mapName ?? row.map ?? payload.mapName, 55), actor, subject, extra,
+    flags: kind === "kill" ? killFlags(row) : {} };
 }
+
+const mapKey = (name:unknown) => typeof name === "string" ? name.trim().toLowerCase().replace(/^de_/,"") : "";
+async function readCompletedMap() {
+  if (readingDemo || Date.now()<eventCooldown || eventRequests>2200) return;
+  const next = [...demoQueue.entries()].find(([,entry])=>entry.next<=Date.now());
+  if (!next) return;
+  const [key,job] = next;
+  readingDemo=true;
+  let complete=false;
+  try {
+    eventRequests++;
+    const maps=await cito("/matches/"+encodeURIComponent(job.id)+"/games");
+    const map=Array.isArray(maps) ? maps.find(entry=>entry.matchId===job.id && entry.status==="completed"
+      && mapKey(entry.map)===mapKey(job.map) && new RegExp("^"+job.id+"-map-[1-5]$").test(entry.id)) : null;
+    if (!map) return;
+    eventRequests++;
+    const rows=await cito("/games/"+encodeURIComponent(map.id)+"/events?limit=5000");
+    if (!Array.isArray(rows)) return;
+    const entries=rows.filter(row=>row.type==="kill" && row.matchId===job.id && row.mapId===map.id)
+      .slice(0,500).map(row=>({round_number:int(row.round,200),actor:label(row.actor?.playerName,90),
+        subject:label(row.target?.playerName,90),extra:label(row.weapon,60),flags:killFlags(row)}));
+    if (!entries.length) return;
+    await rpc("enrich_demo_kills",{cito_match:job.id,stage_map:job.map,entries});
+    complete=true;
+  } catch (error) {
+    console.warn("Detalhes do mapa",String(error));
+  } finally {
+    job.attempts++;
+    if (complete || job.attempts>=3) demoQueue.delete(key);
+    else job.next=Date.now()+job.attempts*120000;
+    readingDemo=false;
+  }
+}
+setInterval(()=>{void readCompletedMap();},25000);
 
 async function pollGameEvents() {
   const now = Date.now();
@@ -185,7 +238,7 @@ async function pollGameEvents() {
       if (!response.ok) return;
       const body = await response.json();
       if (body.success !== true || !Array.isArray(body.data?.events)) return;
-      const entries = body.data.events.slice(-500).map(normalizeGameEvent).filter(Boolean);
+      const entries = body.data.events.slice(-500).map((row:unknown)=>normalizeGameEvent(row,liveNames.get(id))).filter(Boolean);
       if (entries.length) await rpc("receive_game_events",{ cito_match:id, entries });
     }));
   } finally { eventPolling = false; }
@@ -306,22 +359,45 @@ function receive(value: any, rooms: Set<string>) {
   if (map === null || round === null) return;
   activeEventCoverage.set(id, Date.now());
   if (activeMaps.get(id) !== map) {
+    const previous = activeMaps.get(id);
+    if (previous && mapKey(previous)!==mapKey(map) && /^cs2-match-\d+$/.test(id) && demoQueue.size<60) {
+      demoQueue.set(id+":"+previous,{id,map:previous,attempts:0,next:Date.now()+60000});
+    }
     activeMaps.set(id, map);
     void updateMatchFacts();
   }
   const score1 = int(data.roundScore?.team1 ?? (value.type === "cs2.live.update" ? data.team1Score : null), 200);
   const score2 = int(data.roundScore?.team2 ?? (value.type === "cs2.live.update" ? data.team2Score : null), 200);
+  const bombState = data.bomb ?? data.game?.bomb;
+  const bombSite = String(bombState?.site ?? data.bombSite ?? "").toUpperCase();
   if (score1 !== null && score2 !== null) enqueue(id, "", data.capturedAt, "receive_live", {
     map_name: map, current_round: round, score1, score2, bomb: flag(data.bombPlanted),
+    round_time: int(data.roundTimeSeconds ?? data.roundTimeLeft ?? data.game?.clockSeconds,300),
+    bomb_status: data.bombPlanted === true ? {
+      time: int(bombState?.timeLeftSeconds ?? bombState?.secondsRemaining ?? data.bombTimeLeftSeconds,60),
+      defusing: flag(bombState?.defusing ?? data.isDefusing),
+      defuse_time: int(bombState?.defuseTimeLeftSeconds ?? data.defuseTimeLeftSeconds,15),
+      defuser: label(bombState?.defuserName ?? data.defuserName,70),
+      site: /^[AB]$/.test(bombSite) ? bombSite : null,
+    } : null,
   });
   if (!Array.isArray(data.players)) return;
   const roster = data.players.slice(0, 20).filter((p: any) => p && label(p.nickname, 80)).map((p: any) => ({
     id: typeof p.id === "string" && /^cs2-player-[0-9]+$/.test(p.id) ? p.id : null,
     nickname: label(p.nickname, 80), team_id: label(p.teamId, 50), side: label(p.side, 10), alive: flag(p.alive),
     hp: int(p.hp, 100), kills: int(p.kills, 200), deaths: int(p.deaths, 200), assists: int(p.assists, 200),
-    money: int(p.money, 100000), weapon: label(p.weapon, 40),
+    money: int(p.money, 100000), weapon: label(p.weapon, 48), armor: int(p.armor,100),
+    helmet: flag(p.helmet), defuse_kit: flag(p.hasDefuseKit), rounds_played: int(p.roundsPlayed,200),
+    adr: typeof p.adr==="number" && p.adr>=0 && p.adr<=500 ? p.adr : null,
+    kast: typeof p.kast==="number" && p.kast>=0 && p.kast<=100 ? p.kast : null,
+    rating: typeof p.rating==="number" && p.rating>=0 && p.rating<=10 ? p.rating : null,
   }));
-  if (roster.length) enqueue(id, "", data.capturedAt, "receive_players", { stage_map: map, stage_round: round, roster });
+  if (roster.length) {
+    const names = liveNames.get(id) ?? new Map<string,string>();
+    for (const p of roster) if (p.id && p.nickname) names.set(p.id,p.nickname);
+    liveNames.set(id,names);
+    enqueue(id, "", data.capturedAt, "receive_players", { stage_map: map, stage_round: round, roster });
+  }
 }
 
 async function connect() {
@@ -342,6 +418,7 @@ async function connect() {
       if (removed.length) ws.send(JSON.stringify({ action: "unsubscribe", rooms: removed.map(id => "match:" + id) }));
       removed.forEach(id => activeMaps.delete(id));
       removed.forEach(id => { activeEventCoverage.delete(id); lastEventPoll.delete(id); });
+      removed.forEach(id => liveNames.delete(id));
       if (added.length) ws.send(JSON.stringify({ action: "subscribe", rooms: added.map(id => "match:" + id), odds: false }));
       rooms.clear();
       next.forEach(id => rooms.add(id));
