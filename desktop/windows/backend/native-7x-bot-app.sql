@@ -99,7 +99,9 @@ CREATE OR REPLACE FUNCTION native_7x.bot_dashboard()
 RETURNS SETOF jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 BEGIN
   PERFORM native_7x.enforce_approval();
-  RETURN QUERY SELECT v || jsonb_build_object('team1',ta.name,'team2',tb.name,'logo1',la.file_name,'logo2',lb.file_name)
+  RETURN QUERY SELECT v || jsonb_build_object('team1',ta.name,'team2',tb.name,'logo1',la.file_name,'logo2',lb.file_name,
+    'reason',replace(v->>'reason','Simulação experimental · referência de modelo em avaliação.',
+      'Entrada simulada · modelo usado na análise.'))
   FROM public.shared_cache c CROSS JOIN LATERAL jsonb_array_elements(c.payload) v
   LEFT JOIN public.matches m ON m.id=CASE WHEN v->>'match_id' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
     THEN (v->>'match_id')::uuid END
