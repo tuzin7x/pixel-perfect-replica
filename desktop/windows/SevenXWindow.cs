@@ -46,7 +46,8 @@ internal sealed partial class SevenXWindow : Form
     private SevenXApi api;
     private Panel body;
     private Label connection;
-    private Label alertCount;
+    private ToolbarIcon alertsIcon;
+    private readonly ToolTip toolbarTips = new ToolTip();
     private Section active;
     private Page current;
     private int requestVersion;
@@ -59,6 +60,9 @@ internal sealed partial class SevenXWindow : Form
     private TextBox visibleSearch;
     private string visibleData;
     private int pageOffset;
+    private readonly Dictionary<string, Row[]> pageCache = new Dictionary<string, Row[]>();
+    private readonly Dictionary<string, Task<Row[]>> pageReads = new Dictionary<string, Task<Row[]>>();
+    private bool gotBoard;
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr option, string value);
     [DllImport("dwmapi.dll")]
@@ -365,6 +369,16 @@ internal sealed partial class SevenXWindow : Form
         AcceptButton = null;
         Clear(this);
         links.Clear();
+        pageCache.Clear();
+        pageReads.Clear();
+        gotBoard = false;
+        liveBoard = new Row[0];
+        recentResults = new Row[0];
+        currentRanks.Clear();
+        rankingChecked = recentChecked = DateTime.MinValue;
+        upcomingOffset = liveOffset = 0;
+        selectedMatch = selectedTournament = boardQuery = "";
+        unavailableMatch = null;
         TableLayoutPanel shell = CreateLayout(2, 1);
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 216));
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -429,12 +443,20 @@ internal sealed partial class SevenXWindow : Form
         main.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         FlowLayoutPanel bar = Flow(false);
         bar.FlowDirection = FlowDirection.RightToLeft;
-        Button notifications = Action("Alertas", false);
-        notifications.Click += async delegate { await Navigate(Alerts, Pages.Alerts); };
-        alertCount = Caption("", strong, Violet);
-        alertCount.Margin = new Padding(0, 10, 9, 0);
-        Button pin = Action("Fixar", false);
-        pin.AccessibleName = "Fixar o 7x na barra de tarefas";
+        alertsIcon = CreateToolbarIcon("Alertas", 1);
+        alertsIcon.Click += async delegate { await Navigate(Alerts, Pages.Alerts); };
+        ToolbarIcon pin = CreateToolbarIcon("Fixar na barra de tarefas", 0);
+        ToolbarIcon reload = CreateToolbarIcon("Atualizar", 2);
+        reload.Click += async delegate
+        {
+            if (active == null || reading) return;
+            if (matchRoom != null && !matchRoom.IsDisposed && active == Home)
+            {
+                liveDirty = true;
+                await RefreshLive();
+            }
+            else await Navigate(active, current, pageOffset);
+        };
         pin.Click += async delegate
         {
             pin.Enabled = false;
@@ -446,11 +468,14 @@ internal sealed partial class SevenXWindow : Form
                     MessageBox.Show(this, "Clique com o botão direito no ícone roxo do 7x na barra de tarefas e escolha “Fixar na barra de tarefas”.",
                         "Fixar o 7x Intelligence", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 else if (pinned.Value)
-                    pin.Text = "Fixado";
+                {
+                    pin.AccessibleName = "Fixado na barra de tarefas";
+                    toolbarTips.SetToolTip(pin, pin.AccessibleName);
+                }
             }
-            finally { if (!pin.IsDisposed) pin.Enabled = pin.Text != "Fixado"; }
+            finally { if (!pin.IsDisposed) pin.Enabled = pin.AccessibleName != "Fixado na barra de tarefas"; }
         };
-        bar.Controls.AddRange(new Control[] { notifications, alertCount, pin });
+        bar.Controls.AddRange(new Control[] { reload, alertsIcon, pin });
         var header = CreateLayout(2, 1);
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 47));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 53));
@@ -470,7 +495,7 @@ internal sealed partial class SevenXWindow : Form
         header.Controls.Add(searchFrame, 0, 0);
         header.Controls.Add(bar, 1, 0);
         main.Controls.Add(header, 0, 0);
-        body = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
+        body = new SurfacePanel { Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = Canvas };
         main.Controls.Add(body, 0, 1);
         connection = Caption("●  Conectado à VPS", small, Green);
         connection.Margin = new Padding(0, 4, 0, 0);
@@ -482,6 +507,49 @@ internal sealed partial class SevenXWindow : Form
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         tray.Visible = true;
         poll.Start();
+        WarmDestinationPages(api);
+    }
+
+    private async void WarmDestinationPages(SevenXApi session)
+    {
+        Page[] destinations = Sections.Where(section => section.Tabs.Length > 0)
+            .Select(section => section.Tabs[0]).ToArray();
+        for (int index = 0; index < destinations.Length && session == api && !IsDisposed; index += 2)
+        {
+            try { await Task.WhenAll(destinations.Skip(index).Take(2).Select(page => ReadPage(session, page, 0))); }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException) { }
+            catch (InvalidOperationException) { }
+        }
+    }
+
+    private static string CacheKey(Page page, int offset)
+    {
+        return page.Query + "\n" + (Pages.AllowsPaging(page) ? offset.ToString(CultureInfo.InvariantCulture) : "");
+    }
+
+    private async Task<Row[]> ReadPage(SevenXApi session, Page page, int offset)
+    {
+        string query = CacheKey(page, offset);
+        Task<Row[]> pending;
+        if (pageReads.TryGetValue(query, out pending)) return await pending;
+        pending = session.Read(Pages.QueryFor(page, offset));
+        pageReads[query] = pending;
+        try
+        {
+            Row[] rows = await pending;
+            if (session == api && !IsDisposed)
+            {
+                if (pageCache.Count >= 30 && !pageCache.ContainsKey(query)) pageCache.Remove(pageCache.Keys.First());
+                pageCache[query] = rows;
+            }
+            return rows;
+        }
+        finally
+        {
+            Task<Row[]> currentRead;
+            if (pageReads.TryGetValue(query, out currentRead) && currentRead == pending) pageReads.Remove(query);
+        }
     }
 
     private static async Task<bool?> RequestTaskbarPin()
@@ -515,7 +583,6 @@ internal sealed partial class SevenXWindow : Form
     private async Task Navigate(Section section, Page page, int offset = 0)
     {
         if (api == null || IsDisposed) return;
-        bool changed = active != section || current != page;
         active = section;
         current = page;
         pageOffset = offset;
@@ -530,14 +597,13 @@ internal sealed partial class SevenXWindow : Form
         }
         int version = ++requestVersion;
         SevenXApi session = api;
-        Clear(body);
+        Panel host = body;
         TableLayoutPanel view = CreateLayout(1, section.Tabs.Length > 1 ? 3 : 2);
         view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 63 : 87));
         if (section.Tabs.Length > 1) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        TableLayoutPanel heading = CreateLayout(2, 1);
+        TableLayoutPanel heading = CreateLayout(1, 1);
         heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         FlowLayoutPanel copy = Flow(true);
         Label label = Caption(section.Name, title, Ink);
         label.Margin = new Padding(0, 0, 0, 4);
@@ -551,24 +617,10 @@ internal sealed partial class SevenXWindow : Form
         copy.Controls.Add(label);
         if (section != Home) copy.Controls.Add(Caption(page.Detail, small, Muted));
         heading.Controls.Add(copy, 0, 0);
-        Button reload = Action("Atualizar", false);
-        reload.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        reload.Margin = new Padding(0, 10, 0, 0);
-        reload.Click += async delegate
-        {
-            if (section == Home && matchRoom != null && !matchRoom.IsDisposed)
-            {
-                liveDirty = true;
-                await RefreshLive();
-            }
-            else await Navigate(section, page, offset);
-        };
-        heading.Controls.Add(reload, 1, 0);
         view.Controls.Add(heading, 0, 0);
         if (section.Tabs.Length > 1)
         {
             FlowLayoutPanel tabs = Flow(false);
-            tabs.AutoScroll = true;
             foreach (Page tab in section.Tabs)
             {
                 Button item = Compact(tab.Title, tab == page);
@@ -585,30 +637,55 @@ internal sealed partial class SevenXWindow : Form
         area.Margin = new Padding(0, 0, 0, 8);
         visibleArea = area;
         view.Controls.Add(area, 0, view.RowCount - 1);
-        body.Controls.Add(view);
-        if (changed) Reveal(view);
-        LoadingStrip loading = new LoadingStrip { Dock = DockStyle.Top, Height = 3 };
-        Label wait = Caption("Carregando…", regular, Muted);
-        wait.Location = new Point(21, 20);
-        area.Controls.AddRange(new Control[] { wait, loading });
-        reload.Enabled = false;
+        view.Size = host.ClientSize;
+        bool installed = false;
+        Action install = delegate
+        {
+            if (installed) return;
+            RedrawTogether(host, delegate
+            {
+                Clear(host);
+                host.Controls.Add(view);
+            });
+            installed = true;
+        };
         reading = true;
         try
         {
+            Row[] cached;
+            if (section == Home && gotBoard && selectedMatch.Length == 0)
+            {
+                RenderLiveBoard(area);
+                install();
+            }
+            else if (page != null && pageCache.TryGetValue(CacheKey(page, offset), out cached))
+            {
+                RenderRecords(section, page, area, session, version, offset, cached);
+                install();
+            }
             await LoadVisible(section, page, area, session, version, offset);
         }
         catch (Exception error)
         {
             if (version == requestVersion && !IsDisposed)
             {
-                Clear(area);
-                ShowMessage(area, "Não foi possível carregar esta área", Explain(error));
+                if (!installed)
+                {
+                    Clear(area);
+                    ShowMessage(area, "Não foi possível carregar esta área", Explain(error));
+                }
+                else if (connection != null && !connection.IsDisposed) connection.Text = "Atualização pendente · " + Explain(error);
             }
         }
         finally
         {
-            if (version == requestVersion) { reading = false; lastRead = DateTime.UtcNow; }
-            if (!reload.IsDisposed) reload.Enabled = true;
+            if (version == requestVersion && !IsDisposed && host == body && !host.IsDisposed && session == api)
+            {
+                install();
+                reading = false;
+                lastRead = DateTime.UtcNow;
+            }
+            else if (!installed) view.Dispose();
         }
     }
 
@@ -619,18 +696,44 @@ internal sealed partial class SevenXWindow : Form
             await LoadLiveBoard(area, session, version);
             return;
         }
-        await UpdateRanking(session, version);
-        Row[] rows = await session.Read(Pages.QueryFor(page, offset));
-        if (version != requestVersion || IsDisposed || !Changed(rows)) return;
-        if (page == Pages.Fix && rows.Length > 0)
+        Task<Row[]> request = ReadPage(session, page, offset);
+        await Task.WhenAll(request, UpdateRanking(session, version));
+        if (version != requestVersion || IsDisposed || area.IsDisposed) return;
+        RenderRecords(section, page, area, session, version, offset, request.Result);
+    }
+
+    private void RenderRecords(Section section, Page page, Panel area, SevenXApi session, int version, int offset, Row[] rows)
+    {
+        if (!Changed(new object[] { rows, currentRanks })) return;
+        RedrawTogether(area, delegate
         {
-            RenderFixWorkspace(area, rows.Take(Pages.PageSize).ToArray(), offset, rows.Length > Pages.PageSize);
-            return;
+            if (page == Pages.Fix && rows.Length > 0)
+            {
+                RenderFixWorkspace(area, rows.Take(Pages.PageSize).ToArray(), offset, rows.Length > Pages.PageSize);
+                return;
+            }
+            string filter = visibleSearch == null || visibleSearch.IsDisposed ? "" : visibleSearch.Text;
+            bool hasNext = Pages.AllowsPaging(page) && rows.Length > Pages.PageSize;
+            RenderPage(area, section, page, hasNext ? rows.Take(Pages.PageSize).ToArray() : rows, session, version, offset, hasNext);
+            if (visibleSearch != null && filter.Length != 0) visibleSearch.Text = filter;
+        });
+    }
+
+    private static void RedrawTogether(Control control, Action update)
+    {
+        bool pause = control.Visible && control.IsHandleCreated;
+        if (pause) SendMessage(control.Handle, 0x000B, IntPtr.Zero, null);
+        control.SuspendLayout();
+        try { update(); }
+        finally
+        {
+            control.ResumeLayout(true);
+            if (pause && !control.IsDisposed)
+            {
+                SendMessage(control.Handle, 0x000B, new IntPtr(1), null);
+                control.Invalidate(true);
+            }
         }
-        string filter = visibleSearch == null ? "" : visibleSearch.Text;
-        bool hasNext = Pages.AllowsPaging(page) && rows.Length > Pages.PageSize;
-        RenderPage(area, section, page, hasNext ? rows.Take(Pages.PageSize).ToArray() : rows, session, version, offset, hasNext);
-        if (visibleSearch != null && filter.Length != 0) visibleSearch.Text = filter;
     }
 
     private bool Changed(object rows)
@@ -1118,7 +1221,13 @@ internal sealed partial class SevenXWindow : Form
             if (api != session || IsDisposed) return;
             ShowConnection();
             int unread = rows.Count(Unread);
-            alertCount.Text = unread == 0 ? "" : unread + " não lidas";
+            if (alertsIcon != null && !alertsIcon.IsDisposed)
+            {
+                alertsIcon.Count = unread;
+                alertsIcon.AccessibleName = unread == 0 ? "Alertas" : "Alertas, " + unread + " não lidos";
+                toolbarTips.SetToolTip(alertsIcon, alertsIcon.AccessibleName);
+                alertsIcon.Invalidate();
+            }
             Row[] fresh = rows.Where(row => known.Add(Convert.ToString(row["id"])) && Unread(row)).ToArray();
             if (primed && fresh.Length > 0)
             {
@@ -1214,6 +1323,68 @@ internal sealed partial class SevenXWindow : Form
             args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath shape = Rounded(new Rectangle(0, 0, Width - 1, Height - 1), radius))
             using (Pen edge = new Pen(Outline)) args.Graphics.DrawPath(edge, shape);
+        }
+    }
+
+    private sealed class SurfacePanel : Panel
+    {
+        internal SurfacePanel() { DoubleBuffered = true; }
+    }
+
+    private ToolbarIcon CreateToolbarIcon(string label, int glyph)
+    {
+        var button = new ToolbarIcon { AccessibleName = label, Glyph = glyph, Cursor = Cursors.Hand,
+            Size = new Size(39, 37), Margin = new Padding(5, 0, 0, 0), FlatStyle = FlatStyle.Flat };
+        toolbarTips.SetToolTip(button, label);
+        return button;
+    }
+
+    private sealed class ToolbarIcon : Button
+    {
+        internal int Glyph;
+        internal int Count;
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            Graphics g = args.Graphics;
+            g.Clear(Canvas);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 10))
+            using (var fill = new SolidBrush(ClientRectangle.Contains(PointToClient(Cursor.Position)) ? Raised : Card))
+            using (var border = new Pen(Focused ? Accent : Line))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(border, path);
+            }
+            g.TranslateTransform(Width / 2f - 9, Height / 2f - 9);
+            using (var pen = new Pen(Enabled ? Ink : Muted, 1.45f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                if (Glyph == 0)
+                {
+                    g.DrawLines(pen, new[] { new Point(7, 3), new Point(14, 3), new Point(12, 8), new Point(14, 11),
+                        new Point(5, 11), new Point(8, 8), new Point(7, 3) });
+                    g.DrawLine(pen, 9, 11, 9, 16);
+                }
+                else if (Glyph == 1)
+                {
+                    g.DrawArc(pen, 4, 3, 10, 10, 180, 180);
+                    g.DrawLines(pen, new[] { new Point(4, 8), new Point(4, 11), new Point(2, 13),
+                        new Point(16, 13), new Point(14, 11), new Point(14, 8) });
+                    g.DrawArc(pen, 7, 13, 4, 3, 0, 180);
+                }
+                else
+                {
+                    g.DrawArc(pen, 3, 3, 12, 12, 36, 290);
+                    g.DrawLines(pen, new[] { new Point(15, 3), new Point(15, 8), new Point(10, 8) });
+                }
+            }
+            g.ResetTransform();
+            if (Count > 0)
+            {
+                using (var badge = new SolidBrush(Accent)) g.FillEllipse(badge, Width - 14, 1, 12, 12);
+                TextRenderer.DrawText(g, Count < 10 ? Count.ToString(PtBr) : "+", SystemFonts.CaptionFont,
+                    new Rectangle(Width - 14, 0, 12, 13), Canvas,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
         }
     }
 

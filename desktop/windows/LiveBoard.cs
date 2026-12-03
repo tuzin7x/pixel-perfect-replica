@@ -23,6 +23,8 @@ internal sealed partial class SevenXWindow
     private string fixSelection;
     private MatchRoom matchRoom;
     private string unavailableMatch;
+    private int upcomingOffset;
+    private readonly Dictionary<string, MatchTile> liveTiles = new Dictionary<string, MatchTile>(StringComparer.Ordinal);
 
     private async Task UpdateRanking(SevenXApi session, int version)
     {
@@ -79,7 +81,7 @@ internal sealed partial class SevenXWindow
     private async Task LoadLiveBoard(Panel area, SevenXApi session, int version)
     {
         MatchRoom displayed = matchRoom;
-        if (displayed != null && !displayed.IsDisposed)
+        if (displayed != null && !displayed.IsDisposed && area.Contains(displayed))
         {
             Row[] live = await session.Read("rpc/sevenx_cito_match_board?id=eq." + displayed.Fixture);
             if (version != requestVersion || displayed != matchRoom || displayed.IsDisposed) return;
@@ -96,7 +98,15 @@ internal sealed partial class SevenXWindow
         if (results.Result != recentResults) recentChecked = DateTime.UtcNow;
         liveBoard = matches.Result;
         recentResults = results.Result;
-        if (Changed(new object[] { liveBoard, recentResults, currentRanks })) RenderLiveBoard(area);
+        gotBoard = true;
+        var scheduleView = liveBoard.Select(row => new[] { Cell(row, "id"), Cell(row, "status"), Cell(row, "tournament"),
+            Cell(row, "scheduled_at"), Ranked(Cell(row, "team1")), Ranked(Cell(row, "team2")) }).ToArray();
+        if (Changed(new object[] { scheduleView, recentResults, currentRanks })) RenderLiveBoard(area);
+        foreach (Row row in liveBoard)
+        {
+            MatchTile tile;
+            if (liveTiles.TryGetValue(Cell(row, "id"), out tile) && !tile.IsDisposed) tile.UpdateScore(row);
+        }
     }
 
     private static int ScrollOffset(Panel area)
@@ -115,23 +125,27 @@ internal sealed partial class SevenXWindow
             return;
         }
         int scroll = ScrollOffset(area);
-        area.SuspendLayout();
-        Clear(area);
-        FlowLayoutPanel scroller = Flow(true);
-        scroller.AutoScroll = true;
-        scroller.Padding = new Padding(0, 0, 13, 12);
-        area.Controls.Add(scroller);
-        if (selection == null) BuildLobby(scroller, area);
-        else BuildMatchDetail(scroller, area, selection);
-        Action resize = () =>
+        RedrawTogether(area, delegate
         {
-            int width = Math.Max(600, scroller.ClientSize.Width - 31);
-            foreach (Control child in scroller.Controls) child.Width = width;
-        };
-        scroller.SizeChanged += delegate { resize(); };
-        resize();
-        area.ResumeLayout(true);
-        scroller.AutoScrollPosition = new Point(0, scroll);
+            Clear(area);
+            if (selection == null)
+            {
+                BuildLobby(area);
+                return;
+            }
+            FlowLayoutPanel scroller = Flow(true);
+            scroller.AutoScroll = true;
+            area.Controls.Add(scroller);
+            BuildMatchDetail(scroller, area, selection);
+            Action resize = () =>
+            {
+                int width = Math.Max(600, scroller.ClientSize.Width - 23);
+                foreach (Control child in scroller.Controls) child.Width = width;
+            };
+            scroller.SizeChanged += delegate { resize(); };
+            resize();
+            scroller.AutoScrollPosition = new Point(0, scroll);
+        });
     }
 
     private void OpenMatch(Panel area, Row row)
@@ -149,7 +163,6 @@ internal sealed partial class SevenXWindow
 
     private async void ShowMatchRoom(Panel area, Row row, Guid id)
     {
-        Clear(area);
         var layout = CreateLayout(1, 2);
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -167,86 +180,165 @@ internal sealed partial class SevenXWindow
             RenderLiveBoard(area);
         };
         layout.Controls.Add(player, 0, 1);
-        area.Controls.Add(layout);
+        RedrawTogether(area, delegate
+        {
+            Clear(area);
+            area.Controls.Add(layout);
+        });
         SevenXApi session = api;
         await Task.WhenAll(player.Connect(), player.Update(RoomMatch(row), session));
     }
 
-    private void BuildLobby(FlowLayoutPanel view, Panel area)
+    private void BuildLobby(Panel area)
     {
+        liveTiles.Clear();
         Row[] live = liveBoard.Where(row => Cell(row, "status") == "live").ToArray();
         Row[] upcoming = liveBoard.Where(row => Cell(row, "status") == "upcoming").ToArray();
         Row[] finishedToday = recentResults.Where(row => BoardDate(row, "scheduled_at").Date == DateTime.Today).ToArray();
+        var view = CreateLayout(1, 2);
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 47));
+        view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var filters = Flow(false);
-        filters.Height = 38;
-        filters.Controls.AddRange(new Control[] {
-            Compact(live.Length + " ao vivo", true), Compact(upcoming.Count(row => BoardDate(row, "scheduled_at").Date == DateTime.Today) + " ainda hoje", false),
-            Compact(finishedToday.Length + " encerrados hoje", false),
-        });
-        foreach (Control metricBadge in filters.Controls) { metricBadge.TabStop = false; metricBadge.Cursor = Cursors.Default; }
-        view.Controls.Add(filters);
-        var tournaments = new FlowLayoutPanel { Height = 37, WrapContents = false, AutoScroll = true, Margin = new Padding(0, 0, 0, 8) };
-        foreach (string tournament in new[] { "" }.Concat(liveBoard.Select(row => Cell(row, "tournament")).Where(name => name != "–").Distinct()))
+        var leagues = new[] { "" }.Concat(liveBoard.Select(row => Cell(row, "tournament")).Where(name => name != "–")
+            .Distinct().OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)).ToArray();
+        string currentLeague = leagues.Contains(selectedTournament) ? selectedTournament : "";
+        string leagueLabel = currentLeague.Length == 0 ? "Todos os campeonatos" : currentLeague;
+        if (leagueLabel.Length > 28) leagueLabel = leagueLabel.Substring(0, 27) + "…";
+        Button choose = Compact(leagueLabel + "   ▾", currentLeague.Length > 0);
+        choose.AccessibleName = "Filtrar por campeonato";
+        choose.Margin = new Padding(0, 0, 12, 0);
+        var menu = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new LeagueMenuColors()),
+            ShowImageMargin = false, BackColor = Card, ForeColor = Ink, Font = small };
+        foreach (string league in leagues)
         {
-            string display = tournament.Length > 27 ? tournament.Substring(0, 26) + "…" : tournament;
-            Button chip = Compact(tournament == "" ? "Todos" : display, selectedTournament == tournament);
-            chip.Click += delegate { selectedTournament = tournament; RenderLiveBoard(area); };
-            tournaments.Controls.Add(chip);
+            string selected = league;
+            var item = new ToolStripMenuItem(league.Length == 0 ? "Todos os campeonatos" : league)
+            { ForeColor = league == currentLeague ? Accent : Ink };
+            item.Click += delegate
+            {
+                selectedTournament = selected;
+                upcomingOffset = 0;
+                liveOffset = 0;
+                BeginInvoke(new Action(() => { if (!area.IsDisposed) RenderLiveBoard(area); }));
+            };
+            menu.Items.Add(item);
         }
-        view.Controls.Add(tournaments);
+        choose.Disposed += delegate { menu.Dispose(); };
+        choose.Click += delegate { menu.Show(choose, new Point(0, choose.Height)); };
+        filters.Controls.Add(choose);
+        Label counts = Caption(live.Length + " ao vivo     ·     " + upcoming.Count(row => BoardDate(row, "scheduled_at").Date == DateTime.Today)
+            + " ainda hoje     ·     " + finishedToday.Length + " encerradas hoje", small, Muted);
+        counts.Margin = new Padding(0, 7, 0, 0);
+        filters.Controls.Add(counts);
+        view.Controls.Add(filters, 0, 0);
 
         Func<Row, bool> matches = row =>
-            (selectedTournament.Length == 0 || Cell(row, "tournament") == selectedTournament) &&
+            (currentLeague.Length == 0 || Cell(row, "tournament") == currentLeague) &&
             (Ranked(Cell(row, "team1")) + " " + Ranked(Cell(row, "team2")) + " " + Cell(row, "tournament"))
                 .IndexOf(boardQuery, StringComparison.CurrentCultureIgnoreCase) >= 0;
         Row[] liveRows = live.Where(matches).ToArray();
-        Row[] pending = upcoming.Where(matches).Take(30).ToArray();
+        Row[] pending = upcoming.Where(matches).ToArray();
         TableLayoutPanel columns = CreateLayout(2, 1);
-        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 72));
-        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 67));
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33));
         columns.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        columns.Dock = DockStyle.None;
-        columns.Margin = new Padding(0);
-        columns.Height = Math.Max(432, 126 + (liveRows.Length + 1) / 2 * 94 + (pending.Length + 1) / 2 * 62);
         var left = Flow(true);
         left.Margin = new Padding(0, 0, 12, 0);
         var right = Flow(true);
         columns.Controls.Add(left, 0, 0);
         columns.Controls.Add(right, 1, 0);
-        view.Controls.Add(columns);
-        AddBoardHeading(left, "●  Ao vivo agora", Accent);
-        if (liveRows.Length == 0) AddBoardHeading(left, "Nenhuma partida ao vivo nesta seleção", Muted);
-        else AddMatchCards(left, area, liveRows, true);
-        AddBoardHeading(left, "A seguir", Muted);
-        if (pending.Length == 0) AddBoardHeading(left, "Nenhuma partida agendada nesta seleção", Muted);
-        else AddMatchCards(left, area, pending, false);
+        view.Controls.Add(columns, 0, 1);
+        area.Controls.Add(view);
 
-        Row featured = pending.FirstOrDefault(row => currentRanks.ContainsKey(Cell(row, "team1")) &&
-            currentRanks.ContainsKey(Cell(row, "team2"))) ?? pending.FirstOrDefault();
-        if (featured != null)
-        {
-            var feature = BoardCard(right, 118, Active, Color.FromArgb(106, 25, 45));
-            AddBoardHeading(feature, "PRÓXIMO JOGO", Accent);
-            feature.Controls.Add(Caption(Ranked(Cell(featured, "team1")) + "  ×  " + Ranked(Cell(featured, "team2")), strong, Ink));
-            feature.Controls.Add(Caption(Schedule(featured), small, Muted));
-            Button open = Compact("Ver partida", true);
-            open.Click += delegate { OpenMatch(area, featured); };
-            feature.Controls.Add(open);
-        }
-        var results = BoardCard(right, 259, Card, CardBorder);
-        AddBoardHeading(results, "✓  RESULTADOS RECENTES", Green);
-        foreach (Row row in recentResults.Take(6))
+        liveOffset = PageStart(liveOffset, liveRows.Length, 6);
+        upcomingOffset = PageStart(upcomingOffset, pending.Length, 6);
+        AddLobbyHeading(left, "Em andamento", "●  " + liveRows.Length + " partidas", Accent);
+        if (liveRows.Length == 0) AddBoardHeading(left, "Nenhuma partida ao vivo neste filtro.", Muted);
+        else AddMatchCards(left, area, liveRows.Skip(liveOffset).Take(6).ToArray(), true);
+        AddLobbyPager(left, liveRows.Length, liveOffset, delta => { liveOffset += delta; RenderLiveBoard(area); });
+
+        AddLobbyHeading(right, "Agenda", "A seguir", Muted);
+        foreach (Row row in pending.Skip(upcomingOffset).Take(6))
+            AddAgendaRow(right, area, row);
+        if (pending.Length == 0) AddBoardHeading(right, "Nenhuma partida agendada neste filtro.", Muted);
+        AddLobbyPager(right, pending.Length, upcomingOffset, delta => { upcomingOffset += delta; RenderLiveBoard(area); });
+        var results = BoardCard(right, 104, Card, CardBorder);
+        AddBoardHeading(results, "Resultados recentes", Ink);
+        foreach (Row row in recentResults.Where(matchesResult => boardQuery.Length == 0 ||
+            (FormatValue(matchesResult, "a.name") + " " + FormatValue(matchesResult, "b.name"))
+                .IndexOf(boardQuery, StringComparison.CurrentCultureIgnoreCase) >= 0).Take(2))
         {
             string result = FormatValue(row, "a.name") + "  ×  " + FormatValue(row, "b.name")
                 + "    " + Cell(row, "team1_score") + "–" + Cell(row, "team2_score");
             Label line = Caption(result, small, Ink);
             line.AutoSize = false;
             line.AutoEllipsis = true;
-            line.Size = new Size(200, 27);
+            line.Size = new Size(200, 24);
             results.SizeChanged += delegate { line.Width = Math.Max(20, results.ClientSize.Width - 27); };
             results.Controls.Add(line);
         }
         if (recentResults.Length == 0) results.Controls.Add(Caption("Nenhum resultado disponível", small, Muted));
+    }
+
+    private int liveOffset;
+
+    private sealed class LeagueMenuColors : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground { get { return Card; } }
+        public override Color MenuBorder { get { return CardBorder; } }
+        public override Color MenuItemBorder { get { return Raised; } }
+        public override Color MenuItemSelected { get { return Raised; } }
+    }
+
+    private static int PageStart(int offset, int count, int size)
+    {
+        return Math.Max(0, Math.Min(offset, Math.Max(0, count - 1) / size * size));
+    }
+
+    private void AddLobbyHeading(FlowLayoutPanel parent, string name, string note, Color accentColor)
+    {
+        var heading = Flow(false);
+        heading.Dock = DockStyle.None;
+        heading.Size = new Size(270, 32);
+        heading.Controls.Add(Caption(name, strong, Ink));
+        var meta = Caption(note, small, accentColor);
+        meta.Margin = new Padding(9, 2, 0, 0);
+        heading.Controls.Add(meta);
+        parent.Controls.Add(heading);
+    }
+
+    private void AddLobbyPager(FlowLayoutPanel parent, int count, int offset, Action<int> move)
+    {
+        if (count <= 6) return;
+        var pages = Flow(false);
+        pages.Dock = DockStyle.None;
+        pages.Size = new Size(218, 36);
+        var previous = Compact("‹", false);
+        var next = Compact("›", false);
+        previous.AccessibleName = "Partidas anteriores";
+        next.AccessibleName = "Mais partidas";
+        previous.Enabled = offset > 0;
+        next.Enabled = offset + 6 < count;
+        previous.Click += delegate { move(-6); };
+        next.Click += delegate { move(6); };
+        var range = Caption((offset + 1) + "–" + Math.Min(count, offset + 6) + " de " + count, small, Muted);
+        range.Margin = new Padding(2, 5, 8, 0);
+        pages.Controls.AddRange(new Control[] { previous, range, next });
+        parent.Controls.Add(pages);
+    }
+
+    private void AddAgendaRow(FlowLayoutPanel parent, Panel area, Row row)
+    {
+        var tile = new MatchTile { Text = Ranked(Cell(row, "team1")) + "  ×  " + Ranked(Cell(row, "team2")),
+            Detail = Cell(row, "tournament"), Kickoff = BoardDate(row, "scheduled_at"), Font = small,
+            Cursor = Cursors.Hand, Height = 50, Margin = new Padding(0, 0, 0, 5) };
+        tile.AccessibleName = tile.Text + " · " + Schedule(row);
+        EventHandler resize = delegate { tile.Width = Math.Max(40, parent.ClientSize.Width - 2); };
+        parent.SizeChanged += resize;
+        tile.Disposed += delegate { parent.SizeChanged -= resize; };
+        tile.Click += delegate { OpenMatch(area, row); };
+        parent.Controls.Add(tile);
+        resize(this, EventArgs.Empty);
     }
 
     private Button Compact(string text, bool selected)
@@ -292,21 +384,25 @@ internal sealed partial class SevenXWindow
         {
             var pair = Flow(false);
             pair.Dock = DockStyle.None;
-            pair.Height = live ? 92 : 62;
+            pair.Height = live ? 103 : 62;
             pair.Margin = new Padding(0);
             for (int column = 0; column < 2 && i + column < rows.Length; column++)
             {
                 Row match = rows[i + column];
                 string title = Ranked(Cell(match, "team1")) + "  ×  " + Ranked(Cell(match, "team2"));
-                string detail = live ? "● AO VIVO   " + RoundScore(match) : Schedule(match) + "   ·   " + Cell(match, "tournament");
-                Button button = new MatchTile { Text = title, Detail = detail, Live = live, Cursor = Cursors.Hand };
+                string detail = live ? Cell(match, "tournament") : Schedule(match);
+                var button = new MatchTile { Text = title, Detail = detail, Live = live, Cursor = Cursors.Hand,
+                    Font = strong, NameA = Ranked(Cell(match, "team1")), NameB = Ranked(Cell(match, "team2")) };
+                string id = Cell(match, "id");
+                liveTiles[id] = button;
+                button.UpdateScore(match);
                 button.AutoSize = false;
                 button.AutoEllipsis = true;
                 button.TextAlign = ContentAlignment.MiddleLeft;
                 button.Height = pair.Height - 8;
                 button.Margin = new Padding(0, 0, 6, 0);
                 button.AccessibleName = title + (live ? " ao vivo" : " agendada");
-                button.Click += delegate { OpenMatch(area, match); };
+                button.Click += delegate { OpenMatch(area, liveBoard.FirstOrDefault(row => Cell(row, "id") == id) ?? match); };
                 pair.Controls.Add(button);
             }
             Action resize = () =>
@@ -411,24 +507,57 @@ internal sealed partial class SevenXWindow
     {
         internal string Detail;
         internal bool Live;
+        internal string NameA, NameB;
+        private string scoreA, scoreB, map, round;
+        internal DateTimeOffset Kickoff;
+        internal void UpdateScore(Row row)
+        {
+            string nextA = Cell(row, "series1"), nextB = Cell(row, "series2");
+            string nextMap = Cell(row, "map_name").Replace("de_", ""), nextRound = Cell(row, "current_round");
+            if (scoreA == nextA && scoreB == nextB && map == nextMap && round == nextRound) return;
+            scoreA = nextA;
+            scoreB = nextB;
+            map = nextMap;
+            round = nextRound;
+            Invalidate();
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
-            Color fill = Live ? Active : Card;
+            Color fill = Card;
             if (ClientRectangle.Contains(PointToClient(Cursor.Position))) fill = Raised;
             e.Graphics.Clear(Canvas);
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             Rectangle bounds = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var edge = Rounded(bounds, 12))
             using (var brush = new SolidBrush(fill))
-            using (var pen = new Pen(Live ? Color.FromArgb(112, 25, 48) : CardBorder))
+            using (var pen = new Pen(Focused && ShowFocusCues ? Accent : CardBorder))
             {
                 e.Graphics.FillPath(brush, edge);
                 e.Graphics.DrawPath(pen, edge);
             }
             TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
-            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(12, Height / 2 - 23, Width - 24, 24), Ink, flags);
-            TextRenderer.DrawText(e.Graphics, Detail, Font, new Rectangle(12, Height / 2, Width - 24, 21), Live ? Accent : Muted, flags);
-            if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -5, -5));
+            if (Live)
+            {
+                Color red = Color.FromArgb(255, 90, 116);
+                using (var dot = new SolidBrush(red)) e.Graphics.FillEllipse(dot, 12, 14, 6, 6);
+                TextRenderer.DrawText(e.Graphics, "AO VIVO", SystemFonts.CaptionFont, new Rectangle(23, 6, 60, 20), red, flags);
+                TextRenderer.DrawText(e.Graphics, Detail, SystemFonts.CaptionFont, new Rectangle(86, 6, Width - 99, 20), Muted, flags);
+                TextRenderer.DrawText(e.Graphics, NameA, Font, new Rectangle(12, 27, Width - 55, 21), Ink, flags);
+                TextRenderer.DrawText(e.Graphics, NameB, Font, new Rectangle(12, 50, Width - 55, 21), Ink, flags);
+                TextRenderer.DrawText(e.Graphics, scoreA, Font, new Rectangle(Width - 38, 27, 24, 21), Ink, flags | TextFormatFlags.Right);
+                TextRenderer.DrawText(e.Graphics, scoreB, Font, new Rectangle(Width - 38, 50, 24, 21), Ink, flags | TextFormatFlags.Right);
+                string info = map == "–" ? "Aguardando mapa" : map + (round == "–" ? "" : "  ·  Round " + round);
+                TextRenderer.DrawText(e.Graphics, info, SystemFonts.CaptionFont, new Rectangle(12, 72, Width - 23, 20), Muted, flags);
+            }
+            else
+            {
+                string time = Kickoff == DateTimeOffset.MinValue ? "—" : Kickoff.ToString("HH:mm", PtBr);
+                string date = Kickoff == DateTimeOffset.MinValue ? "" : Kickoff.ToString("dd/MM", PtBr);
+                TextRenderer.DrawText(e.Graphics, time, Font, new Rectangle(10, 6, 45, 20), Accent, flags);
+                TextRenderer.DrawText(e.Graphics, date, SystemFonts.CaptionFont, new Rectangle(10, 25, 45, 18), Muted, flags);
+                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(61, 5, Width - 72, 20), Ink, flags);
+                TextRenderer.DrawText(e.Graphics, Detail, SystemFonts.CaptionFont, new Rectangle(61, 25, Width - 72, 19), Muted, flags);
+            }
         }
     }
 
