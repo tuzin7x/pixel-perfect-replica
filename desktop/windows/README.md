@@ -1,0 +1,13 @@
+# 7x Intelligence para Windows
+
+O instalador WinForms abre uma janela própria e usa a API 7x na Vultr. Para compilar no Windows, execute `desktop/windows/build.ps1` com Windows PowerShell 5.1 e o .NET Framework 4.x. O instalador inclui o ícone do projeto e cria um atalho no menu Iniciar.
+
+O login usa a conta 7x com e-mail e senha. O servidor consulta a aprovação antes de liberar dados. As notificações chegam pelo feed individual a cada 30 segundos enquanto o app estiver aberto. A simulação do fix usa a estratégia registrada `fix-paper-v1` e mostra até 20 entradas.
+
+## VPS
+
+A configuração em `desktop/windows/backend` usa a rede Docker `7x-platform`. Restaure o arquivo PostgreSQL indicado no script e mantenha a cópia original. A configuração exclui sessões antigas e impede a execução automática dos jobs do banco de origem.
+
+Rode `deploy-7x-native-api.sh` com `native-7x.sql` em `/opt/7x-intelligence/native-platform`. Valide o login com `smoke_7x_api.py` antes de incluir o arquivo de vhost do 7x no Caddy. As portas do Auth, REST e Storage ficam no loopback.
+
+O runner local em `scripts/7x-vps-jobs.ts` usa os módulos do repositório para inferência de ML, fix, liquidação e importação. A unidade de systemd recebe o segredo por `LoadCredential`. Ajuste os caminhos da versão e do Python ao instalar. Valide cada job isoladamente antes de habilitar seu agendamento. O modo de importação requer as credenciais e a aprovação de licença exigidas pelo provedor existente.

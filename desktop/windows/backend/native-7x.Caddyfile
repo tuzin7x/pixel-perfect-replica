@@ -1,0 +1,43 @@
+7x.70-34-199-35.sslip.io {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Cache-Control no-store
+		-Server
+	}
+
+	@login {
+		method POST
+		path /auth/v1/token /auth/v1/logout
+	}
+	handle @login {
+		uri strip_prefix /auth/v1
+		reverse_proxy 127.0.0.1:17999
+	}
+
+	@read {
+		method GET
+		path /rest/v1/account_approvals /rest/v1/matches /rest/v1/pregame_opinions /rest/v1/fix_snapshots /rest/v1/wallet_addresses /rest/v1/wallet_trades /rest/v1/notifications /rest/v1/rpc/sevenx_ml_forecasts /rest/v1/rpc/sevenx_fix_simulation /rest/v1/rpc/sevenx_list_approvals
+	}
+	handle @read {
+		uri strip_prefix /rest/v1
+		reverse_proxy 127.0.0.1:17300
+	}
+
+	@write {
+		method POST
+		path /rest/v1/rpc/sevenx_mark_notification_read /rest/v1/rpc/sevenx_decide_approval
+	}
+	handle @write {
+		uri strip_prefix /rest/v1
+		reverse_proxy 127.0.0.1:17300
+	}
+
+	handle /health {
+		respond "7x Intelligence" 200
+	}
+	handle {
+		respond 404
+	}
+}

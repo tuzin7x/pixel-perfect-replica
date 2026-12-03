@@ -15,7 +15,7 @@ internal static class Setup
     private static readonly string InstallDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "7x Intelligence");
     private static readonly string InstalledExe = Path.Combine(InstallDir, "7x Intelligence.exe");
-    private static readonly string AddressFile = Path.Combine(InstallDir, "site.txt");
+    private static readonly Uri Backend = new Uri("https://7x.70-34-199-35.sslip.io/");
     private static readonly string ShortcutPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Programs), Name + ".lnk");
 
@@ -28,6 +28,7 @@ internal static class Setup
         {
             if (args.Length == 1 && args[0] == "--launch") Launch();
             else if (args.Length == 1 && args[0] == "--uninstall") Uninstall();
+            else if (args.Length == 0 && String.Equals(Assembly.GetExecutingAssembly().Location, InstalledExe, StringComparison.OrdinalIgnoreCase)) Launch();
             else if (args.Length == 0) Install();
             else throw new ArgumentException("Opção desconhecida.");
             return 0;
@@ -39,61 +40,15 @@ internal static class Setup
         }
     }
 
-    private static bool TryAddress(string value, out Uri address)
-    {
-        return Uri.TryCreate(value.Trim(), UriKind.Absolute, out address)
-            && address.Scheme == Uri.UriSchemeHttps
-            && address.Host.Length > 0
-            && address.UserInfo.Length == 0
-            && address.Query.Length == 0
-            && address.Fragment.Length == 0
-            && value.IndexOfAny(new[] { '"', '\\', '\r', '\n' }) < 0;
-    }
-
-    private static Uri AskAddress()
-    {
-        using (Form form = new Form())
-        {
-            form.Text = "Instalar " + Name;
-            form.StartPosition = FormStartPosition.CenterScreen;
-            form.FormBorderStyle = FormBorderStyle.FixedDialog;
-            form.MaximizeBox = false;
-            form.MinimizeBox = false;
-            form.ClientSize = new Size(460, 112);
-
-            Label label = new Label { Text = "Endereço HTTPS do 7x Intelligence", AutoSize = true, Location = new Point(12, 12) };
-            TextBox input = new TextBox { Location = new Point(12, 34), Width = 436 };
-            Button install = new Button { Text = "Instalar", Location = new Point(291, 72) };
-            Button cancel = new Button { Text = "Cancelar", Location = new Point(373, 72), DialogResult = DialogResult.Cancel };
-            if (File.Exists(AddressFile)) input.Text = File.ReadAllText(AddressFile);
-
-            Uri address = null;
-            install.Click += delegate
-            {
-                if (TryAddress(input.Text, out address))
-                    form.DialogResult = DialogResult.OK;
-                else
-                    MessageBox.Show(form, "Informe o endereço HTTPS do site, sem parâmetros ou credenciais.", Name,
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            };
-            form.Controls.AddRange(new Control[] { label, input, install, cancel });
-            form.AcceptButton = install;
-            form.CancelButton = cancel;
-            return form.ShowDialog() == DialogResult.OK ? address : null;
-        }
-    }
-
     private static void Install()
     {
-        Uri address = AskAddress();
-        if (address == null) return;
-        FindEdge();
+        if (MessageBox.Show("Instalar o 7x Intelligence neste computador?", Name,
+            MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
 
         Directory.CreateDirectory(InstallDir);
         string source = Assembly.GetExecutingAssembly().Location;
         if (!String.Equals(source, InstalledExe, StringComparison.OrdinalIgnoreCase))
             File.Copy(source, InstalledExe, true);
-        File.WriteAllText(AddressFile, address.AbsoluteUri, new UTF8Encoding(false));
         CreateShortcut();
         using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallKey))
         {
@@ -129,20 +84,6 @@ internal static class Setup
         }
     }
 
-    private static string FindEdge()
-    {
-        foreach (Environment.SpecialFolder folder in new[] {
-            Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles,
-            Environment.SpecialFolder.LocalApplicationData })
-        {
-            string root = Environment.GetFolderPath(folder);
-            if (root.Length == 0) continue;
-            string candidate = Path.Combine(root, "Microsoft", "Edge", "Application", "msedge.exe");
-            if (File.Exists(candidate)) return candidate;
-        }
-        throw new InvalidOperationException("O Microsoft Edge precisa estar instalado para abrir o 7x.");
-    }
-
     private static string Quote(string value)
     {
         return "\"" + value + "\"";
@@ -150,14 +91,7 @@ internal static class Setup
 
     private static void Launch()
     {
-        Uri address;
-        if (!File.Exists(AddressFile) || !TryAddress(File.ReadAllText(AddressFile), out address))
-            throw new InvalidOperationException("Execute o instalador para configurar o endereço do 7x.");
-        // Keep Edge's normal session and browser updates while opening a dedicated app window.
-        Process.Start(new ProcessStartInfo(FindEdge(), "--app=" + Quote(address.AbsoluteUri))
-        {
-            UseShellExecute = false
-        });
+        Application.Run(new SevenXWindow(Backend));
     }
 
     private static void Uninstall()
@@ -166,7 +100,7 @@ internal static class Setup
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
         File.Delete(ShortcutPath);
-        File.Delete(AddressFile);
+        File.Delete(Path.Combine(InstallDir, "site.txt"));
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
 
         // A running executable cannot delete itself. Wait for this process in the system shell.

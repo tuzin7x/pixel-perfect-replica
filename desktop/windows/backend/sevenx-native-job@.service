@@ -1,0 +1,27 @@
+[Unit]
+Description=7x Intelligence job (%i)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+User=7x-intelligence
+Group=7x-intelligence
+WorkingDirectory=/opt/7x-intelligence/releases/65693ecc/7x-intelligence
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+EnvironmentFile=-/etc/7x-native-provider.env
+Environment=SEVENX_ML_PYTHON=/opt/7x-intelligence/bin/python-3.13.18/bin/python3
+Environment=SEVENX_ML_LIB=/opt/7x-intelligence/bin/python-3.13.18/lib
+Environment=SEVENX_CODE_SHA=65693ecc97cf17f2695383bf3976d08f6c5ab64d
+ExecStart=/usr/bin/flock -n -E 75 /run/7x-native-jobs/run.lock /opt/7x-intelligence/bin/bun scripts/7x-vps-jobs.ts %i
+SuccessExitStatus=75
+RuntimeDirectory=7x-native-jobs
+RuntimeDirectoryPreserve=yes
+CPUQuota=75%
+MemoryMax=950M
+TimeoutStartSec=20min
+Nice=12
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
