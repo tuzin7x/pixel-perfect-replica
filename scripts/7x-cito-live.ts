@@ -35,6 +35,8 @@ const label = (value: unknown, max: number) => typeof value === "string" && valu
 const int = (value: unknown, max: number) =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max ? value : null;
 const flag = (value: unknown) => typeof value === "boolean" ? value : null;
+const readRoundClock = (...values: unknown[]) => values.map(value => int(value,300))
+  .find(value => value !== null && value > 0) ?? null;
 type Pending = { name: string; body: object; timestamp: number };
 const pending = new Map<string, Pending>();
 const counts: Record<string, number> = {};
@@ -99,11 +101,65 @@ void rankings();
 setInterval(() => { void rankings(); }, 60 * 60_000);
 
 const roomHost = "7x.70-34-199-35.sslip.io";
-const videoPlatforms = new Map([
-  ["twitch", { embed: "player.twitch.tv", watch: ["www.twitch.tv", "twitch.tv"] }],
-  ["youtube", { embed: "www.youtube.com", watch: ["www.youtube.com", "youtube.com", "youtu.be"] }],
-  ["kick", { embed: "player.kick.com", watch: ["kick.com", "www.kick.com"] }],
-]);
+const broadcastLanguages: Record<string,string> = {
+  BR:"pt",PT:"pt",US:"en",GB:"en",AR:"es",ES:"es",MX:"es",RU:"ru",UA:"uk",
+  SE:"sv",NO:"no",DK:"da",FI:"fi",PL:"pl",DE:"de",FR:"fr",TR:"tr",CN:"zh",JP:"ja",KR:"ko",
+};
+type Broadcast = { platform:string; url:string; embed:string; channel:string; language:string|null };
+
+function broadcastLinks(raw:string) {
+  const checked=officialUrl(raw,["player.twitch.tv","player.kick.com","www.youtube.com"]);
+  if(!checked)return null;
+  const link=new URL(checked);
+  if(link.hostname==="player.twitch.tv"&&link.pathname==="/"&&!link.searchParams.has("video")){
+    const channel=link.searchParams.get("channel")?.toLowerCase();
+    if(channel&&/^[a-z0-9_]{2,35}$/.test(channel))return {
+      platform:"twitch",channel,url:"https://www.twitch.tv/"+channel,
+      embed:"https://player.twitch.tv/?channel="+channel+"&parent="+roomHost,
+    };
+  }
+  const kick=/^\/([a-z0-9_-]{2,55})\/?$/i.exec(link.pathname)?.[1]?.toLowerCase();
+  if(link.hostname==="player.kick.com"&&kick)return {
+    platform:"kick",channel:kick,url:"https://kick.com/"+kick,embed:"https://player.kick.com/"+kick,
+  };
+  const video=/^\/embed\/([A-Za-z0-9_-]{11})$/.exec(link.pathname)?.[1];
+  if(link.hostname==="www.youtube.com"&&video)return {
+    platform:"youtube",channel:"YouTube",url:"https://www.youtube.com/watch?v="+video,
+    embed:"https://www.youtube.com/embed/"+video,
+  };
+  return null;
+}
+
+async function dust2Broadcasts(id:string){
+  const match=/^cs2-match-(\d+)$/.exec(id)?.[1];
+  if(!match)return [];
+  const pages=[`https://www.dust2.us/matches/${match}/match`,
+    `https://www.dust2.com.br/partidas/${match}/match`];
+  const results=await Promise.allSettled(pages.map(async page=>{
+    const response=await fetch(page,{redirect:"error",signal:AbortSignal.timeout(6500)});
+    if(response.status===404)return [];
+    if(!response.ok)throw new Error("Dust2 HTTP "+response.status);
+    const streams: Broadcast[]=[];
+    const parser=new HTMLRewriter().on(".match-stream button[data-stream-item-src][data-stream-item-count]",{
+      element(el){
+        const link=broadcastLinks(el.getAttribute("data-stream-item-src")??"");
+        if(!link)return;
+        const country=/\/([A-Z]{2})[.]gif$/.exec(el.getAttribute("data-stream-item-flag")??"")?.[1];
+        streams.push({...link,channel:label(el.getAttribute("data-stream-item-title"),80)??link.channel,
+          language:country?broadcastLanguages[country]??null:null});
+      },
+    });
+    await parser.transform(response).text();
+    return streams;
+  }));
+  if(results.every(result=>result.status==="rejected"))throw new Error("Catálogo de transmissões indisponível");
+  const distinct=new Map<string,Broadcast>();
+  for(const result of results)if(result.status==="fulfilled")for(const stream of result.value){
+    const previous=distinct.get(stream.url);
+    if(!previous||!previous.language)distinct.set(stream.url,stream);
+  }
+  return [...distinct.values()].slice(0,40);
+}
 function officialUrl(value: unknown, hosts: string[]) {
   if (typeof value !== "string" || value.length > 480) return null;
   try {
@@ -274,7 +330,8 @@ async function updateRoomMetadata() {
   try {
     const [work] = await rpc("room_work", {});
     if (!work) return;
-    if (work.player_ids.length) {
+    const portraits=async () => {
+      if (!work.player_ids.length) return;
       const ids: string[] = work.player_ids;
       const profiles = await cito("/players?ids=" + encodeURIComponent(ids.join(",")));
       if (!Array.isArray(profiles)) throw new Error("Formato dos perfis da Cito inválido");
@@ -284,23 +341,13 @@ async function updateRoomMetadata() {
         return { id, url: profile.imageIsPlaceholder === true ? null : officialUrl(profile.imageUrl, ["api.citoapi.com"]) };
       });
       if (entries.length) await rpc("receive_portraits", { entries });
-    }
-    await Promise.allSettled(work.match_ids.map(async (id: string) => {
+    };
+    await Promise.allSettled([portraits().catch(error=>console.warn(String(error))), ...work.match_ids.map(async (id: string) => {
       try {
-        const data = await cito("/matches/" + encodeURIComponent(id) + "/streams?parent=" + roomHost);
-        if (!Array.isArray(data?.streams)) return;
-        const entries = data.streams.slice(0, 40).flatMap((stream: any) => {
-          const platform = videoPlatforms.get(stream.platform);
-          if (!platform || stream.kind === "clip" || stream.kind === "video") return [];
-          const url = officialUrl(stream.url, platform.watch);
-          const embed = officialUrl(stream.embedUrl, [platform.embed]);
-          if (!url || !embed || stream.platform === "youtube" && !new URL(embed).pathname.startsWith("/embed/")) return [];
-          return [{ platform: stream.platform, url, embed, channel: label(stream.label ?? stream.channel, 80),
-            language: label(stream.language, 16), official: stream.official === true }];
-        });
+        const entries = await dust2Broadcasts(id);
         await rpc("receive_broadcasts", { cito_match: id, entries });
       } catch (error) { console.warn(String(error)); }
-    }));
+    })]);
   } catch (error) { console.warn(String(error)); }
   finally { learning = false; }
 }
@@ -372,7 +419,7 @@ function receive(value: any, rooms: Set<string>) {
   const bombSite = String(bombState?.site ?? data.bombSite ?? "").toUpperCase();
   if (score1 !== null && score2 !== null) enqueue(id, "", data.capturedAt, "receive_live", {
     map_name: map, current_round: round, score1, score2, bomb: flag(data.bombPlanted),
-    round_time: int(data.roundTimeSeconds ?? data.roundTimeLeft ?? data.game?.clockSeconds,300),
+    round_time: readRoundClock(data.roundTimeSeconds,data.roundTimeLeft,data.game?.clockSeconds),
     bomb_status: data.bombPlanted === true ? {
       time: int(bombState?.timeLeftSeconds ?? bombState?.secondsRemaining ?? data.bombTimeLeftSeconds,60),
       defusing: flag(bombState?.defusing ?? data.isDefusing),

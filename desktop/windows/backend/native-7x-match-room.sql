@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_broadcasts (
   streams jsonb NOT NULL CHECK(jsonb_typeof(streams)='array'),
   fetched_at timestamptz NOT NULL
 );
+ALTER TABLE native_7x.cito_broadcasts ADD COLUMN IF NOT EXISTS catalog text NOT NULL DEFAULT 'legacy';
 CREATE TABLE IF NOT EXISTS native_7x.cito_portraits (
   cito_id text PRIMARY KEY CHECK(cito_id ~ '^cs2-player-[0-9]+$'),
   image_url text,
@@ -41,9 +42,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
     LEFT JOIN native_7x.cito_broadcasts b ON b.match_id=m.id
     WHERE s.verified_at>now()-interval '30 minutes' AND m.status IN ('live','upcoming')
       AND m.scheduled_at BETWEEN now()-interval '5 hours' AND now()+interval '45 minutes'
-      AND (b.match_id IS NULL OR b.fetched_at < now()-CASE WHEN jsonb_array_length(b.streams)>0
-          THEN interval '20 minutes' ELSE interval '5 minutes' END)
-    ORDER BY (m.status='live') DESC,m.scheduled_at LIMIT 6
+      AND (b.match_id IS NULL OR b.catalog<>'dust2' OR b.fetched_at < now()-interval '3 minutes')
+    ORDER BY (m.status='live') DESC,b.fetched_at NULLS FIRST,m.scheduled_at LIMIT 6
   ) ids),'[]'::jsonb),
   COALESCE((SELECT jsonb_agg(ids.cito_id) FROM (
     SELECT DISTINCT player->>'id' AS cito_id
@@ -60,11 +60,11 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.sevenx_cito_receive_broadcasts(cito_match text, entries jsonb)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
-  INSERT INTO native_7x.cito_broadcasts(match_id,streams,fetched_at)
-  SELECT s.match_id,entries,now() FROM native_7x.cito_polymarket_scope s
+  INSERT INTO native_7x.cito_broadcasts(match_id,streams,fetched_at,catalog)
+  SELECT s.match_id,entries,now(),'dust2' FROM native_7x.cito_polymarket_scope s
   WHERE auth.jwt()->>'role'='service_role' AND s.cito_id=cito_match
     AND s.verified_at>now()-interval '30 minutes' AND jsonb_array_length(entries)<=40
-  ON CONFLICT(match_id) DO UPDATE SET streams=EXCLUDED.streams,fetched_at=EXCLUDED.fetched_at;
+  ON CONFLICT(match_id) DO UPDATE SET streams=EXCLUDED.streams,fetched_at=EXCLUDED.fetched_at,catalog=EXCLUDED.catalog;
 $$;
 
 CREATE OR REPLACE FUNCTION public.sevenx_cito_receive_portraits(entries jsonb)
@@ -176,6 +176,7 @@ BEGIN
         FROM official_maps o FULL JOIN archive_maps l ON o.map_name=l.map_name) a),'[]'::jsonb),
       f.logo_a,f.logo_b
     FROM chosen c LEFT JOIN native_7x.cito_broadcasts b ON b.match_id=c.id
+      AND b.catalog='dust2' AND b.fetched_at>now()-interval '10 minutes'
       AND b.fetched_at>now()-interval '3 hours'
     LEFT JOIN native_7x.cito_room_match_facts f ON f.match_id=c.id;
 END;

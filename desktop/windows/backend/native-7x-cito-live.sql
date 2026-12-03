@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_live_state (
 );
 ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS map_seen_at timestamptz;
 ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS round_clock integer CHECK(round_clock BETWEEN 0 AND 300);
+ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS round_clock_at timestamptz;
 ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS bomb_detail jsonb;
 CREATE TABLE IF NOT EXISTS native_7x.cito_room_match_facts (
   match_id uuid PRIMARY KEY REFERENCES native_7x.cito_polymarket_scope(match_id),
@@ -225,15 +226,25 @@ BEGIN
     OR captured<now()-interval '20 minutes' OR current_round IS NULL
     OR score1 IS NULL OR score2 IS NULL OR map_name IS NULL THEN RETURN false;
   END IF;
-  INSERT INTO native_7x.cito_live_state AS state(match_id,map_name,current_round,round1,round2,bomb_planted,captured_at,map_seen_at,round_clock,bomb_detail)
+  INSERT INTO native_7x.cito_live_state AS state(match_id,map_name,current_round,round1,round2,bomb_planted,captured_at,map_seen_at,round_clock,round_clock_at,bomb_detail)
   VALUES (scope.match_id,left(map_name,40),current_round,
      CASE WHEN scope.provider_swapped THEN score2 ELSE score1 END,
-     CASE WHEN scope.provider_swapped THEN score1 ELSE score2 END,bomb,captured,captured,round_time,
+     CASE WHEN scope.provider_swapped THEN score1 ELSE score2 END,bomb,captured,captured,
+     CASE WHEN bomb IS NOT TRUE AND round_time>0 THEN round_time END,
+     CASE WHEN bomb IS NOT TRUE AND round_time>0 THEN captured END,
      CASE WHEN bomb IS TRUE AND jsonb_typeof(bomb_status)='object' THEN bomb_status END)
   ON CONFLICT ON CONSTRAINT cito_live_state_pkey DO UPDATE SET map_name=EXCLUDED.map_name,current_round=EXCLUDED.current_round,
      round1=EXCLUDED.round1,round2=EXCLUDED.round2,bomb_planted=EXCLUDED.bomb_planted,captured_at=EXCLUDED.captured_at,
      map_seen_at=CASE WHEN state.map_name=EXCLUDED.map_name THEN COALESCE(state.map_seen_at,state.captured_at) ELSE EXCLUDED.captured_at END,
-     round_clock=EXCLUDED.round_clock,bomb_detail=EXCLUDED.bomb_detail
+     round_clock=COALESCE(EXCLUDED.round_clock,CASE WHEN EXCLUDED.bomb_planted IS NOT TRUE
+        AND (state.map_name,state.current_round,state.round1,state.round2)=
+            (EXCLUDED.map_name,EXCLUDED.current_round,EXCLUDED.round1,EXCLUDED.round2)
+        AND state.round_clock_at IS NOT NULL THEN state.round_clock END),
+     round_clock_at=COALESCE(EXCLUDED.round_clock_at,CASE WHEN EXCLUDED.bomb_planted IS NOT TRUE
+        AND (state.map_name,state.current_round,state.round1,state.round2)=
+            (EXCLUDED.map_name,EXCLUDED.current_round,EXCLUDED.round1,EXCLUDED.round2)
+        THEN state.round_clock_at END),
+     bomb_detail=EXCLUDED.bomb_detail
   WHERE EXCLUDED.captured_at>state.captured_at;
   IF NOT FOUND THEN RETURN false; END IF;
   RETURN true;
@@ -433,7 +444,7 @@ CREATE FUNCTION public.sevenx_cito_match_board()
 RETURNS TABLE (id uuid, team1 text, team2 text, tournament text, status text, scheduled_at timestamptz,
   series1 integer, series2 integer, map_name text, current_round integer, round1 integer, round2 integer,
   bomb_planted boolean, captured_at timestamptz, players_at timestamptz, players jsonb, odds jsonb, game_log jsonb,
-  logo1 text,logo2 text,map_seen_at timestamptz,round_clock integer,bomb_detail jsonb)
+  logo1 text,logo2 text,map_seen_at timestamptz,round_clock integer,bomb_detail jsonb,round_clock_at timestamptz)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   PERFORM native_7x.enforce_approval();
@@ -448,7 +459,7 @@ BEGIN
     COALESCE((SELECT jsonb_agg(to_jsonb(o) - 'match_id' ORDER BY o.market,o.provider)
       FROM native_7x.cito_live_odds o WHERE o.match_id=m.id AND o.provider='polymarket' AND s.verified_at>now()-interval '10 minutes'
         AND EXISTS(SELECT 1 FROM jsonb_array_elements(s.poly_books) b WHERE b->>'market'=o.market AND b->>'condition'=o.condition_id)),'[]'::jsonb),
-    native_7x.cito_game_log(m.id),art_a.file_name,art_b.file_name,l.map_seen_at,l.round_clock,l.bomb_detail
+    native_7x.cito_game_log(m.id),art_a.file_name,art_b.file_name,l.map_seen_at,l.round_clock,l.bomb_detail,l.round_clock_at
   FROM native_7x.cito_polymarket_scope s
   JOIN public.matches m ON m.id=s.match_id
   JOIN public.teams a ON a.id=m.team1_id
