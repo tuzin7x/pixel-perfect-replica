@@ -727,7 +727,7 @@ internal sealed partial class SevenXWindow
                 flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
         }
 
-        private static void DrawLogo(Graphics graphics,Image image,string name,int x,int y,int size)
+        internal static void DrawLogo(Graphics graphics,Image image,string name,int x,int y,int size)
         {
             var bounds=new Rectangle(x,y,size,size);
             if (image!=null)

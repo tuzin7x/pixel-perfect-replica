@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -8,11 +9,13 @@ using Row = System.Collections.Generic.Dictionary<string, object>;
 internal sealed partial class SevenXWindow
 {
     private string labId, labQuestion = "Por que entrou?", labFilter = "Abertas", labSignature;
-    private FlowLayoutPanel labDetail, labChat;
+    private FlowLayoutPanel labDetail;
     private Panel labPanel;
     private Row labRecord;
     private bool labLoading;
     private DateTime labLastLoad;
+    private int labPage;
+    private const int LabPageSize = 5;
 
     private FlowLayoutPanel LabColumn()
     {
@@ -25,28 +28,30 @@ internal sealed partial class SevenXWindow
 
     private void RenderBotLab(Panel area, SevenXApi session, Row[] rows)
     {
+        int scroll=labPanel==area&&labDetail!=null&&!labDetail.IsDisposed?Math.Max(0,-labDetail.AutoScrollPosition.Y):0;
         Clear(area);
         labPanel = area;
         labSignature = null;
-        var board = CreateLayout(3, 1);
-        board.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26));
-        board.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-        board.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 29));
+        var board = CreateLayout(2, 1);
+        board.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
+        board.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 72));
         board.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var queue = LabColumn(); labDetail = LabColumn(); labChat = LabColumn();
-        board.Controls.Add(queue, 0, 0); board.Controls.Add(labDetail, 1, 0); board.Controls.Add(labChat, 2, 0);
+        var queue = LabColumn(); labDetail = LabColumn();
+        queue.AutoScroll = false;
+        queue.BackColor = Rail;
+        board.Controls.Add(queue, 0, 0); board.Controls.Add(labDetail, 1, 0);
         area.Controls.Add(board);
-        AddSized(queue, Caption("PARTIDAS", strong, Violet));
-        var filters = Flow(false); filters.Dock = DockStyle.None; filters.Height = 32;
-        foreach (string filterName in new[] { "Abertas", "Ao vivo", "Encerradas" })
+        AddSized(queue, Caption("Partidas", strong, Violet));
+        var filters=CreateLayout(3,1); filters.Dock=DockStyle.None; filters.Height=26;
+        foreach(string name in new[]{"Abertas","Ao vivo","Encerradas"})
         {
-            string choice = filterName;
-            Button filter = Compact(choice, choice == labFilter);
-            filter.Margin = new Padding(0, 0, 3, 0);
-            filter.Click += delegate { labFilter = choice; RenderBotLab(area, session, rows); };
-            filters.Controls.Add(filter);
+            var option=Compact(name,name==labFilter);
+            option.Dock=DockStyle.Fill; option.Padding=new Padding(2,0,2,0); option.Margin=new Padding(0,0,3,0);
+            option.Click+=delegate{labFilter=name;labPage=0;RenderBotLab(area,session,rows);};
+            filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/3));
+            filters.Controls.Add(option,filters.Controls.Count,0);
         }
-        AddSized(queue, filters);
+        AddSized(queue,filters);
         Row[] listed = rows.Where(row => labFilter == "Ao vivo" ? Cell(row,"status")=="live" :
             labFilter == "Encerradas" ? Cell(row,"status")=="finished" : Cell(row,"status")!="finished").ToArray();
         if (!listed.Any(row => Cell(row,"id") == labId))
@@ -55,24 +60,45 @@ internal sealed partial class SevenXWindow
             labRecord = null;
             labLastLoad = DateTime.MinValue;
         }
-        foreach (Row row in listed)
+        int lastPage = Math.Max(0,(listed.Length-1)/LabPageSize);
+        labPage = Math.Min(labPage,lastPage);
+        if(lastPage>0)
+        {
+            var pager=CreateLayout(3,1); pager.Dock=DockStyle.None; pager.Height=29;
+            for(int i=0;i<3;i++) pager.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/3));
+            var previous=Compact("‹",false); var next=Compact("›",false);
+            previous.AccessibleName="Partidas anteriores"; next.AccessibleName="Mais partidas";
+            previous.Enabled=labPage>0; next.Enabled=labPage<lastPage;
+            previous.Click+=delegate { labPage--; RenderBotLab(area,session,rows); };
+            next.Click+=delegate { labPage++; RenderBotLab(area,session,rows); };
+            previous.Dock=next.Dock=DockStyle.Fill;
+            pager.Controls.Add(previous,0,0); pager.Controls.Add(Caption((labPage+1)+" / "+(lastPage+1),small,Muted),1,0); pager.Controls.Add(next,2,0);
+            AddSized(queue,pager);
+        }
+        foreach (Row row in listed.Skip(labPage*LabPageSize).Take(LabPageSize))
         {
             string id = Cell(row,"id"), a = Cell(row,"team1"), b = Cell(row,"team2");
-            var tile = BotRow(a+" × "+b, FormatValue(row,"status")+"  ·  "+Cell(row,"format"), Cell(row,"tournament"));
-            tile.ForeColor = id == labId ? Violet : Ink;
+            var tile = new LabMatchCard { TeamA=a,TeamB=b,OddsA=DecimalOdd(row,"odds1"),OddsB=DecimalOdd(row,"odds2"),
+                Phase=FormatValue(row,"status"),Live=Cell(row,"status")=="live",Selected=id==labId,Font=strong,
+                MetaFont=small,Height=63,Text=a+" × "+b,AccessibleName=a+" contra "+b };
             tile.Click += delegate
             {
                 labId = id; labRecord = null; labLastLoad = DateTime.MinValue;
                 RenderBotLab(area, session, rows);
             };
             AddSized(queue,tile);
+            LoadLabLogos(tile,row);
         }
         if (labId == null)
         {
             AddSized(labDetail, Caption("Nenhuma partida neste filtro.", small, Muted));
             return;
         }
-        if (labRecord != null && Cell(labRecord,"id")==labId) DrawLab(labRecord);
+        if (labRecord != null && Cell(labRecord,"id")==labId)
+        {
+            DrawLab(labRecord);
+            if(scroll>0) labDetail.AutoScrollPosition=new Point(0,scroll);
+        }
         else AddSized(labDetail, Caption("Buscando dados e evidências da partida…", small, Muted));
         RefreshSelectedLab(session);
     }
@@ -80,7 +106,7 @@ internal sealed partial class SevenXWindow
     private async void RefreshSelectedLab(SevenXApi session)
     {
         Guid id;
-        if (labLoading || labPanel == null || labPanel.IsDisposed || active != Fixers || current != Pages.BotLab ||
+        if (session == null || labLoading || labPanel == null || labPanel.IsDisposed || active != Fixers || current != Pages.BotLab ||
             session != api || !Guid.TryParse(labId,out id) || DateTime.UtcNow-labLastLoad<TimeSpan.FromSeconds(2)) return;
         labLoading = true;
         labLastLoad = DateTime.UtcNow;
@@ -92,7 +118,11 @@ internal sealed partial class SevenXWindow
             {
                 labRecord = result[0];
                 string currentSignature = snapshot.Serialize(labRecord);
-                if (currentSignature!=labSignature) { labSignature = currentSignature; DrawLab(labRecord); }
+                if (currentSignature!=labSignature)
+                {
+                    labSignature = currentSignature;
+                    RedrawTogether(labDetail,delegate {DrawLab(labRecord);});
+                }
             }
         }
         catch (Exception error)
@@ -118,41 +148,75 @@ internal sealed partial class SevenXWindow
 
     private void LabText(FlowLayoutPanel parent, string heading, string text, Color hue)
     {
-        var card = new RoundPanel(12) { Surface=Card,Outline=CardBorder,Padding=new Padding(12),Height=102 };
-        var headingLabel=Caption(heading,strong,hue); headingLabel.Dock=DockStyle.Top; headingLabel.Height=25;
-        var content=new TextBox { Multiline=true,ReadOnly=true,TabStop=false,BorderStyle=BorderStyle.None,Dock=DockStyle.Fill,
-            BackColor=Card,ForeColor=Ink,Font=small,Text=text,ScrollBars=ScrollBars.Vertical };
-        card.Controls.Add(content); card.Controls.Add(headingLabel);
-        AddSized(parent,card);
+        AddSized(parent,new LabNote { Text=heading, Body=text, Font=strong, BodyFont=regular, Hue=hue, Height=82 });
     }
 
     private void DrawLab(Row row)
     {
         int scroll = Math.Max(0,-labDetail.AutoScrollPosition.Y);
+        labDetail.SuspendLayout();
         Clear(labDetail);
         string a=Cell(row,"team1"),b=Cell(row,"team2");
-        var tile = new MatchTile { NameA=a,NameB=b,Height=62,Font=strong,Text=a+" × "+b,TabStop=false };
-        tile.SetFinalScore(Cell(row,"score1"),Cell(row,"score2"));
-        AddSized(labDetail,tile); LoadTileLogos(tile,Cell(row,"logo1"),Cell(row,"logo2"));
-        LabText(labDetail,"CONTEXTO · CITO",Cell(row,"tournament")+"\n"+Cell(row,"stage")+" · "+Cell(row,"format")+" · "+FormatValue(row,"status"),Violet);
+        string stage=string.Join(" · ",new[]{Cell(row,"tournament"),Cell(row,"stage"),Cell(row,"format")}.Where(value=>value!="–"));
+        var hero = new LabMatchCard { TeamA=a,TeamB=b,OddsA=DecimalOdd(row,"odds1"),OddsB=DecimalOdd(row,"odds2"),
+            Phase=FormatValue(row,"status"),Meta=stage,MetaFont=small,Font=strong,Height=129,Hero=true,
+            Live=Cell(row,"status")=="live",Text=a+" × "+b,TabStop=false };
+        AddSized(labDetail,hero); LoadLabLogos(hero,row);
+        DrawLabChat(row);
+
         var fix=LabObject(row,"fix"); var live=LabObject(row,"telemetry");
-        LabText(labDetail,"ÍNDICE FIX",fix.Count==0?"Aguardando leitura do fluxo.":BotLabel(Cell(fix,"level"))+" · "+Cell(fix,"score")+" pts\nUS$ "+Cell(fix,"volume")+" observados",Accent);
-        LabText(labDetail,"MAPAS, VETO E JOGADORES",(live.Count==0?"Telemetria ao vivo indisponível.":Cell(live,"map")+" · round "+Cell(live,"round")+" · "+Cell(live,"score1")+"–"+Cell(live,"score2"))+"\n"+
-            LabVeto(row)+"\n"+LabPlayers(row,live),Violet);
-        AddSized(labDetail,Caption("CARTEIRAS · POLYMARKET",strong,Green));
-        foreach(Row trade in Children(row,"wallets").Take(14))
+        var trades=Children(row,"wallets");
+        double totalA=LabBuyTotal(trades,a), totalB=LabBuyTotal(trades,b);
+        var flow=new LabFlowChart { Text="Fluxo recente · Polymarket", TeamA=a,TeamB=b,A=totalA,B=totalB,
+            Height=100,Font=strong,MetaFont=small };
+        AddSized(labDetail,flow);
+        if(fix.Count>0)
+        {
+            string reasons=String.Join("\n",LabFixReasons(fix));
+            string score=BotLabel(Cell(fix,"level"))+" · "+Cell(fix,"score")+" pts";
+            LabText(labDetail,"Índice Fix",score+"\n"+(reasons.Length>0?reasons+"\n":"")+"Sinal de mercado. Não comprova manipulação.",Accent);
+        }
+        else LabText(labDetail,"Índice Fix","Ainda sem leitura de fluxo suficiente.",Accent);
+        LabText(labDetail,"Mapas, veto e jogadores",LabMatchStatus(live)+"\n"+LabVeto(row)+"\n"+LabPlayers(row,live),Cyan);
+        AddSized(labDetail,Caption("Movimentações recentes",strong,Green));
+        foreach(Row trade in trades.Take(6))
         {
             string address=Cell(trade,"address"), alias=Cell(trade,"alias");
-            var wallet=BotRow(alias=="–"?address:alias+(Cell(trade,"elite")=="True"?" · Elite":""),
-                Cell(trade,"side")+"  ·  "+Cell(trade,"outcome")+"  ·  "+Cell(trade,"market"),
-                "US$ "+Cell(trade,"value_usd")+"  ·  a "+Cell(trade,"price")+"  ·  "+FormatValue(trade,"at"));
-            wallet.Click+=delegate { if (System.Text.RegularExpressions.Regex.IsMatch(address,"^0x[0-9a-fA-F]{40}$"))
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://polymarket.com/profile/"+address){UseShellExecute=true}); };
+            string shortAddr=address.Length>13?address.Substring(0,6)+"…"+address.Substring(address.Length-4):address;
+            var wallet=Compact((alias=="–"?shortAddr:alias)+(Cell(trade,"elite")=="True"?" · Elite":"")+"   ·   "+
+                Cell(trade,"outcome")+"   ·   US$ "+BotNumber(trade,"value_usd").ToString("N2",PtBr)+"  ↗",false);
+            wallet.TextAlign=ContentAlignment.MiddleLeft;
+            wallet.Click+=delegate
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(address,"^0x[0-9a-fA-F]{40}$")) return;
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://polymarket.com/profile/"+address){UseShellExecute=true}); }
+                catch { MessageBox.Show(this,"Não foi possível abrir o perfil.",Text); }
+            };
             AddSized(labDetail,wallet);
         }
-        if (Children(row,"wallets").Length==0) AddSized(labDetail,Caption("Sem movimentações registradas neste jogo.",small,Muted));
+        if (trades.Length==0) AddSized(labDetail,Caption("Sem movimentações registradas nesta partida.",small,Muted));
+        labDetail.ResumeLayout(true);
         if (scroll>0) labDetail.AutoScrollPosition=new Point(0,scroll);
-        DrawLabChat(row);
+    }
+
+    private static double LabBuyTotal(Row[] trades, string team)
+    {
+        return trades.Where(trade => String.Equals(Cell(trade,"side"),"buy",StringComparison.OrdinalIgnoreCase)
+            && String.Equals(Cell(trade,"outcome").Trim(),team.Trim(),StringComparison.OrdinalIgnoreCase))
+            .Sum(trade => Math.Max(0,BotNumber(trade,"value_usd")));
+    }
+
+    private static string LabMatchStatus(Row live)
+    {
+        if (live.Count==0) return "Aguardando placar e jogadores da CitoAPI.";
+        return Cell(live,"map").Replace("de_","")+"  ·  Round "+Cell(live,"round")+"  ·  "+Cell(live,"score1")+"–"+Cell(live,"score2");
+    }
+
+    private static string[] LabFixReasons(Row fix)
+    {
+        object value;
+        var reasons=fix.TryGetValue("reasons",out value)?value as System.Collections.IEnumerable:null;
+        return reasons==null||reasons is string?new string[0]:reasons.Cast<object>().OfType<string>().Take(4).Select(reason=>"• "+reason).ToArray();
     }
 
     private static string LabVeto(Row row)
@@ -174,15 +238,17 @@ internal sealed partial class SevenXWindow
 
     private void DrawLabChat(Row row)
     {
-        Clear(labChat);
-        AddSized(labChat,Caption("7x Intelligence",strong,Violet));
+        var actions = CreateLayout(4,1); actions.Height=34; actions.Dock=DockStyle.None;
         foreach (string prompt in new[] { "Por que entrou?", "O que mudou?", "Quem entrou?", "Mapas e jogadores" })
         {
             string question=prompt;
             var select=Compact(question,question==labQuestion);
-            select.Click+=delegate { labQuestion=question; DrawLabChat(row); };
-            AddSized(labChat,select);
+            select.Dock=DockStyle.Fill; select.Margin=new Padding(0,0,4,0);
+            select.Click+=delegate { labQuestion=question; RedrawTogether(labDetail,delegate {DrawLab(labRecord??row);}); };
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
+            actions.Controls.Add(select,actions.Controls.Count,0);
         }
+        AddSized(labDetail,actions);
         var history=Children(row,"history");
         var latest=history.FirstOrDefault(r=>Cell(r,"category")=="entrada_simulada") ?? history.FirstOrDefault();
         string answer;
@@ -198,6 +264,130 @@ internal sealed partial class SevenXWindow
                     string.Join("\n",Children(LabObject(latest,"details"),"evidence").Select(e=>"• "+Cell(e,"description")));
                 break;
         }
-        LabText(labChat,labQuestion,string.IsNullOrWhiteSpace(answer)?"Sem evidências registradas para essa pergunta.":answer,Green);
+        answer=String.Join("\n",answer.Split('\n').Where(line=>line.IndexOf("Simulação experimental · referência de modelo em avaliação.",StringComparison.Ordinal)<0));
+        LabText(labDetail,labQuestion,string.IsNullOrWhiteSpace(answer)?"Sem evidências registradas para essa pergunta.":answer,Green);
+    }
+
+    private async void LoadLabLogos(LabMatchCard tile, Row row)
+    {
+        Image[] images=await Task.WhenAll(TeamImage(Cell(row,"logo1")),TeamImage(Cell(row,"logo2")));
+        if(tile.IsDisposed) return;
+        tile.LogoA=images[0]; tile.LogoB=images[1]; tile.Invalidate();
+    }
+
+    private const TextFormatFlags LabLine = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+        TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+
+    private static void LabSurface(Graphics graphics, Rectangle bounds, Color top, Color bottom, Color outline)
+    {
+        if(bounds.Width<2||bounds.Height<2) return;
+        graphics.SmoothingMode=SmoothingMode.AntiAlias;
+        bounds.Inflate(-1,-1);
+        using(var shape=Rounded(bounds,12))
+        using(var gradient=new LinearGradientBrush(bounds,top,bottom,15F))
+        using(var pen=new Pen(outline))
+        {
+            graphics.FillPath(gradient,shape);
+            graphics.DrawPath(pen,shape);
+        }
+    }
+
+    private sealed class LabMatchCard : Button
+    {
+        internal string TeamA, TeamB, OddsA, OddsB, Phase, Meta, Footer;
+        internal bool Live, Selected, Hero;
+        internal Font MetaFont;
+        internal Image LogoA, LogoB;
+        internal LabMatchCard(){ DoubleBuffered=true; Cursor=Cursors.Hand; }
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            var g=args.Graphics;
+            g.Clear(Hero?Canvas:Rail);
+            bool hot=ClientRectangle.Contains(PointToClient(Cursor.Position));
+            LabSurface(g,ClientRectangle,Hero?Color.FromArgb(29,35,59):Selected?Active:hot?Raised:Card,
+                Hero?Color.FromArgb(43,23,44):Card,Selected||Focused?Violet:CardBorder);
+            if(Width<75) return;
+            if(Hero)
+            {
+                TextRenderer.DrawText(g,(Live?"● ":"")+Phase,MetaFont,new Rectangle(15,9,Width-30,21),Live?Accent:Violet,LabLine);
+                TextRenderer.DrawText(g,Meta??"",MetaFont,new Rectangle(15,31,Width-30,19),Muted,LabLine);
+                int half=(Width-42)/2;
+                HeroSide(g,TeamA,OddsA,LogoA,Cyan,15,half);
+                HeroSide(g,TeamB,OddsB,LogoB,Amber,half+27,half);
+                TextRenderer.DrawText(g,Footer??"Odds da série · Polymarket",MetaFont,new Rectangle(15,102,Width-30,18),Footer==null?Muted:Cyan,LabLine);
+            }
+            else
+            {
+                QueueSide(g,TeamA,OddsA,LogoA,8,Cyan);
+                QueueSide(g,TeamB,OddsB,LogoB,34,Amber);
+            }
+        }
+        private void HeroSide(Graphics g,string team,string odd,Image logo,Color hue,int x,int width)
+        {
+            MatchTile.DrawLogo(g,logo,team,x,64,30);
+            TextRenderer.DrawText(g,team,Font,new Rectangle(x+38,55,Math.Max(20,width-90),43),Ink,LabLine);
+            TextRenderer.DrawText(g,odd,Font,new Rectangle(x+width-48,55,48,43),hue,LabLine|TextFormatFlags.Right);
+        }
+        private void QueueSide(Graphics g,string team,string odd,Image logo,int y,Color hue)
+        {
+            MatchTile.DrawLogo(g,logo,team,10,y+3,16);
+            TextRenderer.DrawText(g,team,MetaFont,new Rectangle(33,y,Math.Max(1,Width-78),22),Ink,LabLine);
+            TextRenderer.DrawText(g,odd,MetaFont,new Rectangle(Width-43,y,34,22),hue,LabLine|TextFormatFlags.Right);
+        }
+    }
+
+    private sealed class LabNote : Control
+    {
+        internal string Body;
+        internal Font BodyFont;
+        internal Color Hue;
+        private const TextFormatFlags Wrapped=TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl|TextFormatFlags.NoPadding;
+        internal LabNote(){ DoubleBuffered=true; }
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if(BodyFont==null||Width<=60) return;
+            int height=TextRenderer.MeasureText(Body,BodyFont,new Size(Width-40,Int32.MaxValue),Wrapped).Height+58;
+            if(Height!=height) Height=height;
+        }
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            var g=args.Graphics;
+            g.Clear(Canvas);
+            LabSurface(g,ClientRectangle,Raised,Card,CardBorder);
+            TextRenderer.DrawText(g,Text,Font,new Rectangle(17,9,Math.Max(1,Width-34),25),Hue,LabLine);
+            TextRenderer.DrawText(g,Body,BodyFont,new Rectangle(17,42,Math.Max(1,Width-34),Math.Max(1,Height-52)),Ink,Wrapped);
+        }
+    }
+
+    private sealed class LabFlowChart : Control
+    {
+        internal string TeamA,TeamB;
+        internal double A,B;
+        internal Font MetaFont;
+        internal LabFlowChart(){ DoubleBuffered=true; }
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            var g=args.Graphics;
+            g.Clear(Canvas);
+            LabSurface(g,ClientRectangle,Color.FromArgb(21,35,44),Card,CardBorder);
+            if(Width<80) return;
+            TextRenderer.DrawText(g,Text,Font,new Rectangle(16,9,Width-32,25),Cyan,LabLine);
+            if(A+B<=0)
+            {
+                TextRenderer.DrawText(g,"Sem compras recentes atribuídas aos dois times.",MetaFont,
+                    new Rectangle(16,44,Width-32,30),Muted,LabLine);
+                return;
+            }
+            int usable=Width-34, first=(int)Math.Round(usable*A/(A+B));
+            using(var a=new SolidBrush(Cyan)) using(var b=new SolidBrush(Amber))
+            {
+                g.FillRectangle(a,17,43,first,8);
+                g.FillRectangle(b,17+first,43,usable-first,8);
+            }
+            int half=usable/2;
+            TextRenderer.DrawText(g,TeamA+" · US$ "+A.ToString("N2",PtBr),MetaFont,new Rectangle(17,58,half,26),Cyan,LabLine);
+            TextRenderer.DrawText(g,TeamB+" · US$ "+B.ToString("N2",PtBr),MetaFont,new Rectangle(17+half,58,half,26),Amber,LabLine|TextFormatFlags.Right);
+        }
     }
 }

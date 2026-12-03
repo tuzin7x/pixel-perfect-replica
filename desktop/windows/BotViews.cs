@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Row = System.Collections.Generic.Dictionary<string, object>;
 
@@ -67,6 +68,15 @@ internal sealed partial class SevenXWindow
         return row.TryGetValue(key, out value) && value != null ? Convert.ToDouble(value, CultureInfo.InvariantCulture) : 0;
     }
 
+    private async void LoadTicketLogos(DailyTicket ticket, Row row)
+    {
+        Image[] images = await System.Threading.Tasks.Task.WhenAll(TeamImage(Cell(row,"logo1")), TeamImage(Cell(row,"logo2")));
+        if (ticket.IsDisposed) return;
+        ticket.Logo1 = images[0];
+        ticket.Logo2 = images[1];
+        ticket.Invalidate();
+    }
+
     private void RenderBotDaily(Panel area, Row[] rows)
     {
         var root = BotStack(area);
@@ -87,19 +97,76 @@ internal sealed partial class SevenXWindow
         var shown = rows.Where(row => BoardDate(row, "opened_at") >= since || BoardDate(row, "closed_at") >= since).ToArray();
         var gains = new List<double> { 0 };
         foreach (Row row in settled) gains.Add(gains[gains.Count - 1] + BotNumber(row, "profit"));
-        var chart = new EquityChart { Values = gains.ToArray(), LabelFont = small, ValueFont = metric, Height = 222,
-            Caption = string.Format(PtBr, "{0} WIN  ·  {1} LOSS  ·  {2} SOLD  ·  {3} EM ABERTO", settled.Count(r=>Cell(r,"state")=="win"),
+        var chart = new EquityChart { Values = gains.ToArray(), LabelFont = small, ValueFont = metric, Height = settled.Length > 0 ? 186 : 120,
+            Caption = string.Format(PtBr, "{0} vitórias  ·  {1} perdas  ·  {2} vendas  ·  {3} em aberto", settled.Count(r=>Cell(r,"state")=="win"),
               settled.Count(r=>Cell(r,"state")=="loss"),settled.Count(r=>Cell(r,"state")=="sell"),shown.Count(r=>Cell(r,"state")=="open")) };
         AddSized(root, chart);
-        foreach (Row row in shown)
+        foreach (Row row in shown.OrderByDescending(r=>BoardDate(r,"opened_at")))
         {
-            string result = BotLabel(Cell(row,"state"));
-            string subtitle = BotLabel(Cell(row,"mode")) + "  ·  " + Cell(row,"market") + " → " + Cell(row,"pick") + "  ·  odd " + Cell(row,"odds");
-            var button = BotRow(Cell(row,"fixture"), subtitle, result + (Cell(row,"state")=="open"?"":" · "+BotNumber(row,"profit").ToString("+0.00;-0.00;0.00",PtBr)+" USD"));
+            string state = Cell(row,"state"), a = Cell(row,"team1"), b = Cell(row,"team2");
+            string[] teams = Cell(row,"fixture").Split(new[] { " × " }, StringSplitOptions.None);
+            if (a == "–" && teams.Length > 0) a = teams[0];
+            if (b == "–" && teams.Length == 2) b = teams[1];
+            string odds = DecimalOdd(row);
+            string phase = BotLabel(Cell(row,"phase"));
+            if (phase == "–") phase = BotLabel(Cell(row,"mode"));
+            var button = new DailyTicket {
+                Team1 = a, Team2 = b, Pick = Cell(row,"pick"), Meta = phase + " · " + Cell(row,"market"),
+                Odd = odds, Status = state=="win"?"Ganhou":state=="loss"?"Perdeu":state=="sell"?"Vendeu":"Aberta",
+                Profit = state=="open"?"":BotNumber(row,"profit").ToString("+0.00;-0.00;0.00",PtBr)+" USD",
+                Tone = state=="win"?Green:state=="loss"?Red:state=="sell"?Violet:Muted,
+                Font = strong, SecondaryFont = small, Height = 69,
+                AccessibleName = a+" × "+b+" · "+Cell(row,"pick")+" · odd "+odds+" · "+BotLabel(state),
+                Text = a+" × "+b
+            };
             button.Click += delegate { ShowBotReasons(row); };
             AddSized(root, button);
+            LoadTicketLogos(button, row);
         }
         if (!shown.Any()) AddSized(root, Caption("Nenhuma entrada da banca neste período.", small, Muted));
+    }
+
+    private static string DecimalOdd(Row row, string field="odds")
+    {
+        double odds = BotNumber(row, field);
+        return odds > 1 && !Double.IsInfinity(odds) ? odds.ToString("0.00", CultureInfo.InvariantCulture) : "–";
+    }
+
+    private sealed class DailyTicket : Button
+    {
+        internal string Team1, Team2, Pick, Meta, Odd, Status, Profit;
+        internal Color Tone;
+        internal Font SecondaryFont;
+        internal Image Logo1, Logo2;
+        internal DailyTicket() { DoubleBuffered = true; Cursor = Cursors.Hand; }
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            Graphics g = args.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Canvas);
+            using (var shape = Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 10))
+            using (var fill = new SolidBrush(ClientRectangle.Contains(PointToClient(Cursor.Position)) ? Raised : Card))
+            using (var edge = new Pen(Focused ? Violet : CardBorder))
+            {
+                g.FillPath(fill, shape);
+                g.DrawPath(edge, shape);
+            }
+            const TextFormatFlags text = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+            int pickX = Math.Max(102, Width * 45 / 100);
+            int stateX = Math.Max(pickX + 80, Width - 134);
+            MatchTile.DrawLogo(g, Logo1, Team1, 11, 12, 17);
+            MatchTile.DrawLogo(g, Logo2, Team2, 11, 39, 17);
+            Draw(g, Team1, Font, Ink, 36, 8, pickX-46, text);
+            Draw(g, Team2, Font, Ink, 36, 35, pickX-46, text);
+            Draw(g, Pick, Font, Ink, pickX, 8, stateX-pickX-8, text);
+            Draw(g, "Odd "+Odd+" · "+Meta, SecondaryFont, Muted, pickX, 35, stateX-pickX-8, text);
+            Draw(g, Status, Font, Tone, stateX, Profit.Length==0?22:8, Width-stateX-21, text|TextFormatFlags.Right);
+            Draw(g, Profit, SecondaryFont, Tone, stateX, 35, Width-stateX-21, text|TextFormatFlags.Right);
+        }
+        private static void Draw(Graphics canvas, string value, Font font, Color tone, int x, int y, int width, TextFormatFlags flags)
+        {
+            if (width > 0) TextRenderer.DrawText(canvas, value, font, new Rectangle(x,y,width,22), tone, flags);
+        }
     }
 
     private sealed class EquityChart : Control
@@ -112,15 +179,16 @@ internal sealed partial class SevenXWindow
         {
             Graphics g = args.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Card);
+            g.Clear(Canvas);
+            LabSurface(g,ClientRectangle,Color.FromArgb(34,27,52),Card,CardBorder);
             double net = Values.Last();
             Color color = net < 0 ? Red : Green;
             using (Pen axis = new Pen(Line)) using(Pen path = new Pen(color, 2.5f))
             {
                 var bounds = new Rectangle(20, 108, Math.Max(1, Width - 40), Math.Max(1, Height - 128));
-                for (int i=0; i<=4; i++) g.DrawLine(axis,bounds.Left,bounds.Top+i*bounds.Height/4,bounds.Right,bounds.Top+i*bounds.Height/4);
                 if (Values.Length>=2)
                 {
+                    for (int i=0; i<=4; i++) g.DrawLine(axis,bounds.Left,bounds.Top+i*bounds.Height/4,bounds.Right,bounds.Top+i*bounds.Height/4);
                     double low = Math.Min(-1, Values.Min()), high = Math.Max(1, Values.Max());
                     var points = new List<PointF>();
                     for (int i=0;i<Values.Length;i++)
@@ -176,6 +244,104 @@ internal sealed partial class SevenXWindow
         if (rows.Length==0) AddSized(root,Caption("Nenhuma partida disponível nesta lista.",small,Muted));
     }
 
+    private void RenderSectionCards(Panel area, Section section, Page page, Row[] rows, SevenXApi session, int version, int offset)
+    {
+        var root=BotStack(area);
+        var tools=Flow(false); tools.Height=34; tools.Dock=DockStyle.None;
+        var find=new TextBox { Width=216,BorderStyle=BorderStyle.FixedSingle,BackColor=Raised,ForeColor=Ink,
+            AccessibleName="Filtrar "+page.Title,Margin=new Padding(0,2,12,0) };
+        var count=Caption("",small,Muted);
+        tools.Controls.Add(find);
+        if(Pages.AllowsPaging(page))
+        {
+            var before=Compact("Anterior",false); before.Enabled=offset>0;
+            var after=Compact("Próxima",false); after.Enabled=rows.Length>Pages.PageSize;
+            before.Click+=async delegate{await Navigate(section,page,Math.Max(0,offset-Pages.PageSize));};
+            after.Click+=async delegate{await Navigate(section,page,offset+Pages.PageSize);};
+            tools.Controls.AddRange(new Control[]{before,after});
+            rows=rows.Take(Pages.PageSize).ToArray();
+        }
+        tools.Controls.Add(count);
+        AddSized(root,tools);
+        visibleSearch=find;
+        var records=new List<Tuple<Control,string>>();
+        foreach(Row row in rows)
+        {
+            Control item;
+            if(page==Pages.Bot)
+            {
+                string a=Cell(row,"team1"), b=Cell(row,"team2"), category=BotLabel(Cell(row,"category"));
+                var game=new LabMatchCard { TeamA=a, TeamB=b, OddsA="", OddsB="", Hero=true, Font=strong, MetaFont=small,
+                    Phase=BotLabel(Cell(row,"mode"))+" · "+category, Meta=FormatValue(row,"observed_at"), Live=Cell(row,"mode")=="live",
+                    Footer="Ver evidências  ›", Height=123, Text=a+" × "+b, AccessibleName=a+" contra "+b+", "+category+", ver evidências" };
+                game.Click+=delegate{ShowBotReasons(row);};
+                item=game; AddSized(root,game); LoadLabLogos(game,row);
+            }
+            else
+            {
+                string title, body;
+                Color hue=SectionColor(section);
+                if(page==Pages.Alerts)
+                {
+                    title=(Unread(row)?"●  ":"")+Cell(row,"title");
+                    body=FormatValue(row,"created_at")+"\n"+Cell(row,"body");
+                    if(!Unread(row)) hue=Muted;
+                }
+                else if(page==Pages.DataStatus)
+                {
+                    title=Cell(row,"source");
+                    body=FormatValue(row,"status")+"   ·   "+FormatValue(row,"records")+" registros\nÚltima atualização: "+FormatValue(row,"checked_at");
+                }
+                else
+                {
+                    bool trade=page==Pages.Movements;
+                    title=Cell(row,"outcome");
+                    string price=BotNumber(row,trade?"price":"avg_price").ToString("0.00",PtBr);
+                    string value=trade?"US$ "+BotNumber(row,"value_usd").ToString("N2",PtBr):"Resultado US$ "+BotNumber(row,"realized_pnl").ToString("+0.00;-0.00;0.00",PtBr);
+                    body=trade?Cell(row,"side")+"   ·   "+value+"   ·   Preço "+price+"\n"+FormatValue(row,"timestamp"):
+                        Cell(row,"position_status")+"   ·   "+value+"   ·   Preço médio "+price+"\n"+FormatValue(row,"last_update_at");
+                    if(!trade&&BotNumber(row,"realized_pnl")<0||trade&&Cell(row,"side").Equals("sell",StringComparison.OrdinalIgnoreCase))hue=Red;
+                }
+                var note=new LabNote { Text=title, Body=body, Hue=hue, Font=strong, BodyFont=regular, Height=85,
+                    AccessibleName=title+" · "+body };
+                if(page==Pages.Alerts&&Unread(row))
+                {
+                    var button=Compact("Marcar como lida",false);
+                    button.Click+=async delegate
+                    {
+                        button.Enabled=false;
+                        try { await session.MarkRead(Cell(row,"id")); if(version==requestVersion)await Task.WhenAll(Navigate(Alerts,Pages.Alerts),PollAlerts()); }
+                        catch(Exception error) { if(!note.IsDisposed){note.Body=Explain(error);note.Invalidate();} if(!button.IsDisposed)button.Enabled=true; }
+                    };
+                    var group=Flow(true); group.Dock=DockStyle.None; group.Height=119;
+                    note.Margin=new Padding(0,0,0,3); group.Controls.Add(note); group.Controls.Add(button);
+                    Action fit=()=>{note.Width=group.Width;group.Height=note.Height+33;};
+                    group.SizeChanged+=delegate{fit();};
+                    AddSized(root,group); fit();
+                    item=group;
+                }
+                else { item=note; AddSized(root,note); }
+            }
+            records.Add(Tuple.Create(item,string.Join(" ",page.Columns.Select(column=>FormatValue(row,column.Key)))));
+        }
+        Action filter=delegate
+        {
+            string term=find.Text.Trim();
+            int shown=0;
+            root.SuspendLayout();
+            foreach(var result in records)
+            {
+                bool matches=term.Length==0||PtBr.CompareInfo.IndexOf(result.Item2,term,CompareOptions.IgnoreCase|CompareOptions.IgnoreNonSpace)>=0;
+                result.Item1.Visible=matches;
+                if(matches)shown++;
+            }
+            count.Text=shown+(shown==1?" registro":" registros");
+            root.ResumeLayout(true);
+        };
+        find.TextChanged+=delegate{filter();};
+        filter();
+    }
+
     private void RenderBotWallets(Panel area, Row[] rows, int offset, bool more)
     {
         var root=BotStack(area);
@@ -210,5 +376,72 @@ internal sealed partial class SevenXWindow
         };
         filter.Text=botWalletSearch;
         if (cards.Count==0) AddSized(root,Caption("Nenhuma carteira disponível.",small,Muted));
+    }
+
+    private void RenderEliteCards(Panel area,Page page,Row[] rows,SevenXApi session,int version,int offset)
+    {
+        bool suggestions=page==Pages.SimilarWallets;
+        var root=BotStack(area);
+        var message=Caption("",small,Muted);
+        if(!suggestions)
+        {
+            var actions=Flow(false); actions.Dock=DockStyle.None; actions.Height=38;
+            var address=new TextBox { Width=244,AccessibleName="Endereço 0x da carteira",BackColor=Raised,
+                ForeColor=Ink,Margin=new Padding(0,3,10,0) };
+            SendMessage(address.Handle,0x1501,new IntPtr(1),"Endereço 0x da carteira");
+            var add=Compact("Adicionar carteira",true);
+            add.Click+=async delegate {await AddEliteCard(session,version,add,address.Text.Trim(),message);};
+            actions.Controls.AddRange(new Control[]{address,add});
+            AddSized(root,actions); AddSized(root,message);
+        }
+        else AddSized(root,message);
+        if(Pages.AllowsPaging(page)&&(offset>0||rows.Length>Pages.PageSize))
+        {
+            var pager=Flow(false);pager.Dock=DockStyle.None;pager.Height=34;
+            var before=Compact("Anterior",false);before.Enabled=offset>0;
+            var after=Compact("Próxima",false);after.Enabled=rows.Length>Pages.PageSize;
+            before.Click+=async delegate{await Navigate(Fixers,page,Math.Max(0,offset-Pages.PageSize));};
+            after.Click+=async delegate{await Navigate(Fixers,page,offset+Pages.PageSize);};
+            pager.Controls.AddRange(new Control[]{before,after});AddSized(root,pager);
+        }
+        foreach(Row row in rows.Take(Pages.PageSize))
+        {
+            string address=Cell(row,"address");
+            if(!System.Text.RegularExpressions.Regex.IsMatch(address,"^0x[0-9a-fA-F]{40}$"))continue;
+            string nick=Cell(row,"name");
+            string shortAddress=address.Substring(0,8)+"…"+address.Substring(address.Length-5);
+            string body=suggestions?"Similaridade "+Cell(row,"score")+"/100 · "+Cell(row,"shared_markets")+" mercados em comum":
+                (Cell(row,"note")=="–"?"Adicionada "+FormatValue(row,"created_at"):Cell(row,"note"));
+            var card=BotRow(nick=="–"?shortAddress:nick+"  ·  "+shortAddress,body,"Ver perfil na Polymarket  ↗");
+            card.ForeColor=suggestions?Violet:Amber;
+            card.Click+=delegate
+            {
+                try{Process.Start(new ProcessStartInfo("https://polymarket.com/profile/"+address){UseShellExecute=true});}
+                catch{if(!message.IsDisposed)message.Text="Não foi possível abrir o perfil.";}
+            };
+            AddSized(root,card);
+            if(suggestions)
+            {
+                var add=Compact("Adicionar à elite",false);
+                add.Click+=async delegate{await AddEliteCard(session,version,add,address,message);};
+                root.Controls.Add(add);
+            }
+        }
+        if(rows.Length==0) AddSized(root,Caption("Nenhuma carteira nesta lista.",small,Muted));
+    }
+
+    private async Task AddEliteCard(SevenXApi session,int version,Button button,string address,Label message)
+    {
+        if(!System.Text.RegularExpressions.Regex.IsMatch(address,"^0x[0-9a-fA-F]{40}$"))
+        { message.Text="Informe um endereço 0x válido.";return; }
+        button.Enabled=false;
+        try
+        {
+            await session.AddEliteWallet(address);
+            pageCache.Clear();
+            if(version==requestVersion)await Navigate(Fixers,Pages.Elite);
+        }
+        catch(Exception error){if(!message.IsDisposed)message.Text=Explain(error);}
+        finally{if(!button.IsDisposed)button.Enabled=true;}
     }
 }

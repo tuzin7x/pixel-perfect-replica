@@ -17,10 +17,10 @@ using Row = System.Collections.Generic.Dictionary<string, object>;
 
 internal sealed partial class SevenXWindow : Form
 {
-    private static readonly Color Canvas = Color.FromArgb(10, 11, 13);
-    private static readonly Color Rail = Color.FromArgb(12, 12, 15);
-    private static readonly Color Card = Color.FromArgb(17, 18, 22);
-    private static readonly Color Raised = Color.FromArgb(26, 27, 33);
+    private static readonly Color Canvas = Color.FromArgb(12, 13, 19);
+    private static readonly Color Rail = Color.FromArgb(15, 16, 25);
+    private static readonly Color Card = Color.FromArgb(20, 21, 31);
+    private static readonly Color Raised = Color.FromArgb(30, 31, 44);
     private static readonly Color Line = Color.FromArgb(36, 37, 43);
     private static readonly Color Ink = Color.FromArgb(246, 245, 248);
     private static readonly Color Muted = Color.FromArgb(167, 168, 180);
@@ -28,6 +28,8 @@ internal sealed partial class SevenXWindow : Form
     private static readonly Color Violet = Color.FromArgb(198, 164, 255);
     private static readonly Color Active = Color.FromArgb(43, 16, 24);
     private static readonly Color Green = Color.FromArgb(124, 230, 183);
+    private static readonly Color Cyan = Color.FromArgb(101, 219, 249);
+    private static readonly Color Amber = Color.FromArgb(255, 185, 112);
     private static readonly Color Red = Color.FromArgb(255, 156, 175);
     private static readonly Color CardBorder = Color.FromArgb(42, 43, 50);
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
@@ -634,35 +636,41 @@ internal sealed partial class SevenXWindow : Form
         pageOffset = offset;
         visibleData = null;
         visibleSearch = null;
+        Color hue = SectionColor(section);
         foreach (KeyValuePair<Section, Button> link in links)
         {
-            link.Value.BackColor = link.Key == section ? Active : Rail;
-            link.Value.ForeColor = link.Key == section ? Ink : Muted;
-            link.Value.FlatAppearance.BorderColor = link.Key == section ? Accent : Rail;
+            link.Value.BackColor = link.Key == section ? Blend(Rail,hue,.19) : Rail;
+            link.Value.ForeColor = link.Key == section ? hue : Muted;
+            link.Value.FlatAppearance.BorderColor = link.Key == section ? Blend(Rail,hue,.65) : Rail;
+            link.Value.FlatAppearance.MouseOverBackColor = Blend(Rail,SectionColor(link.Key),.17);
             link.Value.FlatAppearance.BorderSize = link.Key == section ? 1 : 0;
         }
         int version = ++requestVersion;
         SevenXApi session = api;
         Panel host = body;
         TableLayoutPanel view = CreateLayout(1, section.Tabs.Length > 1 ? 3 : 2);
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 63 : 87));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 65 : 91));
         if (section.Tabs.Length > 1) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         TableLayoutPanel heading = CreateLayout(1, 1);
         heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var headingFrame = new SectionHeader { Dock=DockStyle.Fill, Hue=hue, Margin=new Padding(0,0,0,7) };
         FlowLayoutPanel copy = Flow(true);
+        copy.BackColor=Color.Transparent;
+        copy.Padding=new Padding(14,section==Home?7:6,9,4);
         Label label = Caption(section.Name, title, Ink);
         label.Margin = new Padding(0, 0, 0, 4);
         if (section != Home)
         {
-            Label eyebrow = Caption(section.Symbol + "  " + section.Name.ToUpper(PtBr), small, Accent);
+            Label eyebrow = Caption(section.Symbol + "  " + section.Name.ToUpper(PtBr), small, hue);
             eyebrow.Margin = new Padding(0, 0, 0, 3);
             copy.Controls.Add(eyebrow);
             label.Text = page.Title;
         }
         copy.Controls.Add(label);
         if (section != Home) copy.Controls.Add(Caption(page.Detail, small, Muted));
-        heading.Controls.Add(copy, 0, 0);
+        headingFrame.Controls.Add(copy);
+        heading.Controls.Add(headingFrame,0,0);
         view.Controls.Add(heading, 0, 0);
         if (section.Tabs.Length > 1)
         {
@@ -670,6 +678,12 @@ internal sealed partial class SevenXWindow : Form
             foreach (Page tab in section.Tabs)
             {
                 Button item = Compact(tab.Title, tab == page);
+                if(tab==page) {
+                    item.BackColor=Blend(Card,hue,.17); item.ForeColor=hue;
+                    item.FlatAppearance.MouseOverBackColor=Blend(Card,hue,.25);
+                    item.FlatAppearance.BorderColor=Blend(Card,hue,.5);
+                    item.FlatAppearance.BorderSize=1;
+                }
                 item.AccessibleName = tab.Title;
                 item.Click += async delegate { await Navigate(section, tab); };
                 tabs.Controls.Add(item);
@@ -678,7 +692,7 @@ internal sealed partial class SevenXWindow : Form
         }
         Panel area = section == Home
             ? new Panel { BackColor = Canvas }
-            : new RoundPanel(14) { Surface = Card, Outline = CardBorder, Padding = new Padding(8) };
+            : new RoundPanel(14) { Surface = Card, Outline = Blend(CardBorder,hue,.17), Padding = new Padding(8) };
         area.Dock = DockStyle.Fill;
         area.Margin = new Padding(0, 0, 0, 8);
         visibleArea = area;
@@ -747,6 +761,16 @@ internal sealed partial class SevenXWindow : Form
             if (page == Pages.BotDaily) { RenderBotDaily(area, rows); return; }
             if (page == Pages.BotFinished || page == Pages.BotMarkets) { RenderBotMatches(area, rows, page == Pages.BotMarkets); return; }
             if (page == Pages.Wallets) { RenderBotWallets(area, rows.Take(Pages.PageSize).ToArray(), offset, rows.Length > Pages.PageSize); return; }
+            if (page == Pages.Bot || page == Pages.Alerts || page == Pages.Movements || page == Pages.Positions || page == Pages.DataStatus)
+            {
+                RenderSectionCards(area,section,page,rows,session,version,offset);
+                return;
+            }
+            if (page == Pages.Elite || page == Pages.SimilarWallets)
+            {
+                RenderEliteCards(area,page,rows,session,version,offset);
+                return;
+            }
             if (page == Pages.Fix && rows.Length > 0)
             {
                 RenderFixWorkspace(area, rows.Take(Pages.PageSize).ToArray(), offset, rows.Length > Pages.PageSize);
@@ -1422,6 +1446,53 @@ internal sealed partial class SevenXWindow : Form
         }
     }
 
+    private static Color Blend(Color background, Color foreground, double amount)
+    {
+        return Color.FromArgb(
+            (int)Math.Round(background.R + (foreground.R-background.R)*amount),
+            (int)Math.Round(background.G + (foreground.G-background.G)*amount),
+            (int)Math.Round(background.B + (foreground.B-background.B)*amount));
+    }
+
+    private static Color SectionColor(Section section)
+    {
+        if(section==Home) return Accent;
+        if(section==Games) return Cyan;
+        if(section==Operations) return Green;
+        if(section==Alerts) return Amber;
+        if(section==Fixers) return Violet;
+        return Color.FromArgb(174,187,255);
+    }
+
+    private sealed class SectionHeader : Panel
+    {
+        internal Color Hue;
+        internal SectionHeader(){ DoubleBuffered=true; }
+        protected override void OnPaintBackground(PaintEventArgs args)
+        {
+            var g=args.Graphics;
+            g.Clear(Canvas);
+            if(Width<3||Height<3) return;
+            var bounds=new Rectangle(0,0,Width-1,Height-1);
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            using(var region=Rounded(bounds,12))
+            using(var fill=new LinearGradientBrush(bounds,Blend(Card,Hue,.15),Canvas,18F))
+            using(var line=new Pen(Blend(CardBorder,Hue,.23)))
+            {
+                g.FillPath(fill,region);
+                var state=g.Save();
+                g.SetClip(region,CombineMode.Intersect);
+                using(var circle=new Pen(Blend(Card,Hue,.22)))
+                {
+                    g.DrawEllipse(circle,Width-91,-42,128,128);
+                    g.DrawEllipse(circle,Width-114,-62,174,174);
+                }
+                g.Restore(state);
+                g.DrawPath(line,region);
+            }
+        }
+    }
+
     private sealed class SurfacePanel : Panel
     {
         internal SurfacePanel() { DoubleBuffered = true; }
@@ -1509,13 +1580,21 @@ internal sealed partial class SevenXWindow : Form
             using (SolidBrush brush = new SolidBrush(fill))
             {
                 args.Graphics.FillPath(brush, shape);
+                if (FlatAppearance.BorderSize > 0)
+                    using (Pen edge = new Pen(FlatAppearance.BorderColor)) args.Graphics.DrawPath(edge, shape);
                 if (Focused && ShowFocusCues)
                     using (Pen focus = new Pen(Violet)) args.Graphics.DrawPath(focus, shape);
             }
             Rectangle text = new Rectangle(Padding.Left, 0, Math.Max(0, Width - Padding.Horizontal), Height);
             TextFormatFlags alignment = TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
-            TextRenderer.DrawText(args.Graphics, Text, Font, text, Enabled ? ForeColor : Muted,
-                alignment | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            var flags=alignment|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+            string[] lines=Height>=60?Text.Split('\n'):new[]{Text};
+            int lineHeight=Math.Min(21,Height/lines.Length);
+            for(int i=0;i<lines.Length;i++)
+            {
+                var line=lines.Length==1?text:new Rectangle(text.X,(Height-lineHeight*lines.Length)/2+i*lineHeight,text.Width,lineHeight);
+                TextRenderer.DrawText(args.Graphics,lines[i],Font,line,Enabled&&i==0?ForeColor:Muted,flags);
+            }
         }
     }
 

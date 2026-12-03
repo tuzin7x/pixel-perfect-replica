@@ -1,19 +1,23 @@
 BEGIN;
 
+DROP FUNCTION IF EXISTS public.sevenx_bot_app_feed(text,uuid);
+DROP FUNCTION IF EXISTS native_7x.bot_app_feed(text,uuid);
 CREATE OR REPLACE FUNCTION native_7x.bot_app_feed(p_mode text,p_fixture uuid)
-RETURNS TABLE(id uuid,observed_at timestamptz,mode text,team1 text,team2 text,category text,reason text)
+RETURNS TABLE(id uuid,observed_at timestamptz,mode text,team1 text,team2 text,category text,reason text,logo1 text,logo2 text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 BEGIN
   PERFORM native_7x.enforce_approval();
   IF p_mode IS NOT NULL AND p_mode NOT IN ('pre_match','live','fix') THEN RETURN; END IF;
   RETURN QUERY
   SELECT d.match_id,d.observed_at,d.mode,a.name,b.name,d.category,
-    coalesce(explanations.text,'Aguardando dados suficientes para esta análise.')
+    coalesce(explanations.text,'Aguardando dados suficientes para esta análise.'),la.file_name,lb.file_name
   FROM (
     SELECT DISTINCT ON (r.match_id,r.mode) r.* FROM public.sevenx_bot_decisions r
     WHERE (p_mode IS NULL OR r.mode=p_mode) AND (p_fixture IS NULL OR r.match_id=p_fixture)
     ORDER BY r.match_id,r.mode,r.observed_at DESC,r.bucket DESC
   ) d JOIN public.teams a ON a.id=d.team1_id JOIN public.teams b ON b.id=d.team2_id
+  LEFT JOIN native_7x.cito_team_art la ON la.team_id=d.team1_id
+  LEFT JOIN native_7x.cito_team_art lb ON lb.team_id=d.team2_id
   LEFT JOIN LATERAL (
     SELECT string_agg(e->>'description',E'\n' ORDER BY ord) text
     FROM jsonb_array_elements(coalesce(d.details->'evidence','[]'::jsonb)) WITH ORDINALITY AS item(e,ord)
@@ -25,7 +29,7 @@ REVOKE ALL ON FUNCTION native_7x.bot_app_feed(text,uuid) FROM PUBLIC,anon,authen
 GRANT EXECUTE ON FUNCTION native_7x.bot_app_feed(text,uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.sevenx_bot_app_feed(p_mode text DEFAULT NULL,p_fixture uuid DEFAULT NULL)
-RETURNS TABLE(id uuid,observed_at timestamptz,mode text,team1 text,team2 text,category text,reason text)
+RETURNS TABLE(id uuid,observed_at timestamptz,mode text,team1 text,team2 text,category text,reason text,logo1 text,logo2 text)
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$ SELECT * FROM native_7x.bot_app_feed(p_mode,p_fixture) $$;
 REVOKE ALL ON FUNCTION public.sevenx_bot_app_feed(text,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.sevenx_bot_app_feed(text,uuid) TO authenticated;
@@ -95,8 +99,13 @@ CREATE OR REPLACE FUNCTION native_7x.bot_dashboard()
 RETURNS SETOF jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 BEGIN
   PERFORM native_7x.enforce_approval();
-  RETURN QUERY SELECT v FROM public.shared_cache c CROSS JOIN LATERAL jsonb_array_elements(c.payload) v
-    WHERE c.key='7x-native:bot-dashboard:v1';
+  RETURN QUERY SELECT v || jsonb_build_object('team1',ta.name,'team2',tb.name,'logo1',la.file_name,'logo2',lb.file_name)
+  FROM public.shared_cache c CROSS JOIN LATERAL jsonb_array_elements(c.payload) v
+  LEFT JOIN public.matches m ON m.id=CASE WHEN v->>'match_id' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    THEN (v->>'match_id')::uuid END
+  LEFT JOIN public.teams ta ON ta.id=m.team1_id LEFT JOIN public.teams tb ON tb.id=m.team2_id
+  LEFT JOIN native_7x.cito_team_art la ON la.team_id=m.team1_id LEFT JOIN native_7x.cito_team_art lb ON lb.team_id=m.team2_id
+  WHERE c.key='7x-native:bot-dashboard:v1';
 END;
 $$;
 REVOKE ALL ON FUNCTION native_7x.bot_dashboard() FROM PUBLIC,anon,authenticated;
@@ -114,12 +123,16 @@ BEGIN
   SELECT jsonb_build_object('id',m.id,'team1',a.name,'team2',b.name,'score1',m.team1_score,'score2',m.team2_score,
     'logo1',logo_a.file_name,'logo2',logo_b.file_name,'tournament',t.name,'format',m.format,'status',m.status,
     'at',coalesce(ending.ended_at,m.scheduled_at),'market_count',coalesce(jsonb_array_length(s.poly_books),0),
-    'reason',explanation.notes,'category',last.category)
+    'reason',explanation.notes,'category',last.category,
+    'odds1',CASE WHEN book.market_status='open' THEN book.team1_odds END,
+    'odds2',CASE WHEN book.market_status='open' THEN book.team2_odds END)
   FROM public.matches m JOIN public.teams a ON a.id=m.team1_id JOIN public.teams b ON b.id=m.team2_id
   LEFT JOIN public.tournaments t ON t.id=m.tournament_id
   LEFT JOIN native_7x.cito_team_art logo_a ON logo_a.team_id=m.team1_id
   LEFT JOIN native_7x.cito_team_art logo_b ON logo_b.team_id=m.team2_id
   LEFT JOIN native_7x.cito_polymarket_scope s ON s.match_id=m.id
+  LEFT JOIN native_7x.cito_live_odds book ON book.match_id=m.id AND book.market='h2h' AND book.provider='polymarket'
+    AND book.source_at>=now()-interval '5 minutes' AND m.status IN ('live','upcoming') AND p_market
   LEFT JOIN LATERAL (SELECT max(z.ends_at) ended_at FROM public.cito_webhook_events z
     WHERE z.linked_match_id=m.id AND z.event='cs2.match.completed' AND NOT coalesce(z.is_test,false)) ending ON m.status='finished'
   LEFT JOIN LATERAL (SELECT r.category,r.details FROM public.sevenx_bot_decisions r WHERE r.match_id=m.id
@@ -179,12 +192,16 @@ BEGIN
   RETURN QUERY SELECT jsonb_build_object('id',m.id,'team1',a.name,'team2',b.name,'tournament',t.name,'stage',m.stage,
     'format',m.format,'status',m.status,'score1',m.team1_score,'score2',m.team2_score,'logo1',la.file_name,'logo2',lb.file_name,
     'market',s.condition_id,'fix',fix.payload,'telemetry',lc.context->'cito','prices',lc.context->'polymarket',
+    'odds1',CASE WHEN book.market_status='open' THEN book.team1_odds END,
+    'odds2',CASE WHEN book.market_status='open' THEN book.team2_odds END,
     'veto',veto.steps,'wallets',wallets.payload,'players',lineup.payload,'history',decisions.payload)
   FROM public.matches m JOIN public.teams a ON a.id=m.team1_id JOIN public.teams b ON b.id=m.team2_id
   LEFT JOIN public.tournaments t ON t.id=m.tournament_id
   LEFT JOIN native_7x.cito_team_art la ON la.team_id=m.team1_id LEFT JOIN native_7x.cito_team_art lb ON lb.team_id=m.team2_id
   LEFT JOIN native_7x.cito_polymarket_scope s ON s.match_id=m.id
   LEFT JOIN native_7x.bot_live_context lc ON lc.match_id=m.id
+  LEFT JOIN native_7x.cito_live_odds book ON book.match_id=m.id AND book.market='h2h' AND book.provider='polymarket'
+    AND book.source_at>=now()-interval '5 minutes' AND m.status IN ('live','upcoming')
   LEFT JOIN LATERAL (SELECT jsonb_build_object('score',z.score,'level',z.level,'reasons',z.reasons,'volume',z.total_usd,'at',z.as_of) payload
     FROM public.fix_snapshots z WHERE z.match_id=m.id ORDER BY z.as_of DESC LIMIT 1) fix ON true
   LEFT JOIN LATERAL (SELECT z.steps FROM public.cito_series_vetoes z WHERE z.match_id=m.id AND z.known_at<=now()
