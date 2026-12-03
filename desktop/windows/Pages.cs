@@ -7,8 +7,8 @@ internal static class Pages
     private const string MatchNames = "a:teams!matches_team1_id_fkey(name),b:teams!matches_team2_id_fkey(name)";
     private const string MatchColumns = "scheduled_at,status,team1_score,team2_score," + MatchNames;
     internal static readonly Page Matches = new Page("Partidas",
-        "matches?select=" + MatchColumns + "&order=scheduled_at.asc.nullslast,id.desc&limit=100",
-        "Agenda e jogos ao vivo", "scheduled_at", "Horário local", "a.name", "Time 1", "b.name", "Time 2",
+        "matches?select=" + MatchColumns + "&source_id=eq.cito&order=scheduled_at.asc.nullslast,id.desc&limit=100",
+        "Agenda CitoAPI de jogos com mercado na Polymarket", "scheduled_at", "Horário local", "a.name", "Time 1", "b.name", "Time 2",
         "status", "Estado", "team1_score", "Placar 1", "team2_score", "Placar 2");
     internal static readonly Page Results = new Page("Resultados",
         "matches?select=" + MatchColumns + "&status=eq.finished&order=scheduled_at.desc.nullslast,id.desc&limit=100",
@@ -37,7 +37,7 @@ internal static class Pages
         "created_at", "Registrada em", "team1", "Time 1", "team2", "Time 2", "probability", "Prob. time 1",
         "version", "Experimento", "outcome", "Resultado");
     internal static readonly Page Fix = new Page("Índice de fix",
-        "fix_snapshots?select=as_of,model_version,score,level,side,total_usd,match:matches(" + MatchNames + ")&order=as_of.desc,id.desc&limit=100",
+        "fix_snapshots?select=as_of,model_version,score,level,side,total_usd,reasons,match:matches(" + MatchNames + ")&order=as_of.desc,id.desc&limit=100",
         "Sinais do índice", "as_of", "Hora do sinal", "match.a.name", "Time 1", "match.b.name", "Time 2",
         "score", "Pontuação", "level", "Nível", "side", "Lado", "total_usd", "Volume (US$)");
     internal static readonly Page Simulation = new Page("Simulação fix",
@@ -47,6 +47,9 @@ internal static class Pages
         "wallet_addresses?select=alias,address,is_watched,last_activity_at&order=last_activity_at.desc.nullslast,id.desc&limit=100",
         "Carteiras acompanhadas pelo terminal", "alias", "Nome", "address", "Endereço",
         "is_watched", "Monitorada", "last_activity_at", "Última atividade");
+    internal static readonly Page Elite = new Page("Carteira elite",
+        "elite_wallets?select=address,note,created_at&order=created_at.desc,address.asc&limit=100",
+        "Carteiras marcadas na lista compartilhada", "address", "Carteira", "note", "Nota", "created_at", "Adicionada em");
     internal static readonly Page Movements = new Page("Movimentações",
         "wallet_trades?select=timestamp,side,outcome,price,value_usd,wallet:wallet_addresses(alias)&order=timestamp.desc,id.desc&limit=100",
         "Histórico do terminal", "timestamp", "Horário local", "wallet.alias", "Carteira", "side", "Lado",
@@ -61,6 +64,8 @@ internal static class Pages
     internal static readonly Page Teams = new Page("Times",
         "teams?select=name,short_name,country,updated_at&order=name.asc,id.asc", "Cadastro histórico de times",
         "name", "Nome", "short_name", "Sigla", "country", "País", "updated_at", "Atualizado em");
+    internal static readonly Page Ranking = new Page("Ranking mundial", "rpc/sevenx_cito_ranking",
+        "Edição mais recente do ranking mundial da CitoAPI", "rank_position", "Posição", "name", "Time", "ranking_date", "Edição");
     internal static readonly Page Tournaments = new Page("Campeonatos",
         "tournaments?select=name,tier,start_at,end_at,location,is_lan&order=start_at.desc.nullslast,id.desc", "Calendário e cadastro de campeonatos",
         "name", "Campeonato", "tier", "Categoria", "start_at", "Início", "end_at", "Fim", "location", "Local", "is_lan", "LAN");
@@ -75,13 +80,13 @@ internal static class Pages
     internal static readonly Page DataStatus = new Page("Fontes e histórico", "rpc/sevenx_data_status",
         "Volume de dados e última execução registrada na VPS", "source", "Fonte ou arquivo", "status", "Estado",
         "checked_at", "Último registro", "records", "Registros");
-    internal static readonly Page[] All = { Matches, Results, Maps, Teams, Tournaments, Elo, EloEstimates, EloArchive,
-        ML, MLRegistry, MLResearch, Fix, Simulation, Wallets, Movements, Positions, Alerts, DataStatus, Admin };
+    internal static readonly Page[] All = { Matches, Results, Maps, Teams, Ranking, Tournaments, Elo, EloEstimates, EloArchive,
+        ML, MLRegistry, MLResearch, Fix, Simulation, Elite, Wallets, Movements, Positions, Alerts, DataStatus, Admin };
     internal const int PageSize = 100;
 
     internal static bool AllowsPaging(Page page)
     {
-        return page != Simulation && page != EloEstimates && page != Admin && page != Alerts && page != DataStatus;
+        return page != Simulation && page != EloEstimates && page != Admin && page != Alerts && page != DataStatus && page != Ranking;
     }
 
     internal static string QueryFor(Page page, int? offset = null)

@@ -49,10 +49,14 @@ try {
     console.log(JSON.stringify({ ...result, eloFixtures: elo.predictions.length }));
   }
   if (job === "sync") {
-    const { runScheduledSync } = await import("../src/lib/scheduled-sync.server");
-    const response = await runScheduledSync("full", { budgetMs: 120_000 });
-    console.log(await response.text());
-    if (!response.ok) process.exitCode = 1;
+    const { syncNativeCitoMarkets } = await import("../src/lib/providers/cito-native-sync.server");
+    const preview = process.env.SEVENX_CITO_PREVIEW === "1";
+    const key = await readFile(join(credential, "cito-key"), "utf-8").catch(error => {
+      if (preview) return process.env.CITO_API_KEY ?? "";
+      if (error?.code === "ENOENT") throw new Error("Instale a chave CitoAPI do 7x antes de habilitar a importação.");
+      throw error;
+    });
+    console.log(JSON.stringify(await syncNativeCitoMarkets(db, key.trim(), preview)));
   }
   if (job === "ml") {
     const ml = await import("../src/lib/ml-platform.server");

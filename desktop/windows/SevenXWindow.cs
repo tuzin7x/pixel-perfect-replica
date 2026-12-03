@@ -15,20 +15,21 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Row = System.Collections.Generic.Dictionary<string, object>;
 
-internal sealed class SevenXWindow : Form
+internal sealed partial class SevenXWindow : Form
 {
-    private static readonly Color Canvas = Color.FromArgb(14, 12, 23);
-    private static readonly Color Rail = Color.FromArgb(19, 16, 31);
-    private static readonly Color Card = Color.FromArgb(25, 21, 40);
-    private static readonly Color Raised = Color.FromArgb(34, 28, 54);
-    private static readonly Color Line = Color.FromArgb(53, 44, 76);
-    private static readonly Color Ink = Color.FromArgb(245, 241, 255);
-    private static readonly Color Muted = Color.FromArgb(177, 164, 202);
+    private static readonly Color Canvas = Color.FromArgb(10, 11, 13);
+    private static readonly Color Rail = Color.FromArgb(12, 12, 15);
+    private static readonly Color Card = Color.FromArgb(17, 18, 22);
+    private static readonly Color Raised = Color.FromArgb(26, 27, 33);
+    private static readonly Color Line = Color.FromArgb(36, 37, 43);
+    private static readonly Color Ink = Color.FromArgb(246, 245, 248);
+    private static readonly Color Muted = Color.FromArgb(167, 168, 180);
+    private static readonly Color Accent = Color.FromArgb(255, 77, 111);
     private static readonly Color Violet = Color.FromArgb(198, 164, 255);
-    private static readonly Color Active = Color.FromArgb(59, 38, 94);
+    private static readonly Color Active = Color.FromArgb(43, 16, 24);
     private static readonly Color Green = Color.FromArgb(124, 230, 183);
     private static readonly Color Red = Color.FromArgb(255, 156, 175);
-    private static readonly Color CardBorder = Color.FromArgb(69, 57, 101);
+    private static readonly Color CardBorder = Color.FromArgb(42, 43, 50);
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private readonly Font regular = new Font("Segoe UI", 10);
     private readonly Font small = new Font("Segoe UI", 9);
@@ -58,6 +59,10 @@ internal sealed class SevenXWindow : Form
     private TextBox visibleSearch;
     private string visibleData;
     private int pageOffset;
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr option, string value);
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     private sealed class Section
     {
@@ -67,16 +72,17 @@ internal sealed class SevenXWindow : Form
         { Name = name; Subtitle = subtitle; Symbol = symbol; Tabs = tabs; }
     }
 
-    private static readonly Section Home = new Section("Início", "Acompanhe a agenda, os resultados e os alertas do 7x.", "⌂");
-    private static readonly Section Games = new Section("Partidas", "Agenda, resultados e arquivo competitivo de CS2.", "▤",
-        Pages.Matches, Pages.Results, Pages.Maps, Pages.Teams, Pages.Tournaments);
+    private static readonly Section Home = new Section("Ao vivo", "Partidas de CS2 com mercado na Polymarket.", "●");
+    private static readonly Section Games = new Section("Resultados", "Agenda, resultados e arquivo competitivo de CS2.", "▤",
+        Pages.Results, Pages.Matches, Pages.Maps, Pages.Teams, Pages.Ranking, Pages.Tournaments);
     private static readonly Section Predict = new Section("7x Predict", "Histórico de palpites e leitura dos modelos.", "↗",
         Pages.Elo, Pages.EloEstimates, Pages.EloArchive, Pages.ML, Pages.MLRegistry, Pages.MLResearch);
-    private static readonly Section Fixers = new Section("Fixers", "Índice de fix e desempenho das entradas simuladas.", "◈", Pages.Fix, Pages.Simulation);
+    private static readonly Section Fixers = new Section("Fixers", "Sinais por partida, entradas simuladas e carteiras acompanhadas.", "◈",
+        Pages.Fix, Pages.Simulation, Pages.Elite);
     private static readonly Section Operations = new Section("Operações", "Acompanhe carteiras e movimentações do terminal.", "▣", Pages.Wallets, Pages.Movements, Pages.Positions);
     private static readonly Section Alerts = new Section("Notificações", "Alertas vinculados à sua conta.", "◉", Pages.Alerts);
     private static readonly Section Settings = new Section("Ajustes", "Fontes, histórico de importação e aprovação de contas.", "⚙", Pages.DataStatus, Pages.Admin);
-    private static readonly Section[] Sections = { Home, Games, Predict, Fixers, Operations, Alerts, Settings };
+    private static readonly Section[] Sections = { Home, Games, Fixers, Operations, Predict, Alerts, Settings };
 
     internal SevenXWindow(Uri address, Func<SevenXApi> openSession = null)
     {
@@ -87,6 +93,17 @@ internal sealed class SevenXWindow : Form
         Size = new Size(1300, 820);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
+        KeyPreview = true;
+        KeyDown += delegate(object sender, KeyEventArgs e)
+        {
+            if (e.Control && e.KeyCode == Keys.K && dashboardSearch != null && !dashboardSearch.IsDisposed)
+            {
+                dashboardSearch.Focus();
+                dashboardSearch.SelectAll();
+                e.SuppressKeyPress = true;
+            }
+        };
+        HandleCreated += delegate { int dark = 1; DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int)); };
         Font = regular;
         BackColor = Canvas;
         ForeColor = Ink;
@@ -108,10 +125,10 @@ internal sealed class SevenXWindow : Form
     {
         Button button = new RoundButton { Text = label, Font = strong, AutoSize = true, Height = 42,
             Padding = new Padding(15, 0, 15, 0), Margin = new Padding(0, 0, 8, 0),
-            FlatStyle = FlatStyle.Flat, ForeColor = primary ? Canvas : Ink, BackColor = primary ? Violet : Raised,
+            FlatStyle = FlatStyle.Flat, ForeColor = Ink, BackColor = primary ? Active : Raised,
             UseVisualStyleBackColor = false, Cursor = Cursors.Hand };
         button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(225, 208, 255) : Active;
+        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(68, 25, 37) : Active;
         button.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(174, 130, 241) : Rail;
         return button;
     }
@@ -349,7 +366,7 @@ internal sealed class SevenXWindow : Form
         Clear(this);
         links.Clear();
         TableLayoutPanel shell = CreateLayout(2, 1);
-        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 232));
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 216));
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         TableLayoutPanel sidebar = CreateLayout(1, 3);
         sidebar.BackColor = Rail;
@@ -403,10 +420,8 @@ internal sealed class SevenXWindow : Form
         };
         profile.Controls.AddRange(new Control[] { email, signOut });
         sidebar.Controls.Add(profile, 0, 2);
-        RoundPanel sidebarFrame = new RoundPanel(18) { Dock = DockStyle.Fill, Surface = Rail,
-            Outline = CardBorder, Padding = new Padding(2), Margin = new Padding(10, 10, 0, 10) };
-        sidebarFrame.Controls.Add(sidebar);
-        shell.Controls.Add(sidebarFrame, 0, 0);
+        sidebar.Margin = new Padding(0, 0, 1, 0);
+        shell.Controls.Add(sidebar, 0, 0);
         TableLayoutPanel main = CreateLayout(1, 3);
         main.Padding = new Padding(26, 16, 26, 10);
         main.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
@@ -436,7 +451,25 @@ internal sealed class SevenXWindow : Form
             finally { if (!pin.IsDisposed) pin.Enabled = pin.Text != "Fixado"; }
         };
         bar.Controls.AddRange(new Control[] { notifications, alertCount, pin });
-        main.Controls.Add(bar, 0, 0);
+        var header = CreateLayout(2, 1);
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 47));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 53));
+        var searchFrame = new RoundPanel(13) { Dock = DockStyle.Top, Height = 36, Surface = Card,
+            Outline = CardBorder, Padding = new Padding(13, 8, 13, 5), Margin = new Padding(0, 0, 15, 0) };
+        dashboardSearch = new TextBox { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, BackColor = Card,
+            ForeColor = Ink, Font = regular, AccessibleName = "Buscar equipe, campeonato ou partida" };
+        SendMessage(dashboardSearch.Handle, 0x1501, new IntPtr(1), "Buscar equipe, campeonato ou partida…");
+        dashboardSearch.TextChanged += async delegate
+        {
+            boardQuery = dashboardSearch.Text.Trim();
+            selectedMatch = "";
+            if (active != Home) await Navigate(Home, null);
+            else if (visibleArea != null && !visibleArea.IsDisposed && !reading) RenderLiveBoard(visibleArea);
+        };
+        searchFrame.Controls.Add(dashboardSearch);
+        header.Controls.Add(searchFrame, 0, 0);
+        header.Controls.Add(bar, 1, 0);
+        main.Controls.Add(header, 0, 0);
         body = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
         main.Controls.Add(body, 0, 1);
         connection = Caption("●  Conectado à VPS", small, Green);
@@ -491,13 +524,15 @@ internal sealed class SevenXWindow : Form
         foreach (KeyValuePair<Section, Button> link in links)
         {
             link.Value.BackColor = link.Key == section ? Active : Rail;
-            link.Value.ForeColor = link.Key == section ? Violet : Muted;
+            link.Value.ForeColor = link.Key == section ? Ink : Muted;
+            link.Value.FlatAppearance.BorderColor = link.Key == section ? Accent : Rail;
+            link.Value.FlatAppearance.BorderSize = link.Key == section ? 1 : 0;
         }
         int version = ++requestVersion;
         SevenXApi session = api;
         Clear(body);
         TableLayoutPanel view = CreateLayout(1, section.Tabs.Length > 1 ? 3 : 2);
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 83));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 63 : 72));
         if (section.Tabs.Length > 1) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 51));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         TableLayoutPanel heading = CreateLayout(2, 1);
@@ -506,7 +541,8 @@ internal sealed class SevenXWindow : Form
         FlowLayoutPanel copy = Flow(true);
         Label label = Caption(section.Name, title, Ink);
         label.Margin = new Padding(0, 0, 0, 4);
-        copy.Controls.AddRange(new Control[] { label, Caption(section.Subtitle, regular, Muted) });
+        copy.Controls.Add(label);
+        if (section != Home) copy.Controls.Add(Caption(section.Subtitle, regular, Muted));
         heading.Controls.Add(copy, 0, 0);
         Button reload = Action("Atualizar", false);
         reload.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -564,16 +600,17 @@ internal sealed class SevenXWindow : Form
     {
         if (section == Home)
         {
-            Task<Row[]> matches = session.Read(Pages.QueryFor(Pages.Matches));
-            Task<Row[]> results = session.Read(Pages.Results.Query);
-            Task<Row[]> alerts = session.Read(Pages.Alerts.Query);
-            await Task.WhenAll(matches, results, alerts);
-            if (version == requestVersion && !IsDisposed && Changed(new[] { matches.Result, results.Result, alerts.Result }))
-                RenderHome(area, matches.Result, results.Result, alerts.Result);
+            await LoadLiveBoard(area, session, version);
             return;
         }
+        await UpdateRanking(session, version);
         Row[] rows = await session.Read(Pages.QueryFor(page, offset));
         if (version != requestVersion || IsDisposed || !Changed(rows)) return;
+        if (page == Pages.Fix && rows.Length > 0)
+        {
+            RenderFixWorkspace(area, rows.Take(Pages.PageSize).ToArray(), offset, rows.Length > Pages.PageSize);
+            return;
+        }
         string filter = visibleSearch == null ? "" : visibleSearch.Text;
         bool hasNext = Pages.AllowsPaging(page) && rows.Length > Pages.PageSize;
         RenderPage(area, section, page, hasNext ? rows.Take(Pages.PageSize).ToArray() : rows, session, version, offset, hasNext);
@@ -638,7 +675,7 @@ internal sealed class SevenXWindow : Form
         if (api == null || reading || pageOffset != 0 || visibleArea == null || visibleArea.IsDisposed ||
             visibleSearch != null && visibleSearch.Focused) return;
         double age = (DateTime.UtcNow - lastRead).TotalSeconds;
-        if (age < 3 || (!liveDirty && age < (liveConnected ? 60 : 15))) return;
+        if (age < (active == Home ? 1.5 : 3) || (!liveDirty && age < (liveConnected ? 30 : 10))) return;
         liveDirty = false;
         int version = requestVersion;
         reading = true;
@@ -655,6 +692,8 @@ internal sealed class SevenXWindow : Form
 
     private bool AffectsPage(string dataset)
     {
+        if (dataset == "cito_team_rank") { rankingChecked = DateTime.MinValue; return true; }
+        if (active == Home && dataset.StartsWith("cito_", StringComparison.Ordinal)) return true;
         if (active == Home || active == Games)
             return dataset == "matches" || dataset == "match_maps" || dataset == "liquipedia_map_results" || dataset == "teams" || dataset == "tournaments";
         if (active == Predict)
@@ -670,33 +709,7 @@ internal sealed class SevenXWindow : Form
     {
         if (connection == null || connection.IsDisposed) return;
         connection.ForeColor = Green;
-        connection.Text = liveConnected ? "●  Canal ao vivo da VPS" : "●  Consulta automática à VPS · 15 s";
-    }
-
-    private void RenderHome(Panel area, Row[] matches, Row[] results, Row[] alerts)
-    {
-        Clear(area);
-        area.BackColor = Canvas;
-        TableLayoutPanel home = CreateLayout(1, 2);
-        home.RowStyles.Add(new RowStyle(SizeType.Absolute, 137));
-        home.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        TableLayoutPanel metrics = MetricGrid();
-        AddMetric(metrics, 0, "Agenda", matches.Length.ToString(PtBr), "Partidas no radar", Games, Pages.Matches);
-        AddMetric(metrics, 1, "Resultados recentes", results.Length.ToString(PtBr), "Partidas encerradas na lista", Games, Pages.Results);
-        AddMetric(metrics, 2, "Notificações", alerts.Count(Unread).ToString(PtBr), "Alertas não lidos na lista", Alerts, Pages.Alerts);
-        home.Controls.Add(metrics, 0, 0);
-        RoundPanel latest = new RoundPanel(19) { Dock = DockStyle.Fill, Surface = Card,
-            Outline = CardBorder, Margin = new Padding(0), Padding = new Padding(2) };
-        TableLayoutPanel recent = CreateLayout(1, 2);
-        recent.RowStyles.Add(new RowStyle(SizeType.Absolute, 47));
-        recent.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        Label recentTitle = Caption("Últimos resultados", strong, Ink);
-        recentTitle.Margin = new Padding(17, 14, 0, 0);
-        recent.Controls.Add(recentTitle, 0, 0);
-        recent.Controls.Add(CreateGrid(Pages.Results, results.Take(8).ToArray()), 0, 1);
-        latest.Controls.Add(recent);
-        home.Controls.Add(latest, 0, 1);
-        area.Controls.Add(home);
+        connection.Text = liveConnected ? "●  Tempo real conectado" : "●  Consulta automática à VPS";
     }
 
     private static TableLayoutPanel MetricGrid()
@@ -960,7 +973,7 @@ internal sealed class SevenXWindow : Form
         timer.Start();
     }
 
-    private static string FormatValue(Row row, string key)
+    private string FormatValue(Row row, string key)
     {
         object value = row;
         foreach (string name in key.Split('.'))
@@ -969,10 +982,24 @@ internal sealed class SevenXWindow : Form
             if (child == null || !child.TryGetValue(name, out value) || value == null) return "–";
         }
         string text = Convert.ToString(value, PtBr);
+        if (key == "source_at") return FeedTime(row, key);
+        if (key == "provider" && text == "prediction_market") return "Mercado de previsão";
+        if (key == "provider" && text == "cito") return "CitoAPI";
+        if (key == "a.name" || key == "b.name" || key == "match.a.name" || key == "match.b.name" ||
+            key == "pick.name" || key == "team1" || key == "team2" || key == "team1_name" || key == "team2_name" ||
+            key == "team" || key == "picked" || key == "winner" || (key == "name" && current == Pages.Teams))
+            text = Ranked(text);
         DateTimeOffset date;
         if (text.Contains("T") && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
             return date.ToLocalTime().ToString("dd/MM/yyyy HH:mm", PtBr);
-        if (value is bool) return (bool)value ? "Sim" : "Não";
+        if (value is bool) return key == "alive" ? ((bool)value ? "Vivo" : "Morto") : ((bool)value ? "Sim" : "Não");
+        if (key == "market") return text == "h2h" ? "Série" : "Mapa " + text.Substring(text.LastIndexOf('_') + 1);
+        if (key == "market_status")
+        {
+            if (text == "open") return "Aberto";
+            if (text == "suspended") return "Suspenso";
+            if (text == "closed") return "Fechado";
+        }
         if (key == "profit") return Convert.ToDecimal(value).ToString("+0.00;-0.00;0.00", PtBr);
         if (key == "probability") return text + "%";
         if (key == "status" || key == "result" || key == "outcome" || key == "level")

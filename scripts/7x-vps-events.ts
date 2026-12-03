@@ -8,7 +8,8 @@ const url = (await readFile(join(credential, "events-dsn"), "utf8")).trim();
 const db = postgres(url, { max: 1, idle_timeout: 0, connect_timeout: 8, prepare: false });
 const datasets = new Set(["matches", "match_maps", "liquipedia_map_results", "teams", "tournaments", "pregame_opinions", "predictions",
   "ml_model_versions", "ml_runs", "shadow_forecasts", "fix_snapshots", "fix_paper_entries", "wallet_addresses",
-  "wallet_positions", "wallet_trades", "shared_cache"]);
+  "wallet_positions", "wallet_trades", "shared_cache", "cito_live_state", "cito_live_players",
+  "cito_live_odds", "cito_team_rank", "cito_polymarket_scope"]);
 const clients = new Set<{ push(value: string): void; close(): void }>();
 const pending = new Set<string>();
 const encoder = new TextEncoder();
