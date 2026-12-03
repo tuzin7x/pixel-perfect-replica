@@ -1,9 +1,12 @@
+using System;
+using System.Globalization;
+
 internal static class Pages
 {
     private const string MatchNames = "a:teams!matches_team1_id_fkey(name),b:teams!matches_team2_id_fkey(name)";
     private const string MatchColumns = "scheduled_at,status,team1_score,team2_score," + MatchNames;
     internal static readonly Page Matches = new Page("Partidas",
-        "matches?select=" + MatchColumns + "&status=in.(upcoming,live)&order=scheduled_at.asc.nullslast&limit=100",
+        "matches?select=" + MatchColumns + "&order=scheduled_at.asc.nullslast&limit=100",
         "Agenda e jogos ao vivo", "scheduled_at", "Horário local", "a.name", "Time 1", "b.name", "Time 2",
         "status", "Estado", "team1_score", "Placar 1", "team2_score", "Placar 2");
     internal static readonly Page Results = new Page("Resultados",
@@ -14,6 +17,9 @@ internal static class Pages
         "pregame_opinions?select=recorded_at,analysis_version,kind,outcome,reference_odds,a:teams!pregame_opinions_team1_id_fkey(name),b:teams!pregame_opinions_team2_id_fkey(name),pick:teams!pregame_opinions_picked_team_id_fkey(name)&order=recorded_at.desc&limit=100",
         "Registro histórico de palpites", "recorded_at", "Publicado em", "a.name", "Time 1", "b.name", "Time 2",
         "pick.name", "Palpite", "analysis_version", "Versão", "reference_odds", "Odd", "outcome", "Resultado");
+    internal static readonly Page EloEstimates = new Page("Estimativas Elo", "rpc/sevenx_elo_estimates",
+        "Cálculo do motor Elo para partidas abertas", "scheduled_at", "Horário local", "team1", "Time 1",
+        "team2", "Time 2", "probability", "Prob. time 1", "sufficient_data", "Amostra suficiente");
     internal static readonly Page ML = new Page("ML",
         "rpc/sevenx_ml_forecasts?order=created_at.desc&limit=100", "Previsões de pesquisa",
         "created_at", "Registrado em", "team1", "Time 1", "team2", "Time 2", "picked", "Selecionado",
@@ -40,5 +46,18 @@ internal static class Pages
     internal static readonly Page Admin = new Page("Administração",
         "rpc/sevenx_list_approvals?order=requested_at.desc&limit=200", "Aprovação de contas",
         "email", "E-mail", "status", "Estado", "requested_at", "Solicitada em", "decided_at", "Decidida em");
-    internal static readonly Page[] All = { Matches, Results, Elo, ML, Fix, Simulation, Wallets, Movements, Alerts, Admin };
+    internal static readonly Page[] All = { Matches, Results, Elo, EloEstimates, ML, Fix, Simulation, Wallets, Movements, Alerts, Admin };
+
+    internal static string QueryFor(Page page)
+    {
+        if (page != Matches) return page.Query;
+        DateTime now = DateTime.UtcNow;
+        return page.Query + "&or=(and(status.eq.live,scheduled_at.gte." + DateValue(now.AddHours(-6)) +
+            "),and(status.eq.upcoming,scheduled_at.gte." + DateValue(now) + "))";
+    }
+
+    private static string DateValue(DateTime date)
+    {
+        return Uri.EscapeDataString(date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+    }
 }

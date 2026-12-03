@@ -303,9 +303,10 @@ internal sealed class SevenXWindow : Form
         content.Controls.Add(layout);
         try
         {
-            Row[] rows = await session.Read(page.Query);
+            Row[] rows = await session.Read(Pages.QueryFor(page));
             if (version != requestVersion || IsDisposed) return;
             state.Text = rows.Length == 0 ? "Nenhum registro disponível para sua conta." : page.Detail + "  •  " + rows.Length;
+            if (page == Pages.Matches && rows.Length == 0) state.Text = "Nenhuma próxima partida disponível no banco da VPS.";
             if (page == Pages.Simulation && rows.Length > 0)
             {
                 int won = rows.Count(row => Equals(row["result"], "won"));

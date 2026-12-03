@@ -38,7 +38,15 @@ try {
   }
   if (job === "settlement") {
     const { runScheduledSettlement } = await import("../src/lib/scheduled-settlement.server");
-    console.log(JSON.stringify(await runScheduledSettlement()));
+    const result = await runScheduledSettlement();
+    const { loadEloReport, compactEloReport } = await import("../src/lib/elo-report-view");
+    const elo = compactEloReport(await loadEloReport(db));
+    const { error } = await db.from("shared_cache").upsert({
+      key: "7x-native:elo:v1", payload: { predictions: elo.predictions.slice(0, 300) },
+      computed_at: new Date().toISOString(),
+    }, { onConflict: "key" });
+    if (error) throw new Error("O cálculo Elo não pôde ser publicado no painel.");
+    console.log(JSON.stringify({ ...result, eloFixtures: elo.predictions.length }));
   }
   if (job === "sync") {
     const { runScheduledSync } = await import("../src/lib/scheduled-sync.server");
@@ -54,23 +62,31 @@ try {
     const codeSha = process.env.SEVENX_CODE_SHA;
     try {
       const datasetPath = join(scratch, "dataset.json");
-      const predictionsPath = join(scratch, "predictions.json");
       const data = await ml.mlDataset(db);
       await writeFile(datasetPath, JSON.stringify(data));
-      const process = Bun.spawn([python, "-m", "cs2ml.cli", "predict", datasetPath, predictionsPath], {
-        cwd: join(import.meta.dir, "..", "ml"),
-        stdout: "inherit",
-        stderr: "inherit",
-        env: { PATH: "/usr/local/bin:/usr/bin:/bin", LD_LIBRARY_PATH: process.env.SEVENX_ML_LIB ?? "",
-          OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1", MKL_NUM_THREADS: "1" },
-      });
-      if (await process.exited) throw new Error("A inferência do ML falhou.");
-      const predictions = JSON.parse(await readFile(predictionsPath, "utf-8"));
+      const run = async (stage: "predict" | "contextual-live") => {
+        const output = join(scratch, stage + ".json");
+        const child = Bun.spawn([python, "-m", "cs2ml.cli", stage, datasetPath, output], {
+          cwd: join(import.meta.dir, "..", "ml"),
+          stdout: "inherit",
+          stderr: "inherit",
+          env: { PATH: "/usr/local/bin:/usr/bin:/bin", LD_LIBRARY_PATH: process.env.SEVENX_ML_LIB ?? "",
+            OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1", MKL_NUM_THREADS: "1" },
+        });
+        if (await child.exited) throw new Error("Inferência falhou em " + stage);
+        return JSON.parse(await readFile(output, "utf-8"));
+      };
+      const predictions = await run("predict");
       const result = await ml.mlRecordPredictions(db, predictions.rows ?? [],
         { ...ml.mlRunRef({ ...predictions, codeSha }), source: "7x-vps" });
-      await ml.mlLogRun(db, "predict", result.rejected && !result.recorded ? "partial" : "success",
-        { ...result, source: "7x-vps", finishedN: predictions.finishedN, dataHash: predictions.dataHash }, { codeSha });
-      console.log(JSON.stringify(result));
+      const contextual = await run("contextual-live");
+      const research = await ml.mlRecordResearchForecasts(db, contextual.rows ?? [],
+        { ...ml.mlRunRef({ ...contextual, codeSha }), source: "7x-vps" });
+      const status = (result.rejected && !result.recorded) || (research.rejected && !research.recorded) ? "partial" : "success";
+      const detail = { ...result, research, source: "7x-vps", finishedN: predictions.finishedN,
+        upcoming: data.upcoming.length, activeModels: data.versions.length, dataHash: predictions.dataHash };
+      await ml.mlLogRun(db, "predict", status, detail, { codeSha });
+      console.log(JSON.stringify(detail));
     } catch (error) {
       await ml.mlLogRun(db, "predict", "error", { source: "7x-vps" },
         { codeSha, error: error instanceof Error ? error.message.slice(0, 300) : "Falha no ML" });

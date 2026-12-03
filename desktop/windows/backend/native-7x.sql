@@ -117,11 +117,35 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.sevenx_elo_estimates()
+RETURNS TABLE (scheduled_at timestamptz, team1 text, team2 text, probability numeric, sufficient_data boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+BEGIN
+  PERFORM native_7x.enforce_approval();
+  RETURN QUERY
+    SELECT m.scheduled_at, a.name, b.name, round((p.value ->> 3)::numeric * 100, 1),
+      (p.value ->> 4)::boolean
+    FROM public.shared_cache AS c
+    CROSS JOIN LATERAL jsonb_array_elements(c.payload -> 'predictions') AS p(value)
+    JOIN public.matches AS m
+      ON m.id = (p.value ->> 0)::uuid AND m.team1_id = (p.value ->> 1)::uuid AND m.team2_id = (p.value ->> 2)::uuid
+    JOIN public.teams AS a ON a.id = m.team1_id
+    JOIN public.teams AS b ON b.id = m.team2_id
+    WHERE c.key = '7x-native:elo:v1' AND c.computed_at > now() - interval '45 minutes'
+      AND m.status IN ('upcoming', 'live') AND m.scheduled_at > now() - interval '4 hours'
+    ORDER BY m.scheduled_at ASC LIMIT 100;
+END;
+$$;
+
 REVOKE ALL ON FUNCTION public.sevenx_list_approvals(), public.sevenx_decide_approval(uuid, boolean),
-  public.sevenx_mark_notification_read(uuid), public.sevenx_ml_forecasts(), public.sevenx_fix_simulation()
+  public.sevenx_mark_notification_read(uuid), public.sevenx_ml_forecasts(), public.sevenx_fix_simulation(),
+  public.sevenx_elo_estimates()
   FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.sevenx_list_approvals(), public.sevenx_decide_approval(uuid, boolean),
-  public.sevenx_mark_notification_read(uuid), public.sevenx_ml_forecasts(), public.sevenx_fix_simulation()
+  public.sevenx_mark_notification_read(uuid), public.sevenx_ml_forecasts(), public.sevenx_fix_simulation(),
+  public.sevenx_elo_estimates()
   TO authenticated;
 
 COMMIT;
+NOTIFY pgrst, 'reload schema';

@@ -18,7 +18,7 @@
 
 	@read {
 		method GET
-		path /rest/v1/account_approvals /rest/v1/matches /rest/v1/pregame_opinions /rest/v1/fix_snapshots /rest/v1/wallet_addresses /rest/v1/wallet_trades /rest/v1/notifications /rest/v1/rpc/sevenx_ml_forecasts /rest/v1/rpc/sevenx_fix_simulation /rest/v1/rpc/sevenx_list_approvals
+		path /rest/v1/account_approvals /rest/v1/matches /rest/v1/pregame_opinions /rest/v1/fix_snapshots /rest/v1/wallet_addresses /rest/v1/wallet_trades /rest/v1/notifications /rest/v1/rpc/sevenx_ml_forecasts /rest/v1/rpc/sevenx_fix_simulation /rest/v1/rpc/sevenx_list_approvals /rest/v1/rpc/sevenx_elo_estimates
 	}
 	handle @read {
 		uri strip_prefix /rest/v1
