@@ -58,6 +58,9 @@ DECLARE provider text;
 DECLARE updated_count integer := 0;
 DECLARE finished_count integer := 0;
 DECLARE skipped integer := 0;
+DECLARE maps_required integer;
+DECLARE provider_score1 integer;
+DECLARE provider_score2 integer;
 BEGIN
   IF auth.jwt() ->> 'role' IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'Importação exclusiva do backend do 7x' USING ERRCODE='42501';
@@ -144,9 +147,21 @@ BEGIN
     SELECT entity_id INTO a FROM public.external_ids WHERE source_id='cito' AND entity_type='team' AND external_id=item #>> '{teamIds,0}';
     SELECT entity_id INTO b FROM public.external_ids WHERE source_id='cito' AND entity_type='team' AND external_id=item #>> '{teamIds,1}';
     IF a IS NULL OR b IS NULL OR NOT ((old.team1_id=a AND old.team2_id=b) OR (old.team1_id=b AND old.team2_id=a)) THEN CONTINUE; END IF;
+    provider_score1 := NULL;
+    provider_score2 := NULL;
+    IF item ->> 'status'='finished' THEN
+      maps_required := CASE upper(old.format::text) WHEN 'BO1' THEN 1 WHEN 'BO3' THEN 2 WHEN 'BO5' THEN 3 END;
+      IF maps_required IS NULL OR COALESCE(item->>'score1','') !~ '^[0-3]$'
+        OR COALESCE(item->>'score2','') !~ '^[0-3]$' THEN CONTINUE; END IF;
+      provider_score1 := (item->>'score1')::integer;
+      provider_score2 := (item->>'score2')::integer;
+      IF greatest(provider_score1,provider_score2)<>maps_required OR provider_score1=provider_score2
+        THEN CONTINUE; END IF;
+    END IF;
     UPDATE public.matches m SET status=(item ->> 'status')::public.match_status,
-      team1_score=(CASE WHEN old.team1_id=a THEN item ->> 'score1' ELSE item ->> 'score2' END)::integer,
-      team2_score=(CASE WHEN old.team2_id=b THEN item ->> 'score2' ELSE item ->> 'score1' END)::integer,
+      team1_score=CASE WHEN old.team1_id=a THEN provider_score1 ELSE provider_score2 END,
+      team2_score=CASE WHEN old.team2_id=b THEN provider_score2 ELSE provider_score1 END,
+      winner_team_id=CASE WHEN provider_score1>provider_score2 THEN a WHEN provider_score2>provider_score1 THEN b END,
       fetched_at=now()
       WHERE m.id=old.id;
     IF item ->> 'status'='finished' THEN finished_count:=finished_count+1; END IF;

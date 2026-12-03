@@ -112,7 +112,7 @@ internal sealed partial class SevenXWindow
         try
         {
             Task rank = UpdateRanking(session);
-            Row[] results = await session.Read(Pages.Results.Query);
+            Row[] results = await session.Read("rpc/sevenx_cito_recent_results");
             if (session != api || IsDisposed) return;
             recentResults = results;
             recentChecked = DateTime.UtcNow;
@@ -350,23 +350,25 @@ internal sealed partial class SevenXWindow
             AddAgendaRow(right, area, row);
         if (pending.Length == 0) AddBoardHeading(right, "Nenhuma partida agendada neste filtro.", Muted);
         AddLobbyPager(right, pending.Length, upcomingOffset, delta => { upcomingOffset += delta; RenderLiveBoard(area); });
-        var results = BoardCard(right, 104, Card, CardBorder);
-        AddBoardHeading(results, "Resultados recentes", Ink);
-        foreach (Row row in recentResults.Where(matchesResult => boardQuery.Length == 0 ||
+        Row[] visibleResults = recentResults.Where(matchesResult => boardQuery.Length == 0 ||
             (FormatValue(matchesResult, "a.name") + " " + FormatValue(matchesResult, "b.name"))
-                .IndexOf(boardQuery, StringComparison.CurrentCultureIgnoreCase) >= 0).Take(2))
+                .IndexOf(boardQuery, StringComparison.CurrentCultureIgnoreCase) >= 0).Take(2).ToArray();
+        var results = BoardCard(right, visibleResults.Length > 0 ? 41 + 69 * visibleResults.Length : 77, Card, CardBorder);
+        AddBoardHeading(results, "Resultados recentes", Ink);
+        foreach (Row row in visibleResults)
         {
-            string result = FormatValue(row, "a.name") + "  ×  " + FormatValue(row, "b.name")
-                + "    " + Cell(row, "team1_score") + "–" + Cell(row, "team2_score");
             string nameA = FormatValue(row, "a.name"), nameB = FormatValue(row, "b.name");
-            var line = new MatchTile { Text = result, CompactResult = true, NameA = nameA, NameB = nameB,
-                Detail = Cell(row, "team1_score") + "–" + Cell(row, "team2_score"), Font = small, Size = new Size(200, 25),
-                TabStop = false, Margin = new Padding(0) };
-            results.SizeChanged += delegate { line.Width = Math.Max(20, results.ClientSize.Width - 27); };
+            string scoreA = Cell(row, "team1_score"), scoreB = Cell(row, "team2_score");
+            var line = new MatchTile { Text = nameA + " " + scoreA + " a " + scoreB + " " + nameB,
+                NameA = nameA, NameB = nameB, Font = strong, Height = 61, TabStop = false, Margin = new Padding(0, 0, 0, 8) };
+            line.SetFinalScore(scoreA, scoreB);
+            Action fit = () => { line.Width = Math.Max(20, results.ClientSize.Width - results.Padding.Horizontal); };
+            results.SizeChanged += delegate { fit(); };
             results.Controls.Add(line);
-            LoadTileLogos(line, LogoForName(nameA), LogoForName(nameB));
+            fit();
+            LoadTileLogos(line, Cell(row, "logo1"), Cell(row, "logo2"));
         }
-        if (recentResults.Length == 0) results.Controls.Add(Caption("Nenhum resultado disponível", small, Muted));
+        if (visibleResults.Length == 0) results.Controls.Add(Caption("Nenhum resultado disponível", small, Muted));
     }
 
     private int liveOffset;
@@ -595,16 +597,6 @@ internal sealed partial class SevenXWindow
         resize(this, EventArgs.Empty);
     }
 
-    private string LogoForName(string name)
-    {
-        foreach (Row row in liveBoard)
-        {
-            if (Ranked(Cell(row, "team1")) == name && Cell(row, "logo1") != "–") return Cell(row, "logo1");
-            if (Ranked(Cell(row, "team2")) == name && Cell(row, "logo2") != "–") return Cell(row, "logo2");
-        }
-        return "";
-    }
-
     private Task<Image> TeamImage(string file)
     {
         if (String.IsNullOrEmpty(file) || !System.Text.RegularExpressions.Regex.IsMatch(file, "^[a-f0-9]{64}[.]png$"))
@@ -648,11 +640,20 @@ internal sealed partial class SevenXWindow
     {
         internal string Detail;
         internal bool Live;
-        internal bool CompactResult;
+        private bool finalResult;
         internal Image LogoA,LogoB;
         internal string NameA, NameB;
         private string scoreA, scoreB, map, round;
+        private int winningSide;
         internal DateTimeOffset Kickoff;
+        internal void SetFinalScore(string first, string second)
+        {
+            finalResult = true;
+            scoreA = first;
+            scoreB = second;
+            int a, b;
+            winningSide = Int32.TryParse(first, out a) && Int32.TryParse(second, out b) ? a.CompareTo(b) : 0;
+        }
         internal void UpdateScore(Row row)
         {
             string nextA = Cell(row, "series1"), nextB = Cell(row, "series2");
@@ -666,9 +667,8 @@ internal sealed partial class SevenXWindow
         }
         protected override void OnPaint(PaintEventArgs e)
         {
-            Color fill = Card;
-            if (ClientRectangle.Contains(PointToClient(Cursor.Position))) fill = Raised;
-            e.Graphics.Clear(Canvas);
+            Color fill = finalResult || ClientRectangle.Contains(PointToClient(Cursor.Position)) ? Raised : Card;
+            e.Graphics.Clear(finalResult ? Card : Canvas);
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             Rectangle bounds = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var edge = Rounded(bounds, 12))
@@ -679,14 +679,11 @@ internal sealed partial class SevenXWindow
                 e.Graphics.DrawPath(pen, edge);
             }
             TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
-            if (CompactResult)
+            if (finalResult)
             {
-                int width = Math.Max(45,(Width-45)/2);
-                DrawLogo(e.Graphics,LogoA,NameA,4,4,16);
-                DrawLogo(e.Graphics,LogoB,NameB,6+width,4,16);
-                TextRenderer.DrawText(e.Graphics,NameA,Font,new Rectangle(22,1,width-20,23),Ink,flags);
-                TextRenderer.DrawText(e.Graphics,NameB,Font,new Rectangle(24+width,1,width-20,23),Ink,flags);
-                TextRenderer.DrawText(e.Graphics,Detail,Font,new Rectangle(Width-40,1,36,23),Muted,flags|TextFormatFlags.Right);
+                DrawResultSide(e.Graphics, LogoA, NameA, scoreA, 7, winningSide > 0, flags);
+                using (var line = new Pen(CardBorder)) e.Graphics.DrawLine(line, 39, 30, Width - 10, 30);
+                DrawResultSide(e.Graphics, LogoB, NameB, scoreB, 33, winningSide < 0, flags);
             }
             else if (Live)
             {
@@ -714,6 +711,20 @@ internal sealed partial class SevenXWindow
                 TextRenderer.DrawText(e.Graphics, NameA, Font, new Rectangle(81, 3, Width - 92, 21), Ink, flags);
                 TextRenderer.DrawText(e.Graphics, NameB, Font, new Rectangle(81, 23, Width - 92, 21), Ink, flags);
             }
+        }
+
+        private void DrawResultSide(Graphics graphics, Image logo, string name, string score, int top,
+            bool winner, TextFormatFlags flags)
+        {
+            DrawLogo(graphics, logo, name, 11, top + 2, 17);
+            TextRenderer.DrawText(graphics, name, Font, new Rectangle(36, top, Math.Max(0, Width - 83), 21),
+                winner ? Ink : Muted, flags);
+            var badge = new Rectangle(Width - 39, top, 28, 21);
+            using (var shape = Rounded(badge, 6))
+            using (var brush = new SolidBrush(winner ? Color.FromArgb(24, 57, 47) : Card))
+                graphics.FillPath(brush, shape);
+            TextRenderer.DrawText(graphics, score, Font, badge, winner ? Green : Muted,
+                flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
         }
 
         private static void DrawLogo(Graphics graphics,Image image,string name,int x,int y,int size)

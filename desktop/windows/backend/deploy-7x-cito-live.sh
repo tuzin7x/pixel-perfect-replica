@@ -67,7 +67,7 @@ prefix, site=original.split(marker)
 assert not any(line and not line[0].isspace() and line!='}' for line in site.splitlines())
 old='/rest/v1/rpc/sevenx_data_status'
 endpoints=['/rest/v1/rpc/sevenx_cito_match_board', '/rest/v1/rpc/sevenx_cito_ranking', '/rest/v1/elite_wallets',
-           '/rest/v1/rpc/sevenx_cito_match_room']
+           '/rest/v1/rpc/sevenx_cito_match_room', '/rest/v1/rpc/sevenx_cito_recent_results']
 assert site.count(old) == 1
 missing=[path for path in endpoints if path not in site.split()]
 site=site.replace(old,' '.join([old]+missing))

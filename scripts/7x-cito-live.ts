@@ -19,8 +19,8 @@ function token() {
   return unsigned + "." + createHmac("sha256", secret).update(unsigned).digest("base64url");
 }
 
-async function rpc(name: string, body: object) {
-  const response = await fetch("http://127.0.0.1:17300/rpc/sevenx_cito_" + name, {
+async function rpc(name: string, body: object, prefix = "sevenx_cito_") {
+  const response = await fetch("http://127.0.0.1:17300/rpc/" + prefix + name, {
     method: "POST", headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
     body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
   });
@@ -215,6 +215,17 @@ let checkingFacts = false;
 let lastFacts = 0;
 const activeMaps = new Map<string, string>();
 const activeEventCoverage = new Map<string, number>();
+const scopedLive = new Set<string>();
+const checkingResults = new Set<string>();
+const nextResultCheck = new Map<string, number>();
+let resultDay = "", resultRequests = 0, resultCooldown = 0;
+type MapCatalogEntry = { map: string; position: number; status: "live" | "completed" | "upcoming" };
+type MapCatalog = { attempted: number; refreshed: number; entries: MapCatalogEntry[] };
+const catalogs = new Map<string, MapCatalog>();
+const readingCatalogs = new Set<string>();
+let catalogDay = "";
+let catalogRequests = 0;
+let catalogCooldown = 0;
 const lastEventPoll = new Map<string, number>();
 const liveNames = new Map<string,Map<string,string>>();
 const demoQueue = new Map<string,{id:string;map:string;attempts:number;next:number}>();
@@ -271,6 +282,125 @@ function normalizeGameEvent(row: any, names: Map<string,string> | undefined) {
 }
 
 const mapKey = (name:unknown) => typeof name === "string" ? name.trim().toLowerCase().replace(/^de_/,"") : "";
+
+function finishedCitoFixture(id:string,row:any) {
+  if ((row?.matchId ?? row?.id) !== id || !["completed","finished"].includes(row.status) ||
+      (row.entityType && row.entityType !== "cs2_match")) return null;
+  const bestOf = row.bestOf;
+  if (![1,3,5,7].includes(bestOf)) return null;
+  const teamIds = [row.team1Id ?? row.team1?.id ?? row.teams?.team1Id,
+    row.team2Id ?? row.team2?.id ?? row.teams?.team2Id];
+  if (!teamIds.every(value => typeof value === "string" && /^cs2-team-\d+$/.test(value)) ||
+      teamIds[0] === teamIds[1]) return null;
+  const score1 = int(row.team1Score ?? row.score?.team1,4), score2 = int(row.team2Score ?? row.score?.team2,4);
+  if (score1 === null || score2 === null) return null;
+  const wins = Math.floor(bestOf / 2) + 1;
+  if (Math.max(score1,score2) !== wins || Math.min(score1,score2) >= wins ||
+      row.winnerTeamId !== teamIds[score1 > score2 ? 0 : 1]) return null;
+  return { id,status:"finished",teamIds,score1,score2 };
+}
+
+async function checkFinishedFixture(id:string) {
+  const now = Date.now();
+  if (!/^cs2-match-\d+$/.test(id) || now < resultCooldown || checkingResults.has(id) ||
+      checkingResults.size >= 2 || now < (nextResultCheck.get(id) ?? 0)) return;
+  const day = new Date(now).toISOString().slice(0,10);
+  if (day !== resultDay) { resultDay = day; resultRequests = 0; }
+  if (resultRequests >= 650) return;
+  resultRequests++;
+  checkingResults.add(id);
+  nextResultCheck.set(id,now+120_000);
+  try {
+    const response = await fetch(upstream + "/matches/" + id, { headers, signal:AbortSignal.timeout(6000) });
+    if (response.status === 429) { resultCooldown = now + 120_000; return; }
+    if (!response.ok) return;
+    const body = await response.json();
+    const terminal = body.success === true ? finishedCitoFixture(id,body.data) : null;
+    if (!terminal) return;
+    await rpc("import_cito_markets",{ incoming:[],previously_linked_results:[terminal] },"sevenx_");
+  } catch (error) {
+    console.warn("Resultado Cito",String(error));
+  } finally {
+    checkingResults.delete(id);
+  }
+}
+
+async function recoverActiveMap(id:string,map:string) {
+  if (catalogRequests >= 1800) return;
+  catalogRequests++;
+  const data = await cito("/live/" + id + "/snapshots?limit=100");
+  const now = Date.now();
+  if (!Array.isArray(data) || now - (activeEventCoverage.get(id) ?? 0) > 120_000 ||
+      !isPreviousMap(id,activeMaps.get(id) ?? "")) return;
+  const snapshot = data.filter(row => row.matchId === id && mapKey(row.currentMap) === mapKey(map) &&
+    now - Date.parse(row.capturedAt) <= 120_000 && now - Date.parse(row.capturedAt) >= -1000)
+    .sort((a,b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0];
+  if (!snapshot) return;
+  receive({ type:"cs2.live.snapshot", data:{
+    matchId:id,currentMap:snapshot.currentMap,currentRound:snapshot.currentRound,roundScore:snapshot.score,
+    roundTimeSeconds:snapshot.roundTimeSeconds,bombPlanted:snapshot.bombPlanted,capturedAt:snapshot.capturedAt,
+  }}, new Set([id]));
+}
+
+async function refreshMapCatalog(id: string, urgent = false) {
+  const now = Date.now();
+  if (now < catalogCooldown || readingCatalogs.has(id) || readingCatalogs.size >= 3 || !/^cs2-match-\d+$/.test(id)) return;
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (day !== catalogDay) { catalogDay = day; catalogRequests = 0; }
+  if (catalogRequests >= 1800) return;
+  const catalog = catalogs.get(id) ?? { attempted: 0, refreshed: 0, entries: [] };
+  if (now - catalog.attempted < 12_000 || (!urgent && now - catalog.refreshed < 90_000)) return;
+  catalog.attempted = now;
+  catalogs.set(id, catalog);
+  readingCatalogs.add(id);
+  catalogRequests++;
+  try {
+    const response = await fetch(upstream + "/live/" + id + "/maps", {
+      headers, signal: AbortSignal.timeout(5000),
+    });
+    if (response.status === 429) { catalogCooldown = now + 120_000; return; }
+    if (!response.ok) return;
+    const body = await response.json();
+    if (body.success !== true || !Array.isArray(body.data)) return;
+    const entries: MapCatalogEntry[] = [];
+    for (const row of body.data) {
+      const map = label(row.mapName ?? row.map, 40);
+      const position = int(row.mapNumber, 7);
+      const status = row.status;
+      if (row.matchId !== id || !map || !position || !/^[a-z0-9_-]+$/.test(mapKey(map)) ||
+          !["live", "completed", "upcoming"].includes(status)) continue;
+      entries.push({ map, position, status });
+    }
+    if (!entries.length || catalogs.get(id) !== catalog) return;
+    catalog.entries = entries;
+    await rpc("record_map_catalog", { cito_match: id, entries });
+    catalog.refreshed = now;
+    const active = entries.filter(entry => entry.status === "live").sort((a,b) => b.position-a.position)[0];
+    if (active && isPreviousMap(id,activeMaps.get(id) ?? "")) await recoverActiveMap(id,active.map);
+    if (body.data.some(row => row.matchId === id && row.status === "completed") &&
+        body.data.every(row => row.matchId === id && ["completed","map_not_played"].includes(row.status))) {
+      void checkFinishedFixture(id);
+    }
+  } catch (error) {
+    console.warn("Ordem dos mapas Cito", String(error));
+  } finally {
+    readingCatalogs.delete(id);
+  }
+}
+
+function isPreviousMap(id: string, map: string) {
+  const entries = catalogs.get(id)?.entries ?? [];
+  const mapPosition = entries.find(entry => mapKey(entry.map) === mapKey(map))?.position;
+  return mapPosition !== undefined && entries.some(entry => entry.position > mapPosition && entry.status !== "upcoming");
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, seen] of activeEventCoverage) {
+    if (now - seen < 120_000) void refreshMapCatalog(id);
+  }
+}, 5000);
+
 async function readCompletedMap() {
   if (readingDemo || Date.now()<eventCooldown || eventRequests>2200) return;
   const next = [...demoQueue.entries()].find(([,entry])=>entry.next<=Date.now());
@@ -349,6 +479,10 @@ async function updateMatchFacts() {
   try {
     const list = await cito("/live");
     if (!Array.isArray(list)) return;
+    const stillLive = new Set(list.map(match => match.matchId ?? match.id));
+    const missing = [...scopedLive].filter(id => !stillLive.has(id) && Date.now() >= (nextResultCheck.get(id) ?? 0))
+      .sort((a,b) => (nextResultCheck.get(a) ?? 0) - (nextResultCheck.get(b) ?? 0));
+    for (const id of missing.slice(0,2)) void checkFinishedFixture(id);
     const entries = list.slice(0, 60).flatMap(match => {
       const id = match.matchId ?? match.id;
       if (typeof id !== "string" || !/^cs2-match-\d+$/.test(id)) return [];
@@ -443,7 +577,10 @@ function receive(value: any, rooms: Set<string>) {
   const round = int(data.currentRound, 200);
   if (map === null || round === null) return;
   activeEventCoverage.set(id, Date.now());
-  if (activeMaps.get(id) !== map) {
+  if (!catalogs.has(id)) void refreshMapCatalog(id, true);
+  if (isPreviousMap(id, map)) return;
+  if (mapKey(activeMaps.get(id)) !== mapKey(map)) {
+    void refreshMapCatalog(id, true);
     const previous = activeMaps.get(id);
     if (previous && mapKey(previous)!==mapKey(map) && /^cs2-match-\d+$/.test(id) && demoQueue.size<60) {
       demoQueue.set(id+":"+previous,{id,map:previous,attempts:0,next:Date.now()+60000});
@@ -497,16 +634,21 @@ async function connect() {
     try {
       const data = await rpc("live_rooms", {});
       if (ws.readyState !== WebSocket.OPEN) return;
-      const next = new Set<string>(data.map((row: { cito_id: string }) => row.cito_id));
+      const scoped = data as { cito_id:string; status?:string }[];
+      const next = new Set<string>(scoped.map(row => row.cito_id));
       const removed = [...rooms].filter(id => !next.has(id));
       const added = [...next].filter(id => !rooms.has(id));
       if (removed.length) ws.send(JSON.stringify({ action: "unsubscribe", rooms: removed.map(id => "match:" + id) }));
       removed.forEach(id => activeMaps.delete(id));
       removed.forEach(id => { activeEventCoverage.delete(id); lastEventPoll.delete(id); });
       removed.forEach(id => liveNames.delete(id));
+      removed.forEach(id => catalogs.delete(id));
+      removed.forEach(id => nextResultCheck.delete(id));
       if (added.length) ws.send(JSON.stringify({ action: "subscribe", rooms: added.map(id => "match:" + id), odds: false }));
       rooms.clear();
       next.forEach(id => rooms.add(id));
+      scopedLive.clear();
+      scoped.forEach(row => { if (row.status === "live") scopedLive.add(row.cito_id); });
       if (removed.length || added.length) console.log("Salas solicitadas", rooms.size);
     } catch (error) { console.warn(String(error)); }
     finally { updating = false; }

@@ -83,6 +83,7 @@ export async function syncNativeCitoMarkets(db: any, key: string, preview = fals
   const fixturesById = new Map<string,(typeof parsed)[number]>();
   for (const row of parsed) {
     const previous = fixturesById.get(row.id);
+    if (previous?.status === "finished" && row.status !== "finished") continue;
     if (previous) row.logos = row.logos.map((url,index) => url ?? previous.logos[index] ?? null);
     fixturesById.set(row.id,row);
   }

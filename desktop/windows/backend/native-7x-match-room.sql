@@ -266,5 +266,25 @@ REVOKE ALL ON FUNCTION public.sevenx_cito_room_work(), public.sevenx_cito_receiv
 GRANT EXECUTE ON FUNCTION public.sevenx_cito_room_work(),public.sevenx_cito_receive_broadcasts(text,jsonb),
   public.sevenx_cito_receive_portraits(jsonb),public.sevenx_cito_receive_match_facts(jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.sevenx_cito_match_room(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.sevenx_cito_recent_results()
+RETURNS TABLE(scheduled_at timestamptz,team1_score integer,team2_score integer,
+  a jsonb,b jsonb,logo1 text,logo2 text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  PERFORM native_7x.enforce_approval();
+  RETURN QUERY SELECT m.scheduled_at,m.team1_score::integer,m.team2_score::integer,
+    jsonb_build_object('name',team_a.name),jsonb_build_object('name',team_b.name),art_a.file_name,art_b.file_name
+  FROM public.matches m
+  JOIN public.teams team_a ON team_a.id=m.team1_id
+  JOIN public.teams team_b ON team_b.id=m.team2_id
+  LEFT JOIN native_7x.cito_team_art art_a ON art_a.team_id=team_a.id
+  LEFT JOIN native_7x.cito_team_art art_b ON art_b.team_id=team_b.id
+  WHERE m.status='finished'
+  ORDER BY m.scheduled_at DESC NULLS LAST,m.id DESC LIMIT 100;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.sevenx_cito_recent_results() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_cito_recent_results() TO authenticated;
 COMMIT;
 NOTIFY pgrst,'reload schema';

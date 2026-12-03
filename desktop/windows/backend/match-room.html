@@ -598,14 +598,28 @@ function resetRoom(){
   match={};detail={};
   document.body.style.visibility="hidden";
 }
+function keepCurrentScore(next){
+  if(next.id!==match.id||!match.map_name)return next;
+  const olderFrame=Date.parse(next.captured_at)<Date.parse(match.captured_at);
+  const olderMap=Date.parse(next.map_seen_at)<Date.parse(match.map_seen_at);
+  const sameMap=cleanMap(next.map_name)===cleanMap(match.map_name);
+  const lowerScore=sameMap&&(next.current_round<match.current_round||
+    next.round1+next.round2<match.round1+match.round2);
+  if(next.map_name&&!olderFrame&&!olderMap&&!lowerScore)return next;
+  const kept={...next};
+  for(const name of ["map_name","current_round","round1","round2","captured_at","map_seen_at","round_clock",
+    "round_clock_at","bomb_planted","bomb_detail","players","players_at"])
+    kept[name]=match[name];
+  return kept;
+}
 window.chrome.webview.addEventListener("message", e=>{
   if(e.data?.reset){resetRoom();return}
   if(e.data?.delta){
-    if(e.data.delta.id===match.id){Object.assign(match,e.data.delta);showLive()}
+    if(e.data.delta.id===match.id){match=keepCurrentScore({...match,...e.data.delta});showLive()}
     return;
   }
   if(!e.data||!e.data.match)return;
-  match=e.data.match;detail=e.data.detail||{};streamRefresh=e.data.streamRefresh===true;
+  match=keepCurrentScore(e.data.match);detail=e.data.detail||{};streamRefresh=e.data.streamRefresh===true;
   refreshStreams();showLive();showOdds();
   const snapshot=JSON.stringify([detail.team_a,detail.team_b,detail.map_form,detail.head_to_head,detail.logo_a,detail.logo_b,match.team1,match.team2]);
   if(snapshot!==oldSnapshot){showDuel();showAnalysis();oldSnapshot=snapshot}

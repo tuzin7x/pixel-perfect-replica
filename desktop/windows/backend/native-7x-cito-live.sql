@@ -13,6 +13,50 @@ ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS map_seen_at times
 ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS round_clock integer CHECK(round_clock BETWEEN 0 AND 300);
 ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS round_clock_at timestamptz;
 ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS bomb_detail jsonb;
+ALTER TABLE native_7x.cito_live_state ADD COLUMN IF NOT EXISTS retired_maps text[] NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS native_7x.cito_live_map_catalog (
+  match_id uuid PRIMARY KEY REFERENCES native_7x.cito_polymarket_scope(match_id) ON DELETE CASCADE,
+  positions jsonb NOT NULL,
+  started_position integer NOT NULL CHECK (started_position BETWEEN 1 AND 5)
+);
+ALTER TABLE native_7x.cito_live_map_catalog ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE native_7x.cito_live_map_catalog FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION native_7x.cito_map_slug(raw text)
+RETURNS text LANGUAGE sql IMMUTABLE STRICT SET search_path='' AS $$
+  SELECT regexp_replace(regexp_replace(lower(btrim(raw)), '^de_', ''), '[^a-z0-9]', '', 'g');
+$$;
+
+CREATE OR REPLACE FUNCTION public.sevenx_cito_record_map_catalog(cito_match text, entries jsonb)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE scoped uuid; sequence jsonb; started integer; valid_count integer; unique_names integer; unique_slots integer;
+BEGIN
+  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RETURN false; END IF;
+  IF jsonb_typeof(entries) IS DISTINCT FROM 'array' THEN RETURN false; END IF;
+  IF jsonb_array_length(entries) NOT BETWEEN 1 AND 5 THEN RETURN false; END IF;
+  SELECT s.match_id INTO scoped FROM native_7x.cito_polymarket_scope s
+    JOIN public.matches m ON m.id=s.match_id
+    WHERE s.cito_id=cito_match AND s.verified_at>now()-interval '30 minutes' AND m.status IN ('live','upcoming');
+  IF NOT FOUND THEN RETURN false; END IF;
+  SELECT jsonb_object_agg(slug,position), max(position) FILTER (WHERE status IN ('live','completed')),
+    count(*), count(DISTINCT slug), count(DISTINCT position)
+    INTO sequence, started, valid_count, unique_names, unique_slots
+  FROM (
+    SELECT native_7x.cito_map_slug(map) AS slug, position, status
+    FROM jsonb_to_recordset(entries) item(map text,position integer,status text)
+    WHERE position BETWEEN 1 AND 5 AND status IN ('live','completed','upcoming')
+  ) catalog WHERE slug ~ '^[a-z0-9]{2,40}$' AND slug NOT IN ('tbd','unknown','default');
+  IF started IS NULL OR valid_count<>unique_names OR valid_count<>unique_slots THEN RETURN false; END IF;
+  INSERT INTO native_7x.cito_live_map_catalog AS previous(match_id,positions,started_position)
+  VALUES(scoped,sequence,started)
+  ON CONFLICT(match_id) DO UPDATE SET positions=previous.positions || EXCLUDED.positions,
+    started_position=EXCLUDED.started_position
+  WHERE EXCLUDED.started_position>=previous.started_position;
+  RETURN FOUND;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.sevenx_cito_record_map_catalog(text,jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_cito_record_map_catalog(text,jsonb) TO service_role;
 CREATE TABLE IF NOT EXISTS native_7x.cito_room_match_facts (
   match_id uuid PRIMARY KEY REFERENCES native_7x.cito_polymarket_scope(match_id),
   series1 integer CHECK (series1 BETWEEN 0 AND 5),
@@ -38,6 +82,45 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_live_players (
 ALTER TABLE native_7x.cito_live_players ENABLE ROW LEVEL SECURITY;
 CREATE OR REPLACE TRIGGER sevenx_native_event AFTER INSERT OR UPDATE ON native_7x.cito_live_players
   FOR EACH STATEMENT EXECUTE FUNCTION native_7x.publish_change();
+
+CREATE OR REPLACE FUNCTION native_7x.guard_cito_map_progress()
+RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE
+  next_map text := native_7x.cito_map_slug(NEW.map_name);
+  old_map text;
+  announced_position integer;
+  active_position integer;
+  active_state native_7x.cito_live_state%ROWTYPE;
+BEGIN
+  IF next_map IS NULL OR next_map !~ '^[a-z0-9]{2,40}$' OR next_map IN ('tbd','unknown','default') THEN RETURN NULL; END IF;
+  SELECT (c.positions->>next_map)::integer,c.started_position INTO announced_position,active_position
+    FROM native_7x.cito_live_map_catalog c WHERE c.match_id=NEW.match_id;
+  IF announced_position IS NOT NULL AND announced_position<>active_position THEN RETURN NULL; END IF;
+  NEW.map_name := 'de_' || next_map;
+  IF TG_OP='UPDATE' THEN
+    old_map := native_7x.cito_map_slug(OLD.map_name);
+    IF old_map=next_map AND NEW.current_round<OLD.current_round THEN RETURN NULL; END IF;
+  END IF;
+  IF TG_TABLE_NAME='cito_live_state' AND TG_OP='UPDATE' THEN
+    IF old_map=next_map AND NEW.round1+NEW.round2<OLD.round1+OLD.round2 THEN RETURN NULL; END IF;
+    IF announced_position IS NULL AND next_map=ANY(OLD.retired_maps) THEN RETURN NULL; END IF;
+    IF old_map IS DISTINCT FROM next_map AND old_map IS NOT NULL THEN
+      NEW.retired_maps := array_append(array_remove(OLD.retired_maps,old_map),old_map);
+    END IF;
+  ELSIF TG_TABLE_NAME='cito_live_players' THEN
+    SELECT s.* INTO active_state FROM native_7x.cito_live_state s WHERE s.match_id=NEW.match_id;
+    IF FOUND AND ((announced_position IS NULL AND next_map=ANY(active_state.retired_maps)) OR
+      (next_map=native_7x.cito_map_slug(active_state.map_name) AND NEW.current_round<active_state.current_round))
+    THEN RETURN NULL; END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION native_7x.guard_cito_map_progress(),native_7x.cito_map_slug(text) FROM PUBLIC, anon, authenticated;
+CREATE OR REPLACE TRIGGER cito_guard_map BEFORE INSERT OR UPDATE ON native_7x.cito_live_state
+  FOR EACH ROW EXECUTE FUNCTION native_7x.guard_cito_map_progress();
+CREATE OR REPLACE TRIGGER cito_guard_map BEFORE INSERT OR UPDATE ON native_7x.cito_live_players
+  FOR EACH ROW EXECUTE FUNCTION native_7x.guard_cito_map_progress();
 
 CREATE TABLE IF NOT EXISTS native_7x.cito_live_odds (
   match_id uuid NOT NULL REFERENCES native_7x.cito_polymarket_scope(match_id),
@@ -200,9 +283,10 @@ REVOKE ALL ON FUNCTION public.sevenx_cito_receive_game_events(text,jsonb), nativ
 GRANT EXECUTE ON FUNCTION public.sevenx_cito_receive_game_events(text,jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.sevenx_cito_enrich_demo_kills(text,text,jsonb) TO service_role;
 
-CREATE OR REPLACE FUNCTION public.sevenx_cito_live_rooms()
-RETURNS TABLE (cito_id text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-  SELECT s.cito_id FROM native_7x.cito_polymarket_scope s JOIN public.matches m ON m.id=s.match_id
+DROP FUNCTION IF EXISTS public.sevenx_cito_live_rooms();
+CREATE FUNCTION public.sevenx_cito_live_rooms()
+RETURNS TABLE (cito_id text, status text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT s.cito_id,m.status::text FROM native_7x.cito_polymarket_scope s JOIN public.matches m ON m.id=s.match_id
   WHERE auth.jwt() ->> 'role' = 'service_role' AND m.status IN ('live','upcoming')
     AND s.verified_at > now()-interval '30 minutes'
     AND m.scheduled_at BETWEEN now()-interval '8 hours' AND now()+interval '36 hours'
