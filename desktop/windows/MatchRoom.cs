@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -77,14 +78,23 @@ internal sealed class MatchRoom : Panel
     private readonly Label status;
     private WebView2 view;
     private Row match, detail;
+    private SevenXApi session;
+    private readonly TaskCompletionSource<bool> pageReady = new TaskCompletionSource<bool>();
+    private Task connection;
     private bool ready, loading;
-    private DateTime nextDetail;
+    private int visit, streamLookupRevision;
+    private DateTime nextDetail, nextWatch;
+    private bool refreshingStreams;
+    private readonly Dictionary<string, Tuple<Row, DateTime>> roomCache = new Dictionary<string, Tuple<Row, DateTime>>();
+    private static readonly string[] StateFields = { "map_name", "current_round", "round1", "round2", "bomb_planted",
+        "captured_at", "map_seen_at", "round_clock", "round_clock_at", "bomb_detail" };
+    private static readonly string[] PlayerFields = { "players", "players_at" };
 
     internal string Fixture { get; private set; }
     internal Exception InitializationError { get; private set; }
     internal event Action PlaybackUnavailable;
 
-    internal MatchRoom(string fixture)
+    internal MatchRoom(string fixture = null)
     {
         Fixture = fixture;
         Dock = DockStyle.Fill;
@@ -94,7 +104,12 @@ internal sealed class MatchRoom : Panel
         Controls.Add(status);
     }
 
-    internal async Task Connect()
+    internal Task Connect()
+    {
+        return connection ?? (connection = OpenPage());
+    }
+
+    private async Task OpenPage()
     {
         try
         {
@@ -133,15 +148,19 @@ internal sealed class MatchRoom : Panel
             };
             core.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs args)
             {
-                if (args.Source != room.AbsoluteUri || args.WebMessageAsJson != "\"room-ready\"") return;
-                ready = true;
-                view.Visible = true;
-                view.BringToFront();
-                Publish();
+                if (args.Source != room.AbsoluteUri) return;
+                if (args.WebMessageAsJson == "\"room-ready\"")
+                {
+                    ready = true;
+                    view.Visible = true;
+                    view.BringToFront();
+                    Publish();
+                    pageReady.TrySetResult(true);
+                }
+                else if (args.WebMessageAsJson == "\"consult-lives\"") ConsultLives();
             };
             core.Navigate(room.AbsoluteUri);
-            await Task.Delay(8000);
-            if (!ready) ShowUnavailable();
+            if (await Task.WhenAny(pageReady.Task, Task.Delay(8000)) != pageReady.Task) ShowUnavailable();
         }
         catch (Exception error)
         {
@@ -151,32 +170,198 @@ internal sealed class MatchRoom : Panel
         }
     }
 
-    internal async Task Update(Row match, SevenXApi api)
+    internal void SelectFixture(string fixture)
     {
-        this.match = match;
+        if (Fixture == fixture) return;
+        visit++;
+        Fixture = fixture;
+        match = detail = null;
+        session = null;
+        loading = refreshingStreams = false;
+        nextDetail = nextWatch = DateTime.MinValue;
+        Tuple<Row, DateTime> cached;
+        if (fixture != null && roomCache.TryGetValue(fixture, out cached))
+        {
+            detail = new Row(cached.Item1);
+            nextDetail = cached.Item2;
+        }
+        if (ready && !IsDisposed) view.CoreWebView2.PostWebMessageAsJson("{\"reset\":true}");
+    }
+
+    internal async Task Update(Row snapshot, SevenXApi api)
+    {
+        session = api;
+        Row previous = match;
+        match = new Row(snapshot);
+        if (previous != null)
+        {
+            if (Newer(previous, match, "captured_at") || Newer(previous, match, "players_at"))
+                MergeDelta(match, previous);
+        }
+        status.Text = Display(match, "team1") + "  " + (Display(match, "series1") ?? "–") + " : " +
+            (Display(match, "series2") ?? "–") + "  " + Display(match, "team2");
         Publish();
         Guid id;
         if (loading || DateTime.UtcNow < nextDetail || !Guid.TryParse(Fixture, out id)) return;
+        int opening = visit;
+        int lookupRevision = streamLookupRevision;
         loading = true;
         try
         {
             Row[] rows = await api.Read("rpc/sevenx_cito_match_room?fixture=" + id.ToString("D"));
-            if (IsDisposed) return;
-            detail = rows.Length == 0 ? new Row() : rows[0];
+            if (!StillOpen(opening)) return;
+            Row updated = rows.Length == 0 ? new Row() : rows[0];
+            object currentStreams;
+            if ((refreshingStreams || lookupRevision != streamLookupRevision) && detail != null && detail.TryGetValue("streams", out currentStreams))
+            {
+                updated["streams"] = currentStreams;
+                object lookup;
+                if (detail.TryGetValue("stream_lookup", out lookup)) updated["stream_lookup"] = lookup;
+            }
+            detail = updated;
             detail["loaded"] = true;
             nextDetail = DateTime.UtcNow.AddSeconds(30);
+            CacheDetail();
             Publish();
         }
-        catch (HttpRequestException) { nextDetail = DateTime.UtcNow.AddSeconds(15); }
-        catch (TaskCanceledException) { nextDetail = DateTime.UtcNow.AddSeconds(15); }
-        catch (InvalidOperationException) { nextDetail = DateTime.UtcNow.AddSeconds(15); }
-        finally { loading = false; }
+        catch (HttpRequestException) { DelayDetails(opening); }
+        catch (TaskCanceledException) { DelayDetails(opening); }
+        catch (InvalidOperationException) { DelayDetails(opening); }
+        finally { if (StillOpen(opening)) loading = false; }
+    }
+
+    private bool StillOpen(int opening) { return !IsDisposed && visit == opening; }
+
+    private void DelayDetails(int opening)
+    {
+        if (StillOpen(opening)) nextDetail = DateTime.UtcNow.AddSeconds(15);
+    }
+
+    private void CacheDetail()
+    {
+        if (roomCache.Count >= 24 && !roomCache.ContainsKey(Fixture)) roomCache.Clear();
+        roomCache[Fixture] = Tuple.Create(new Row(detail), nextDetail);
+    }
+
+    internal async Task Watch()
+    {
+        Guid fixture;
+        if (session == null || !Guid.TryParse(Fixture, out fixture) || DateTime.UtcNow < nextWatch) return;
+        nextWatch = DateTime.UtcNow.AddSeconds(20);
+        try { await session.WatchFixture(fixture); }
+        catch (HttpRequestException) { }
+        catch (TaskCanceledException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private async void ConsultLives()
+    {
+        Guid fixture;
+        if (refreshingStreams || session == null || !Guid.TryParse(Fixture, out fixture)) return;
+        var api = session;
+        int opening = visit;
+        refreshingStreams = true;
+        try
+        {
+            Row result = await api.RefreshStreams(fixture, true);
+            DateTime deadline = DateTime.UtcNow.AddSeconds(9);
+            while (StillOpen(opening) && Display(result, "status") == "pending" && DateTime.UtcNow < deadline)
+            {
+                ApplyStreams(result, true);
+                await Task.Delay(650);
+                if (!StillOpen(opening)) return;
+                result = await api.RefreshStreams(fixture, false);
+            }
+            if (StillOpen(opening)) ApplyStreams(result, false);
+        }
+        catch (HttpRequestException) { if (StillOpen(opening)) ApplyStreams(null, false); }
+        catch (TaskCanceledException) { if (StillOpen(opening)) ApplyStreams(null, false); }
+        catch (InvalidOperationException) { if (StillOpen(opening)) ApplyStreams(null, false); }
+        finally { if (StillOpen(opening)) refreshingStreams = false; }
+    }
+
+    private void ApplyStreams(Row source, bool pending)
+    {
+        detail = detail ?? new Row();
+        object streams;
+        if (source != null && source.TryGetValue("streams", out streams))
+            detail["streams"] = streams;
+        detail["stream_lookup"] = pending ? "pending" : Display(source, "status") == "ready" ? "ready" : "unavailable";
+        streamLookupRevision++;
+        Publish();
+    }
+
+    internal void ApplyDelta(Row delta)
+    {
+        if (match == null || Fixture != Display(delta, "id")) return;
+        string lastState = Display(match, "captured_at");
+        string lastPlayers = Display(match, "players_at");
+        if (!MergeDelta(match, delta) || !ready || IsDisposed) return;
+        var patch = new Row { { "id", Fixture }, { "status", match["status"] }, { "liveUnavailable", false } };
+        if (lastState != Display(match, "captured_at")) Copy(match, patch, StateFields);
+        if (lastPlayers != Display(match, "players_at"))
+        {
+            patch["players"] = null;
+            patch["players_at"] = null;
+            Copy(match, patch, PlayerFields);
+        }
+        view.CoreWebView2.PostWebMessageAsJson(serializer.Serialize(new Row { { "delta", patch } }));
+    }
+
+    internal static bool MergeDelta(Row target, Row delta)
+    {
+        bool freshState = Newer(delta, target, "captured_at");
+        bool freshPlayers = Newer(delta, target, "players_at") &&
+            (freshState || Display(target, "captured_at") == null || SameRound(delta, target));
+        if (freshState)
+        {
+            if (!SameRound(target, delta) && !freshPlayers)
+                foreach (string field in PlayerFields) target.Remove(field);
+            Copy(delta, target, StateFields);
+            target["status"] = "live";
+            target.Remove("liveUnavailable");
+        }
+        if (freshPlayers)
+        {
+            Copy(delta, target, PlayerFields);
+            target["status"] = "live";
+        }
+        return freshState || freshPlayers;
+    }
+
+    private static bool SameRound(Row first, Row second)
+    {
+        return Display(first, "map_name") == Display(second, "map_name") &&
+            Display(first, "current_round") == Display(second, "current_round");
+    }
+
+    private static string Display(Row row, string field)
+    {
+        object value;
+        return row != null && row.TryGetValue(field, out value) && value != null ? Convert.ToString(value) : null;
+    }
+
+    private static bool Newer(Row incoming, Row current, string field)
+    {
+        DateTimeOffset next, old;
+        return DateTimeOffset.TryParse(Display(incoming, field), out next) &&
+            (!DateTimeOffset.TryParse(Display(current, field), out old) || next > old);
+    }
+
+    private static void Copy(Row source, Row target, string[] fields)
+    {
+        foreach (string field in fields)
+        {
+            object value;
+            if (source.TryGetValue(field, out value)) target[field] = value;
+        }
     }
 
     private void Publish()
     {
         if (IsDisposed || !ready || match == null) return;
-        view.CoreWebView2.PostWebMessageAsJson(serializer.Serialize(new Row { { "match", match }, { "detail", detail ?? new Row() } }));
+        view.CoreWebView2.PostWebMessageAsJson(serializer.Serialize(new Row
+            { { "match", match }, { "detail", detail ?? new Row() }, { "streamRefresh", true } }));
     }
 
     internal void LiveUnavailable()
@@ -189,6 +374,9 @@ internal sealed class MatchRoom : Panel
     private void ShowUnavailable()
     {
         if (IsDisposed) return;
+        if (ready) return;
+        pageReady.TrySetResult(false);
+        if (InitializationError == null) InitializationError = new InvalidOperationException("O painel não respondeu.");
         status.Text = "Transmissão indisponível no player do Windows.";
         var unavailable = PlaybackUnavailable;
         if (unavailable != null) unavailable();

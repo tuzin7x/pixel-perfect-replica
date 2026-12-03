@@ -82,7 +82,8 @@ internal sealed class SevenXApi : IDisposable
         return json.Deserialize<Row[]>(await Send(HttpMethod.Get, "rest/v1/" + path, null, token));
     }
 
-    internal async Task ListenChanges(Action<string> receive, CancellationToken stop)
+    internal async Task ListenChanges(Action<string> receive, CancellationToken stop,
+        Action<Row> matchChanged = null, Action<bool> matchCapability = null)
     {
         string token = await AccessToken();
         using (var request = new HttpRequestMessage(HttpMethod.Get, "events"))
@@ -107,14 +108,42 @@ internal sealed class SevenXApi : IDisposable
                         else if (line.StartsWith("data: ", StringComparison.Ordinal)) value = line.Substring(6);
                         else if (line.Length == 0)
                         {
-                            if (kind == "ready") receive("");
+                            if (kind == "ready")
+                            {
+                                if (matchCapability != null)
+                                {
+                                    Row capabilities = value.StartsWith("{", StringComparison.Ordinal)
+                                        ? json.Deserialize<Row>(value) : null;
+                                    object enabled;
+                                    matchCapability(capabilities != null && capabilities.TryGetValue("matchDeltas", out enabled) && Equals(enabled, true));
+                                }
+                                receive("");
+                            }
                             if (kind == "change" && value.Length != 0) receive(value);
+                            if (kind == "match" && value.Length != 0 && matchChanged != null) matchChanged(json.Deserialize<Row>(value));
                             kind = value = "";
                         }
                     }
                 }
             }
         }
+    }
+
+    internal async Task WatchFixture(Guid fixture)
+    {
+        string token = await AccessToken();
+        await Send(HttpMethod.Post, "rest/v1/rpc/sevenx_cito_watch_fixture",
+            new Row { { "fixture", fixture.ToString("D") } }, token);
+    }
+
+    internal async Task<Row> RefreshStreams(Guid fixture, bool request)
+    {
+        string token = await AccessToken();
+        string id = fixture.ToString("D");
+        string result = request
+            ? await Send(HttpMethod.Post, "rest/v1/rpc/sevenx_streams_refresh", new Row { { "fixture", id } }, token)
+            : await Send(HttpMethod.Get, "rest/v1/rpc/sevenx_streams_status?fixture=" + id, null, token);
+        return json.Deserialize<Row[]>(result).FirstOrDefault();
     }
 
     internal async Task MarkRead(string id)

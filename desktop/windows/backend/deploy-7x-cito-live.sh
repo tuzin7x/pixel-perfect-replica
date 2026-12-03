@@ -8,6 +8,8 @@ pg() { docker exec -i 7x-platform-db psql -Xq -U supabase_admin -d sevenx -v ON_
 pg < native-7x-cito.sql
 pg < native-7x-cito-live.sql
 pg < native-7x-match-room.sql
+pg < native-7x-view-priority.sql
+pg < native-7x-events.sql
 install -d -m 0755 /var/www/7x-match-room
 install -d -m 0755 -o 7x-intelligence -g 7x-intelligence /var/www/7x-team-logos
 if [ ! -s /opt/7x-intelligence/logo-tools/node_modules/sharp/lib/index.js ]; then

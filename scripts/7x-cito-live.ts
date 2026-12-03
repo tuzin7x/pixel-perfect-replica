@@ -152,14 +152,48 @@ async function dust2Broadcasts(id:string){
     await parser.transform(response).text();
     return streams;
   }));
-  if(results.every(result=>result.status==="rejected"))throw new Error("Catálogo de transmissões indisponível");
   const distinct=new Map<string,Broadcast>();
   for(const result of results)if(result.status==="fulfilled")for(const stream of result.value){
     const previous=distinct.get(stream.url);
     if(!previous||!previous.language)distinct.set(stream.url,stream);
   }
+  if(!distinct.size&&results.some(result=>result.status==="rejected"))throw new Error("Catálogo de transmissões indisponível");
   return [...distinct.values()].slice(0,40);
 }
+
+const broadcastRefreshes = new Map<string,Promise<void>>();
+function refreshBroadcasts(id:string) {
+  const active = broadcastRefreshes.get(id);
+  if (active) return active;
+  const refresh = dust2Broadcasts(id).then(async entries => {
+    await rpc("receive_broadcasts", { cito_match:id, entries });
+  }).finally(() => broadcastRefreshes.delete(id));
+  broadcastRefreshes.set(id,refresh);
+  return refresh;
+}
+
+let takingStreamRequests = false;
+const activeStreamRequests = new Set<string>();
+async function updateRequestedBroadcasts() {
+  const capacity = 4-activeStreamRequests.size;
+  if (takingStreamRequests || capacity<=0) return;
+  takingStreamRequests=true;
+  try {
+    const tasks = await rpc("take_streams", { capacity }) as {cito_id:string; requested_at:string}[];
+    for (const task of tasks) {
+      const { cito_id:id, requested_at }=task;
+      if (activeStreamRequests.has(id)) continue;
+      activeStreamRequests.add(id);
+      void refreshBroadcasts(id).catch(async error => {
+        console.warn(String(error));
+        await rpc("fail_streams", { cito_match:id, requested_at });
+      }).catch(error => console.warn(String(error))).finally(() => activeStreamRequests.delete(id));
+    }
+  } catch (error) { console.warn(String(error)); }
+  finally { takingStreamRequests=false; }
+}
+setInterval(() => { void updateRequestedBroadcasts(); },1000);
+
 function officialUrl(value: unknown, hosts: string[]) {
   if (typeof value !== "string" || value.length > 480) return null;
   try {
@@ -185,7 +219,7 @@ const lastEventPoll = new Map<string, number>();
 const liveNames = new Map<string,Map<string,string>>();
 const demoQueue = new Map<string,{id:string;map:string;attempts:number;next:number}>();
 let readingDemo = false;
-let eventPolling = false, eventDay = "", eventRequests = 0, eventCooldown = 0;
+let eventPolling = false, eventDay = "", eventRequests = 0, eventCooldown = 0, lastBackgroundEventBatch = 0;
 
 function killFlags(row: any) {
   const other = row.details ?? row.payload ?? {};
@@ -272,18 +306,26 @@ setInterval(()=>{void readCompletedMap();},25000);
 
 async function pollGameEvents() {
   const now = Date.now();
-  if (eventPolling || now < eventCooldown) return;
+  if (eventPolling || now < eventCooldown || !activeEventCoverage.size) return;
   const day = new Date(now).toISOString().slice(0,10);
   if (day !== eventDay) { eventDay = day; eventRequests = 0; }
   if (eventRequests >= 2400) return;
-  const candidates = [...activeEventCoverage].filter(([id, seen]) =>
-    now-seen < 180_000 && now-(lastEventPoll.get(id) ?? 0) >= 24_000)
-    .sort(([a],[b]) => (lastEventPoll.get(a) ?? 0)-(lastEventPoll.get(b) ?? 0))
-    .slice(0, Math.min(3,2400-eventRequests));
-  if (!candidates.length) return;
+  const covered = [...activeEventCoverage].filter(([id, seen]) =>
+    now-seen < 180_000 && now-(lastEventPoll.get(id) ?? 0) >= 6000);
+  if (!covered.length) return;
   eventPolling = true;
-  eventRequests += candidates.length;
   try {
+    const views: {cito_id: string}[] = await rpc("viewed_fixtures", {}).catch(() => []);
+    const viewed = new Set(views.map(row=>row.cito_id));
+    const eligible = covered.filter(([id]) => viewed.has(id) || now-(lastEventPoll.get(id) ?? 0) >= 24000)
+      .sort(([a],[b]) => (lastEventPoll.get(a) ?? 0)-(lastEventPoll.get(b) ?? 0));
+    const priority = eligible.filter(([id])=>viewed.has(id));
+    const background = now-lastBackgroundEventBatch>=8000 ? eligible.filter(([id])=>!viewed.has(id)) : [];
+    // Keep one slot for backlogged rooms, so concurrent viewers cannot starve the archive.
+    const candidates = (background.length ? [...priority.slice(0,2),...background] : priority)
+      .slice(0, Math.min(3,2400-eventRequests));
+    if(candidates.some(([id])=>!viewed.has(id)))lastBackgroundEventBatch=now;
+    eventRequests += candidates.length;
     await Promise.allSettled(candidates.map(async ([id]) => {
       lastEventPoll.set(id, now);
       const response = await fetch(upstream + "/live/" + encodeURIComponent(id) + "/events?limit=500", {
@@ -299,7 +341,7 @@ async function pollGameEvents() {
     }));
   } finally { eventPolling = false; }
 }
-setInterval(() => { void pollGameEvents(); }, 8000);
+setInterval(() => { void pollGameEvents(); }, 3000);
 async function updateMatchFacts() {
   if (checkingFacts || Date.now() - lastFacts < 10_000) return;
   checkingFacts = true;
@@ -342,12 +384,8 @@ async function updateRoomMetadata() {
       });
       if (entries.length) await rpc("receive_portraits", { entries });
     };
-    await Promise.allSettled([portraits().catch(error=>console.warn(String(error))), ...work.match_ids.map(async (id: string) => {
-      try {
-        const entries = await dust2Broadcasts(id);
-        await rpc("receive_broadcasts", { cito_match: id, entries });
-      } catch (error) { console.warn(String(error)); }
-    })]);
+    await Promise.allSettled([portraits().catch(error=>console.warn(String(error))),
+      ...work.match_ids.map((id: string) => refreshBroadcasts(id).catch(error => console.warn(String(error))))]);
   } catch (error) { console.warn(String(error)); }
   finally { learning = false; }
 }

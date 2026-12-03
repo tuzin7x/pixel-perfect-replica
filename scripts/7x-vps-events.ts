@@ -12,9 +12,51 @@ const datasets = new Set(["matches", "match_maps", "liquipedia_map_results", "te
   "cito_live_odds", "cito_team_rank", "cito_polymarket_scope", "cito_room_match_facts", "cito_game_events"]);
 const clients = new Set<{ push(value: string): void; close(): void }>();
 const pending = new Set<string>();
+const liveFixtures = new Set<string>();
+const fixtureNotification = /^live:([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/;
 const encoder = new TextEncoder();
 let flush: ReturnType<typeof setTimeout> | undefined;
+let liveFlush: ReturnType<typeof setTimeout> | undefined;
+let sendingLive = false;
+let lastLiveError = 0;
+
+function sendLiveSoon() {
+  if (!sendingLive && !liveFlush) liveFlush = setTimeout(sendLive, 90);
+}
+
+async function sendLive() {
+  liveFlush = undefined;
+  if (!clients.size) { liveFixtures.clear(); return; }
+  const ids = [...liveFixtures];
+  liveFixtures.clear();
+  sendingLive = true;
+  try {
+    const rows = await db<{ payload: string }[]>`
+      SELECT payload::text FROM sevenx_live_feed.matches(${ids}::uuid[])
+    `;
+    const frames = rows.filter(row => row.payload.length <= 16_000)
+      .map(row => `event: match\ndata: ${row.payload}\n\n`).join("");
+    if (frames) for (const client of clients) client.push(frames);
+  } catch {
+    if (Date.now() - lastLiveError > 30_000) {
+      lastLiveError = Date.now();
+      console.warn("Placar direto indisponível no canal do 7x.");
+    }
+  } finally {
+    sendingLive = false;
+    if (liveFixtures.size) sendLiveSoon();
+  }
+}
+
 await db.listen("sevenx_native_change", (dataset) => {
+  const live = fixtureNotification.exec(dataset);
+  if (live) {
+    if (clients.size && liveFixtures.size < 60) {
+      liveFixtures.add(live[1]);
+      sendLiveSoon();
+    }
+    return;
+  }
   if (!datasets.has(dataset)) return;
   pending.add(dataset);
   if (!flush) flush = setTimeout(() => {
@@ -64,7 +106,7 @@ Bun.serve({
         };
         request.signal.addEventListener("abort", cleanup, { once: true });
         clients.add(client);
-        client.push("event: ready\ndata: 7x\n\n");
+        client.push('event: ready\ndata: {"matchDeltas":true}\n\n');
       },
       cancel() { cleanup(); },
     });

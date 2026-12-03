@@ -59,7 +59,7 @@ internal sealed partial class SevenXWindow : Form
     private bool primed;
     private bool polling;
     private System.Threading.CancellationTokenSource liveStop;
-    private bool liveConnected, liveDirty, reading;
+    private bool liveConnected, liveDirty, reading, matchDeltas;
     private DateTime lastRead;
     private Panel visibleArea;
     private TextBox visibleSearch;
@@ -121,7 +121,11 @@ internal sealed partial class SevenXWindow : Form
         tray.Text = Text;
         tray.BalloonTipClicked += async delegate { WindowState = FormWindowState.Normal; Activate(); await Navigate(Alerts, Pages.Alerts); };
         poll.Tick += async delegate { await PollAlerts(); };
-        liveTick.Tick += async delegate { await RefreshLive(); };
+        liveTick.Tick += async delegate
+        {
+            Task lease = IsShowingMatch(visibleArea) ? matchRoom.Watch() : Task.FromResult(false);
+            await Task.WhenAll(RefreshLive(), lease);
+        };
         ShowLogin();
         if (updatesEnabled)
         {
@@ -246,6 +250,7 @@ internal sealed partial class SevenXWindow : Form
         requestVersion++;
         poll.Stop();
         StopLive();
+        ReleaseMatchRoom();
         tray.Visible = false;
         if (api != null) api.Dispose();
         api = null;
@@ -368,6 +373,8 @@ internal sealed partial class SevenXWindow : Form
                 ShowDashboard(account, stored);
                 Task firstRender = Navigate(Home, null);
                 StartLive(session);
+                WarmMatchRoom();
+                WarmDestinationPages(session);
                 await Task.WhenAll(firstRender, PollAlerts());
             }
             catch (Exception error)
@@ -573,15 +580,17 @@ internal sealed partial class SevenXWindow : Form
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         tray.Visible = true;
         poll.Start();
-        WarmDestinationPages(api);
     }
 
     private async void WarmDestinationPages(SevenXApi session)
     {
-        Page[] destinations = Sections.Where(section => section.Tabs.Length > 0)
-            .Select(section => section.Tabs[0]).ToArray();
+        Page[] destinations = Sections.SelectMany(section => section.Tabs.Take(1))
+            .Concat(Sections.SelectMany(section => section.Tabs.Skip(1)))
+            .Where(page => page != Pages.Admin).Distinct().ToArray();
         for (int index = 0; index < destinations.Length && session == api && !IsDisposed; index += 2)
         {
+            await Task.Delay(175);
+            if (session != api || IsDisposed) return;
             try { await Task.WhenAll(destinations.Skip(index).Take(2).Select(page => ReadPage(session, page, 0))); }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) { }
@@ -606,7 +615,7 @@ internal sealed partial class SevenXWindow : Form
             Row[] rows = await pending;
             if (session == api && !IsDisposed)
             {
-                if (pageCache.Count >= 30 && !pageCache.ContainsKey(query)) pageCache.Remove(pageCache.Keys.First());
+                if (pageCache.Count >= 48 && !pageCache.ContainsKey(query)) pageCache.Remove(pageCache.Keys.First());
                 pageCache[query] = rows;
             }
             return rows;
@@ -676,38 +685,27 @@ internal sealed partial class SevenXWindow : Form
         visibleArea = area;
         view.Controls.Add(area, 0, view.RowCount - 1);
         view.Size = host.ClientSize;
-        bool installed = false;
-        Action install = delegate
+        RedrawTogether(host, delegate
         {
-            if (installed) return;
-            RedrawTogether(host, delegate
-            {
-                Clear(host);
-                host.Controls.Add(view);
-            });
-            installed = true;
-        };
+            ParkMatchRoom();
+            Clear(host);
+            host.Controls.Add(view);
+        });
         reading = true;
         try
         {
             Row[] cached;
-            if (section == Home && gotBoard && selectedMatch.Length == 0)
-            {
-                RenderLiveBoard(area);
-                install();
-            }
+            if (section == Home && gotBoard) RenderLiveBoard(area);
             else if (page != null && pageCache.TryGetValue(CacheKey(page, offset), out cached))
-            {
                 RenderRecords(section, page, area, session, version, offset, cached);
-                install();
-            }
+            else ShowMessage(area, "Carregando…", "Buscando os dados desta aba.");
             await LoadVisible(section, page, area, session, version, offset);
         }
         catch (Exception error)
         {
             if (version == requestVersion && !IsDisposed)
             {
-                if (!installed)
+                if (visibleData == null && !(section == Home && gotBoard))
                 {
                     Clear(area);
                     ShowMessage(area, "Não foi possível carregar esta área", Explain(error));
@@ -719,11 +717,9 @@ internal sealed partial class SevenXWindow : Form
         {
             if (version == requestVersion && !IsDisposed && host == body && !host.IsDisposed && session == api)
             {
-                install();
                 reading = false;
                 lastRead = DateTime.UtcNow;
             }
-            else if (!installed) view.Dispose();
         }
     }
 
@@ -734,10 +730,9 @@ internal sealed partial class SevenXWindow : Form
             await LoadLiveBoard(area, session, version);
             return;
         }
-        Task<Row[]> request = ReadPage(session, page, offset);
-        await Task.WhenAll(request, UpdateRanking(session, version));
+        Row[] rows = await ReadPage(session, page, offset);
         if (version != requestVersion || IsDisposed || area.IsDisposed) return;
-        RenderRecords(section, page, area, session, version, offset, request.Result);
+        RenderRecords(section, page, area, session, version, offset, rows);
     }
 
     private void RenderRecords(Section section, Page page, Panel area, SevenXApi session, int version, int offset, Row[] rows)
@@ -803,14 +798,17 @@ internal sealed partial class SevenXWindow : Form
                             ShowConnection();
                         }
                         else if (AffectsPage(dataset)) liveDirty = true;
-                    }, stop.Token);
+                    }, stop.Token, delta =>
+                    {
+                        if (!stop.IsCancellationRequested && api == session && !IsDisposed) ShowMatchDelta(delta);
+                    }, enabled => matchDeltas = enabled);
                 }
                 catch (HttpRequestException) { }
                 catch (IOException) { }
                 catch (OperationCanceledException) { }
                 catch (InvalidOperationException) { }
                 if (stop.IsCancellationRequested || IsDisposed || api != session) break;
-                liveConnected = false;
+                liveConnected = matchDeltas = false;
                 ShowConnection();
                 await Task.Delay(4500, stop.Token);
             }
@@ -824,7 +822,7 @@ internal sealed partial class SevenXWindow : Form
         liveTick.Stop();
         if (liveStop != null) liveStop.Cancel();
         liveStop = null;
-        liveConnected = liveDirty = reading = false;
+        liveConnected = liveDirty = reading = matchDeltas = false;
     }
 
     private async Task RefreshLive()
@@ -832,7 +830,7 @@ internal sealed partial class SevenXWindow : Form
         if (api == null || reading || pageOffset != 0 || visibleArea == null || visibleArea.IsDisposed ||
             visibleSearch != null && visibleSearch.Focused) return;
         double age = (DateTime.UtcNow - lastRead).TotalSeconds;
-        double minimum = matchRoom != null && !matchRoom.IsDisposed ? 0.25 : active == Home ? 1.5 : 3;
+        double minimum = IsShowingMatch(visibleArea) ? 0.25 : active == Home ? 1.5 : 3;
         if (age < minimum || (!liveDirty && age < (liveConnected ? 30 : 10))) return;
         liveDirty = false;
         int version = requestVersion;
@@ -850,6 +848,7 @@ internal sealed partial class SevenXWindow : Form
 
     private bool AffectsPage(string dataset)
     {
+        if (matchDeltas && (dataset == "cito_live_state" || dataset == "cito_live_players")) return false;
         if (dataset == "cito_team_rank") { rankingChecked = DateTime.MinValue; return true; }
         if (active == Home && dataset.StartsWith("cito_", StringComparison.Ordinal)) return true;
         if (active == Home || active == Games)

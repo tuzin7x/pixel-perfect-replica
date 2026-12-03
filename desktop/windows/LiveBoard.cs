@@ -23,6 +23,8 @@ internal sealed partial class SevenXWindow
     private DateTime recentChecked;
     private string fixSelection;
     private MatchRoom matchRoom;
+    private Panel roomParking;
+    private bool loadingLobbyExtras;
     private string unavailableMatch;
     private int upcomingOffset;
     private readonly Dictionary<string, MatchTile> liveTiles = new Dictionary<string, MatchTile>(StringComparer.Ordinal);
@@ -31,13 +33,13 @@ internal sealed partial class SevenXWindow
     { Timeout = TimeSpan.FromSeconds(6) };
     private static readonly System.Threading.SemaphoreSlim LogoRequests = new System.Threading.SemaphoreSlim(5);
 
-    private async Task UpdateRanking(SevenXApi session, int version)
+    private async Task UpdateRanking(SevenXApi session)
     {
         if (DateTime.UtcNow - rankingChecked < TimeSpan.FromMinutes(5)) return;
         try
         {
-            Row[] ranks = await session.Read(Pages.Ranking.Query);
-            if (version != requestVersion || IsDisposed) return;
+            Row[] ranks = await ReadPage(session, Pages.Ranking, 0);
+            if (session != api || IsDisposed) return;
             currentRanks = ranks.Where(row => Cell(row, "name") != "–" && Cell(row, "rank_position") != "–")
                 .GroupBy(row => Cell(row, "name"), StringComparer.OrdinalIgnoreCase)
                 .Where(group => group.Count() == 1)
@@ -46,7 +48,7 @@ internal sealed partial class SevenXWindow
         catch (HttpRequestException) { }
         catch (TaskCanceledException) { }
         catch (InvalidOperationException) { }
-        finally { if (version == requestVersion) rankingChecked = DateTime.UtcNow; }
+        finally { if (session == api) rankingChecked = DateTime.UtcNow; }
     }
 
     private string Ranked(string name)
@@ -86,24 +88,48 @@ internal sealed partial class SevenXWindow
     private async Task LoadLiveBoard(Panel area, SevenXApi session, int version)
     {
         MatchRoom displayed = matchRoom;
-        if (displayed != null && !displayed.IsDisposed && area.Contains(displayed))
+        if (IsShowingMatch(area))
         {
-            Row[] live = await session.Read("rpc/sevenx_cito_match_board?id=eq." + displayed.Fixture);
-            if (version != requestVersion || displayed != matchRoom || displayed.IsDisposed) return;
+            string fixture = displayed.Fixture;
+            Row[] live = await session.Read("rpc/sevenx_cito_match_board?id=eq." + fixture);
+            if (version != requestVersion || !IsShowingMatch(area) || displayed != matchRoom || fixture != displayed.Fixture) return;
             if (live.Length > 0) await displayed.Update(RoomMatch(live[0]), session);
             else displayed.LiveUnavailable();
             return;
         }
-        Task<Row[]> matches = session.Read("rpc/sevenx_cito_match_board");
-        Task<Row[]> results = DateTime.UtcNow - recentChecked >= TimeSpan.FromSeconds(30)
-            ? session.Read(Pages.Results.Query) : Task.FromResult(recentResults);
-        Task rank = UpdateRanking(session, version);
-        await Task.WhenAll(matches, results, rank);
+        Row[] matches = await session.Read("rpc/sevenx_cito_match_board");
         if (version != requestVersion || IsDisposed || area.IsDisposed) return;
-        if (results.Result != recentResults) recentChecked = DateTime.UtcNow;
-        liveBoard = matches.Result;
-        recentResults = results.Result;
+        liveBoard = matches;
         gotBoard = true;
+        RefreshLobbyView(area);
+        RefreshLobbyExtras(session);
+    }
+
+    private async void RefreshLobbyExtras(SevenXApi session)
+    {
+        if (loadingLobbyExtras || DateTime.UtcNow - recentChecked < TimeSpan.FromSeconds(30)) return;
+        loadingLobbyExtras = true;
+        try
+        {
+            Task rank = UpdateRanking(session);
+            Row[] results = await session.Read(Pages.Results.Query);
+            if (session != api || IsDisposed) return;
+            recentResults = results;
+            recentChecked = DateTime.UtcNow;
+            if (active == Home && visibleArea != null && !visibleArea.IsDisposed && !IsShowingMatch(visibleArea))
+                RefreshLobbyView(visibleArea);
+            await rank;
+            if (session == api && active == Home && visibleArea != null && !visibleArea.IsDisposed && !IsShowingMatch(visibleArea))
+                RefreshLobbyView(visibleArea);
+        }
+        catch (HttpRequestException) { }
+        catch (TaskCanceledException) { }
+        catch (InvalidOperationException) { }
+        finally { if (session == api) loadingLobbyExtras = false; }
+    }
+
+    private void RefreshLobbyView(Panel area)
+    {
         var scheduleView = liveBoard.Select(row => new[] { Cell(row, "id"), Cell(row, "status"), Cell(row, "tournament"),
             Cell(row, "scheduled_at"), Ranked(Cell(row, "team1")), Ranked(Cell(row, "team2")), Cell(row, "logo1"), Cell(row, "logo2") }).ToArray();
         if (Changed(new object[] { scheduleView, recentResults, currentRanks })) RenderLiveBoard(area);
@@ -112,6 +138,64 @@ internal sealed partial class SevenXWindow
             MatchTile tile;
             if (liveTiles.TryGetValue(Cell(row, "id"), out tile) && !tile.IsDisposed) tile.UpdateScore(row);
         }
+    }
+
+    private bool IsShowingMatch(Panel area)
+    {
+        return area != null && matchRoom != null && !matchRoom.IsDisposed && area.Contains(matchRoom);
+    }
+
+    private void WarmMatchRoom()
+    {
+        if (roomParking == null || roomParking.IsDisposed)
+        {
+            roomParking = new Panel { Location = new Point(-4, -4), Size = new Size(2, 2) };
+            Controls.Add(roomParking);
+        }
+        if (matchRoom == null || matchRoom.IsDisposed || matchRoom.InitializationError != null)
+        {
+            if (matchRoom != null) matchRoom.Dispose();
+            matchRoom = new MatchRoom();
+            matchRoom.PlaybackUnavailable += ShowRoomFallback;
+            roomParking.Controls.Add(matchRoom);
+        }
+        matchRoom.Connect();
+    }
+
+    private void ParkMatchRoom()
+    {
+        if (matchRoom == null || matchRoom.IsDisposed || roomParking == null || roomParking.IsDisposed) return;
+        matchRoom.SelectFixture(null);
+        roomParking.Controls.Add(matchRoom);
+    }
+
+    private void ReleaseMatchRoom()
+    {
+        if (roomParking != null && !roomParking.IsDisposed) roomParking.Dispose();
+        if (matchRoom != null && !matchRoom.IsDisposed) matchRoom.Dispose();
+        roomParking = null;
+        matchRoom = null;
+        loadingLobbyExtras = false;
+    }
+
+    private void ShowRoomFallback()
+    {
+        if (!IsShowingMatch(visibleArea)) return;
+        unavailableMatch = selectedMatch;
+        RenderLiveBoard(visibleArea);
+    }
+
+    private void ShowMatchDelta(Row delta)
+    {
+        string id = Cell(delta, "id");
+        Row row = liveBoard.FirstOrDefault(item => Cell(item, "id") == id);
+        if (row == null && active == Home) liveDirty = true;
+        if (row != null && MatchRoom.MergeDelta(row, delta))
+        {
+            MatchTile tile;
+            if (active == Home && liveTiles.TryGetValue(id, out tile) && !tile.IsDisposed) tile.UpdateScore(row);
+        }
+        if (IsShowingMatch(visibleArea)) matchRoom.ApplyDelta(delta);
     }
 
     private static int ScrollOffset(Panel area)
@@ -132,6 +216,7 @@ internal sealed partial class SevenXWindow
         int scroll = ScrollOffset(area);
         RedrawTogether(area, delegate
         {
+            if (IsShowingMatch(area)) ParkMatchRoom();
             Clear(area);
             if (selection == null)
             {
@@ -168,6 +253,11 @@ internal sealed partial class SevenXWindow
 
     private async void ShowMatchRoom(Panel area, Row row, Guid id)
     {
+        string fixture = id.ToString("D");
+        if (IsShowingMatch(area) && matchRoom.Fixture == fixture) return;
+        WarmMatchRoom();
+        var player = matchRoom;
+        player.SelectFixture(fixture);
         var layout = CreateLayout(1, 2);
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -176,14 +266,6 @@ internal sealed partial class SevenXWindow
         back.Click += async delegate { selectedMatch = ""; await Navigate(Home, null); };
         controls.Controls.Add(back);
         layout.Controls.Add(controls, 0, 0);
-        var player = new MatchRoom(id.ToString("D"));
-        matchRoom = player;
-        player.PlaybackUnavailable += delegate
-        {
-            if (area.IsDisposed || matchRoom != player) return;
-            unavailableMatch = selectedMatch;
-            RenderLiveBoard(area);
-        };
         layout.Controls.Add(player, 0, 1);
         RedrawTogether(area, delegate
         {
@@ -191,7 +273,8 @@ internal sealed partial class SevenXWindow
             area.Controls.Add(layout);
         });
         SevenXApi session = api;
-        await Task.WhenAll(player.Connect(), player.Update(RoomMatch(row), session));
+        Task fresh = player.Update(RoomMatch(row), session);
+        await Task.WhenAll(fresh, player.Watch());
     }
 
     private void BuildLobby(Panel area)

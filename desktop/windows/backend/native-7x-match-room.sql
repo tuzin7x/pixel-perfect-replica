@@ -6,6 +6,12 @@ CREATE TABLE IF NOT EXISTS native_7x.cito_broadcasts (
   fetched_at timestamptz NOT NULL
 );
 ALTER TABLE native_7x.cito_broadcasts ADD COLUMN IF NOT EXISTS catalog text NOT NULL DEFAULT 'legacy';
+ALTER TABLE native_7x.cito_broadcasts ADD COLUMN IF NOT EXISTS refresh_requested_at timestamptz;
+ALTER TABLE native_7x.cito_broadcasts ADD COLUMN IF NOT EXISTS refresh_claimed_at timestamptz;
+ALTER TABLE native_7x.cito_broadcasts ADD COLUMN IF NOT EXISTS refresh_failed_at timestamptz;
+CREATE INDEX IF NOT EXISTS cito_broadcasts_refresh_pending
+  ON native_7x.cito_broadcasts(refresh_requested_at)
+  WHERE refresh_requested_at > fetched_at AND refresh_failed_at IS NULL;
 CREATE TABLE IF NOT EXISTS native_7x.cito_portraits (
   cito_id text PRIMARY KEY CHECK(cito_id ~ '^cs2-player-[0-9]+$'),
   image_url text,
@@ -66,6 +72,78 @@ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
     AND s.verified_at>now()-interval '30 minutes' AND jsonb_array_length(entries)<=40
   ON CONFLICT(match_id) DO UPDATE SET streams=EXCLUDED.streams,fetched_at=EXCLUDED.fetched_at,catalog=EXCLUDED.catalog;
 $$;
+
+CREATE OR REPLACE FUNCTION public.sevenx_streams_status(fixture uuid)
+RETURNS TABLE(status text, streams jsonb)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  PERFORM native_7x.enforce_approval();
+  RETURN QUERY SELECT
+    CASE WHEN b.catalog='dust2' AND b.fetched_at >= COALESCE(b.refresh_requested_at,'-infinity')
+                AND b.fetched_at>now()-interval '10 minutes' THEN 'ready'
+         WHEN b.refresh_failed_at IS NULL AND b.refresh_requested_at>now()-interval '12 seconds'
+                THEN 'pending'
+         ELSE 'unavailable' END,
+    CASE WHEN b.catalog='dust2' AND b.fetched_at>now()-interval '10 minutes' THEN b.streams
+         ELSE '[]'::jsonb END
+  FROM native_7x.cito_polymarket_scope s JOIN public.matches m ON m.id=s.match_id
+  LEFT JOIN native_7x.cito_broadcasts b ON b.match_id=s.match_id
+  WHERE s.match_id=fixture AND s.verified_at>now()-interval '30 minutes' AND m.status IN ('live','upcoming');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.sevenx_streams_refresh(fixture uuid)
+RETURNS TABLE(status text, streams jsonb)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  PERFORM native_7x.enforce_approval();
+  INSERT INTO native_7x.cito_broadcasts AS existing(match_id,streams,fetched_at,refresh_requested_at)
+  SELECT s.match_id,'[]'::jsonb,'-infinity',now()
+  FROM native_7x.cito_polymarket_scope s JOIN public.matches m ON m.id=s.match_id
+  WHERE s.match_id=fixture AND s.verified_at>now()-interval '30 minutes' AND m.status IN ('live','upcoming')
+  ON CONFLICT(match_id) DO UPDATE SET refresh_requested_at=EXCLUDED.refresh_requested_at,
+        refresh_claimed_at=NULL,refresh_failed_at=NULL
+  WHERE (existing.refresh_requested_at IS NULL OR existing.refresh_requested_at<=now()-interval '12 seconds')
+    AND (existing.catalog<>'dust2' OR existing.fetched_at<=now()-interval '8 seconds');
+  RETURN QUERY SELECT state.status,state.streams FROM public.sevenx_streams_status(fixture) state;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.sevenx_cito_take_streams(capacity integer)
+RETURNS TABLE(cito_id text, requested_at timestamptz)
+LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
+  WITH pending AS (
+    SELECT b.match_id,s.cito_id
+    FROM native_7x.cito_broadcasts b
+    JOIN native_7x.cito_polymarket_scope s ON s.match_id=b.match_id
+    JOIN public.matches m ON m.id=s.match_id
+    WHERE auth.jwt()->>'role'='service_role'
+      AND b.refresh_requested_at>b.fetched_at AND b.refresh_failed_at IS NULL
+      AND b.refresh_requested_at>now()-interval '12 seconds'
+      AND (b.refresh_claimed_at IS NULL OR b.refresh_claimed_at<=now()-interval '8 seconds')
+      AND s.verified_at>now()-interval '30 minutes' AND m.status IN ('live','upcoming')
+    ORDER BY b.refresh_requested_at
+    LIMIT greatest(0, least(capacity,4))
+    FOR UPDATE OF b SKIP LOCKED
+  )
+  UPDATE native_7x.cito_broadcasts b SET refresh_claimed_at=now()
+  FROM pending p WHERE p.match_id=b.match_id
+  RETURNING p.cito_id,b.refresh_requested_at;
+$$;
+
+CREATE OR REPLACE FUNCTION public.sevenx_cito_fail_streams(cito_match text,requested_at timestamptz)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
+  UPDATE native_7x.cito_broadcasts b SET refresh_failed_at=now()
+  FROM native_7x.cito_polymarket_scope s
+  WHERE auth.jwt()->>'role'='service_role' AND s.cito_id=cito_match AND s.match_id=b.match_id
+    AND b.refresh_requested_at=requested_at AND b.fetched_at<requested_at;
+$$;
+
+REVOKE ALL ON FUNCTION public.sevenx_streams_refresh(uuid),public.sevenx_streams_status(uuid),
+  public.sevenx_cito_take_streams(integer),public.sevenx_cito_fail_streams(text,timestamptz)
+  FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_streams_refresh(uuid),public.sevenx_streams_status(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.sevenx_cito_take_streams(integer),public.sevenx_cito_fail_streams(text,timestamptz) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.sevenx_cito_receive_portraits(entries jsonb)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$

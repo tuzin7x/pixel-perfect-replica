@@ -150,7 +150,7 @@ const langs = new Map([["pt","Português"],["en","English"],["es","Español"],["
 const platforms = new Map([["twitch","player.twitch.tv"],["youtube","www.youtube.com"],["kick","player.kick.com"]]);
 const platformNames={twitch:"Twitch",youtube:"YouTube",kick:"Kick"};
 let detail={}, match={}, tab="resumo", liveTab="players", streamList=[], renderedStreams, channel="", language="", playerFrame, oldSnapshot, oldOdds, oldLog;
-let consultedLives=false,videoPlatform="";
+let consultedLives=false,videoPlatform="",streamRefresh=false;
 const groups=[node("div",null,"team a"),node("div",null,"team b")], cards=new Map();
 const roundWeapons=new Map();
 let weaponRound="";
@@ -184,13 +184,15 @@ function selectStreams(){
   $("openVideo").hidden=!item;
   $("screen").hidden=!item;
   $("streamControls").hidden=streamList.length===0;
-  $("liveSearchLinks").hidden=streamList.length>0||!detail.loaded;
+  const pending=detail.stream_lookup==="pending"||(!detail.stream_lookup&&!detail.loaded);
+  $("liveSearchLinks").hidden=streamList.length>0||pending;
   if(!item){
     if(playerFrame)playerFrame.remove();
     playerFrame=null;
     $("streamStatus").hidden=false;
-    $("streamStatus").textContent=!detail.loaded?"Consultando transmissões…":streamList.length?
-      "Nenhuma live com esses filtros.":"Ainda não encontrei uma live listada para esta partida.";
+    $("streamStatus").textContent=pending?"Consultando transmissões…":streamList.length?
+      "Nenhuma live com esses filtros.":detail.stream_lookup==="unavailable"?
+      "A consulta demorou. Você pode abrir a busca na plataforma.":"Ainda não encontrei uma live listada para esta partida.";
     if(!$("liveSearchLinks").hidden){
       const query=[match.team1,match.team2,"CS2"].filter(Boolean).join(" ");
       const twitch=new URL("https://www.twitch.tv/search");twitch.searchParams.set("term",query);
@@ -219,7 +221,7 @@ function selectStreams(){
 function refreshStreams(){
   if(!consultedLives)return;
   const list=detail.streams||[];
-  const key=JSON.stringify([list,detail.loaded]);
+  const key=JSON.stringify([list,detail.loaded,detail.stream_lookup]);
   if(key===renderedStreams)return;
   renderedStreams=key;
   streamList=list.filter(s=>platforms.has(s.platform)&&publicUrl(s.embed,[platforms.get(s.platform)])&&
@@ -233,7 +235,14 @@ function refreshStreams(){
   $("videoPlatforms").hidden=providers.size<2;$("videoPlatforms").value=videoPlatform;
   $("languages").hidden=values.size===0;$("languages").value=language;selectStreams();
 }
-$("consultLives").onclick=()=>{consultedLives=true;renderedStreams=null;refreshStreams()};
+$("consultLives").onclick=()=>{
+  consultedLives=true;renderedStreams=null;
+  if(streamRefresh){
+    detail={...detail,stream_lookup:"pending"};
+    window.chrome.webview.postMessage("consult-lives");
+  }
+  refreshStreams();
+};
 $("languages").onchange=()=>{language=$("languages").value;selectStreams()};
 $("videoPlatforms").onchange=()=>{videoPlatform=$("videoPlatforms").value;selectStreams()};
 $("channels").onchange=()=>{channel=$("channels").value;selectStreams()};
@@ -574,12 +583,33 @@ function showAnalysis(){
   }
 }
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll("[data-tab]").forEach(item=>item.setAttribute("aria-selected",item===b));showAnalysis()});
+function resetRoom(){
+  if(playerFrame)playerFrame.remove();
+  playerFrame=null;
+  consultedLives=false;videoPlatform=channel=language="";
+  streamList=[];renderedStreams=oldSnapshot=oldOdds=oldLog=null;
+  roundClockSample=null;showRoundClock=false;
+  for(const id of ["screen","streamControls","streamStatus","liveSearchLinks"])$(id).hidden=true;
+  for(const row of cards.values())row.card.remove();
+  cards.clear();roundWeapons.clear();weaponRound="";
+  tab="resumo";liveTab="players";
+  document.querySelectorAll("[data-tab]").forEach(item=>item.setAttribute("aria-selected",item.dataset.tab===tab));
+  document.querySelectorAll("[data-live-tab]").forEach(item=>item.setAttribute("aria-selected",item.dataset.liveTab===liveTab));
+  match={};detail={};
+  document.body.style.visibility="hidden";
+}
 window.chrome.webview.addEventListener("message", e=>{
+  if(e.data?.reset){resetRoom();return}
+  if(e.data?.delta){
+    if(e.data.delta.id===match.id){Object.assign(match,e.data.delta);showLive()}
+    return;
+  }
   if(!e.data||!e.data.match)return;
-  match=e.data.match;detail=e.data.detail||{};
+  match=e.data.match;detail=e.data.detail||{};streamRefresh=e.data.streamRefresh===true;
   refreshStreams();showLive();showOdds();
   const snapshot=JSON.stringify([detail.team_a,detail.team_b,detail.map_form,detail.head_to_head,detail.logo_a,detail.logo_b,match.team1,match.team2]);
   if(snapshot!==oldSnapshot){showDuel();showAnalysis();oldSnapshot=snapshot}
+  document.body.style.visibility="";
 });
 window.chrome.webview.postMessage("room-ready");
 </script>
