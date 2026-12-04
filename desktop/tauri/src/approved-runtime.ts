@@ -17,10 +17,11 @@ const bd=document.querySelector('.nav[data-v="live"] .bd');if(bd){bd.textContent
 window.__7x={
  state(){const v=document.querySelector('.nav.on');const lv=document.getElementById('v-live');let fx=null;try{fx=fxSel}catch(e){}
   const q=document.getElementById('lvq');return{tab:v&&v.dataset.v,room:!!(lv&&lv.classList.contains('room')),fx,q:q?q.value:'',
-  busy:!!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))}},
+  busy:(()=>{const a=document.activeElement;return !!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&(a.value||'').trim()&&Date.now()-(window.__7xKey||0)<8000)})()}},
  restore(s){if(!s)return;try{if(s.tab&&s.tab!=='live')go(s.tab)}catch(e){}
   try{if(s.fx&&FX.some(f=>f.id==s.fx)){fxSel=s.fx;fxList();fxShow()}}catch(e){}
   const q=document.getElementById('lvq');if(q&&s.q){q.value=s.q;q.dispatchEvent(new Event('input'))}}};
+document.addEventListener('keydown',()=>{window.__7xKey=Date.now()},true);
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="http"]');if(a){e.preventDefault();parent.postMessage({type:'7x-open',href:a.href},'*')}},true);
 document.addEventListener('click',e=>{const f=e.target.closest&&e.target.closest('.fxi');if(f)parent.postMessage({type:'7x-fix',id:f.dataset.id},'*')});
 })();</script>`;
@@ -108,7 +109,7 @@ const EXTRA = `<style>
 #bhist .bh .t{flex:none;width:66px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}#bhist .bh .t small{display:block;color:var(--mut);font-weight:400;font-size:10.5px}
 #bhist .bh p{margin:3px 0 0;color:#c9ccd6;line-height:1.4}
 #pick .bt{font:700 10.5px Inter;color:var(--mut);margin-right:6px;font-variant-numeric:tabular-nums}
-#fxr .fxt{font-variant-numeric:tabular-nums}#fxr .fxt b{color:#fff;font-weight:700}#fxr .fxt em{font-style:normal;color:var(--gr);margin-left:4px}@keyframes fxpop{0%{transform:scale(.92);background:rgba(63,216,255,.25)}60%{transform:scale(1.03)}100%{transform:none}}#fxr .fxpop{animation:fxpop .6s ease-out}#lvroom .pn .ni,#lvroom .pn .ini{display:inline-flex;align-items:center;justify-content:center;font:800 11px Inter;color:#fff;background:linear-gradient(135deg,#2a3142,#171b25);text-transform:uppercase}#lvroom .pn img{object-fit:cover}#lvroom tr.dead .pn img,#lvroom tr.dead .pn .ni{filter:grayscale(1);opacity:.35}#lvroom tr.dead td{opacity:.55}#lvroom .stream iframe.lvp{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:inherit;z-index:5}</style><script>
+#fxr .fxt{font-variant-numeric:tabular-nums}#fxr .fxt b{color:#fff;font-weight:700}#fxr .fxt em{font-style:normal;color:var(--gr);margin-left:4px}@keyframes fxpop{0%{transform:scale(.92);background:rgba(63,216,255,.25)}60%{transform:scale(1.03)}100%{transform:none}}#fxr .fxpop{animation:fxpop .6s ease-out}#lvroom .pn .ni,#lvroom .pn .ini{display:inline-flex;align-items:center;justify-content:center;font:800 11px Inter;color:#fff;background:linear-gradient(135deg,#2a3142,#171b25);text-transform:uppercase}#lvroom .pn img{object-fit:cover}#lvroom tr.dead .pn img,#lvroom tr.dead .pn .ni{filter:grayscale(1);opacity:.35}#lvroom tr.dead td{opacity:.55}#lvroom .stream iframe.lvp{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:inherit;z-index:5}#ntp{position:fixed;top:70px;right:80px;width:340px;max-height:60vh;overflow:auto;background:#12151c;border:1px solid #262c38;border-radius:12px;box-shadow:0 12px 40px #000a;z-index:99;padding:6px;font:13px Inter}#ntp .n{padding:10px;border-radius:8px}#ntp .n:hover{background:#1a1f29}#ntp .n b{display:block;color:#fff}#ntp .n p{margin:3px 0;color:#aab}#ntp .n small{color:#667}#ntp .e{padding:18px;color:#889;text-align:center}</style><script>
 /* Fixers: rank 1-10 de carteiras por lado e por mercado */
 try{(function(){const mk={};const old=fxShow;
  const draw=()=>{const x=FX.find(f=>f.id==fxSel);if(!x||!x.mtop||!x.mtop.length)return;
@@ -195,6 +196,13 @@ if(bar&&tl){bar.appendChild(tl);
  document.addEventListener('click',e=>{if(!tl.contains(e.target)&&e.target!==b)tl.classList.remove('open')});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')tl.classList.remove('open')});}
 const bell=[...document.querySelectorAll('.top .ib')].pop();
+if(bell){const N=window.__7xNotes||[];const dot=bell.querySelector('.dot,i,span');if(dot&&!N.some(n=>!n.read))dot.style.display='none';bell.style.cursor='pointer';
+ bell.addEventListener('click',e=>{e.stopPropagation();let p=document.getElementById('ntp');if(p){p.remove();return}p=document.createElement('div');p.id='ntp';
+  const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+  p.innerHTML=N.length?N.map(n=>'<div class="n"><b>'+esc(n.t)+'</b>'+(n.b?'<p>'+esc(n.b)+'</p>':'')+'<small>'+(n.at?new Date(n.at).toLocaleString('pt-BR'):'')+'</small></div>').join(''):'<div class="e">Sem avisos por enquanto.</div>';
+  document.body.appendChild(p)});
+ document.addEventListener('click',e=>{const p=document.getElementById('ntp');if(p&&!p.contains(e.target))p.remove()});}
+const rf=[...document.querySelectorAll('.top .ib')][0];if(rf&&rf!==bell)rf.addEventListener('click',()=>parent.postMessage({type:'7x-refresh'},'*'));
 if(bell){const p=document.createElement('div');p.className='ib pin';p.title='Fixar no topo (fica por cima de qualquer janela)';
  p.innerHTML='<svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></svg>';
  bell.parentNode.insertBefore(p,bell);
@@ -244,7 +252,7 @@ export function buildDocument(d: Approved) {
   doc = swap(doc, /const WF=\[[^\]]*\]/, 'const WF=' + js(d.WF), 'WF');
   doc = swap(doc, /const GAMES=\[\[[\s\S]*?\]\](?=[.;])/, 'const GAMES=' + js(d.GAMES.length ? d.GAMES : []), 'GAMES');
   // Contadores reais + ponte para o app (antes do primeiro <script> e no fim do body).
-  doc = doc.replace('<script>', () => `<script>window.__7xCounts=${js(d.counts)};window.__7xSugAt=${js(d.SUGAT)};</script><script>`);
+  doc = doc.replace('<script>', () => `<script>window.__7xCounts=${js(d.counts)};window.__7xSugAt=${js(d.SUGAT)};window.__7xNotes=${js(d.NOTES)};</script><script>`);
   doc = doc.replace(/<\/body>(?![\s\S]*<\/body>)/, () => BRIDGE + EXTRA + '</body>');
   return doc;
 }

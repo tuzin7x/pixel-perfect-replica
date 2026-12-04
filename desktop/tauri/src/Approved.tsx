@@ -75,7 +75,7 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
     const swap = () => {
       const s = api(frames[shown].current)?.state();
       if (s && (s.busy || s.room)) return false;
-      if (last.current && Date.now() - lastSwap.current < 25000) return false;
+      if (last.current && Date.now() - lastSwap.current < 8000) return false;
       lastSwap.current = Date.now();
       last.current = doc;
       const slot = docs[shown] ? 1 - shown : shown;
@@ -102,6 +102,7 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
       if (!frames.some(f => f.current?.contentWindow === e.source)) return;
       const m = e.data as { type?: string; href?: string };
       if (m?.type === '7x-open' && m.href) void openExternal(m.href);
+      if (m?.type === '7x-refresh') { lastSwap.current = 0; last.current = ''; setDocs(d => [...d] as [string, string]); }
       if (m?.type === '7x-pin') {
         const on = !!(m as { on?: boolean }).on;
         const done = desktop ? invoke<boolean>('pin_window', { on }) : Promise.resolve(on);

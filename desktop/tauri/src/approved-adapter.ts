@@ -26,6 +26,7 @@ export type Approved = {
   FIX: Row[]; RES: Row[]; OPEN: Row[]; BOT0: string | null;
   ELITE: Row[]; SUG: Row[]; SUGAT: string | null; WF: string[]; GAMES: string[][];
   counts: { live: number; upcoming: number };
+  NOTES: { t: string; b: string; at: string; read: boolean }[];
 };
 
 /** Mercado curto como no design: "Mapa 1 · vencedor" → "Mapa 1", "Handicap de mapas · BIG -1,5" → "Handicap de mapas". */
@@ -173,6 +174,7 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
 
   return { L, KEY, MIND: { gates: Object.values(gm), recent, hist: mhist }, LIVE: { M, R, C, L, now: new Date(now).toISOString() },
     ROOM: { R: room, MAP: assets.maps as Record<string, string> }, FIX, RES, OPEN, BOT0, ELITE, SUG, SUGAT, WF, GAMES,
+    NOTES: rows(data.notices).slice(0, 25).map(n => ({ t: str(n.title, 'Aviso'), b: str(n.body, ''), at: iso(n.created_at) || '', read: !!n.read_at })),
     counts: { live: M.filter(m => m.status === 'live').length, upcoming: M.filter(m => m.status === 'upcoming').length } };
 }
 
