@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.env*
+*.exe
+*.msi
+src-tauri/target/
+src-tauri/gen/
+src/approved.css
+src/approved-markup.html
+src/approved-canvas.js
+public/room/
