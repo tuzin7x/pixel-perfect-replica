@@ -9,10 +9,11 @@
  * Settlement trades (97¢+/3¢-) are ignored everywhere.
  */
 import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
+import { mapWinProb, scoreWinProb } from "./live-win-prob";
 import { accountAge, matchBettors, NEW_ACCOUNT_MS } from "./match-bettors";
 
 // fix-v9 (owner 2026-11-25): stricter "coordenada" (small group, not a crowd) and "concentrada" (US$ 1.000+, no earlier match).
-export const FIX_MODEL_VERSION = "fix-v9";
+export const FIX_MODEL_VERSION = "fix-v10";
 export type FixLevel = "normal" | "atencao" | "suspeita" | "alta";
 /** Kind of evidence (v5): money alone never makes a suspicion; "alta" needs two kinds besides money. */
 export type FixEvidence = "dinheiro" | "direcao" | "quem" | "historico" | "jogo";
@@ -97,10 +98,14 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
   // 2. Big single bet: one wallet, one transaction.
   const bets = new Map<string, { usd: number; wallet: string; idx: number; cond: string; ts: number; price: number }>();
   for (const t of input.trades) {
-    if (t.side !== "BUY" || t.ts > asOf || !(t.price > 0.03 && t.price < 0.97)) continue;
+    if (t.side !== "BUY" || t.ts > asOf || (t.receivedAt??t.ts)>asOf || !(t.price > 0.03 && t.price < 0.97)) continue;
     const k = `${t.txHash ?? t.id}|${t.wallet}|${t.conditionId}|${t.outcomeIndex}`;
     const b = bets.get(k) ?? { usd: 0, wallet: t.wallet, idx: t.outcomeIndex, cond: t.conditionId, ts: t.ts, price: t.price };
-    b.usd += t.size * t.price; bets.set(k, b);
+    const value=t.size*t.price,shares=b.usd/b.price+t.size;
+    b.usd+=value;
+    b.price=b.usd/shares;
+    b.ts=Math.min(b.ts,t.ts);
+    bets.set(k,b);
   }
   const allBets = [...bets.values()];
   const top = allBets.reduce<typeof allBets[number] | null>((x, b) => (!x || b.usd > x.usd ? b : x), null);
@@ -204,10 +209,29 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
   }
 
   // 11. Betting against the live score: US$ 500+ bought at 15¢ or less during the match (a side the score says is losing).
-  const longshots = allBets.filter((b) => b.ts >= input.kickoffMs && b.usd >= 500 * k && b.price <= 0.15);
+  const historical=input.citoScore??[];
+  const markets=new Map(input.markets.map(m=>[m.conditionId,m]));
+  const longshots = allBets.flatMap(b=>{
+    if(b.ts<input.kickoffMs||b.usd<500*k||b.price>.15)return [];
+    const market=markets.get(b.cond),side=market?.outcomeSide[b.idx];
+    if(!market||!side)return [];
+    const score=historical.find(s=>s.at<=b.ts&&s.knownAt<=b.ts&&s.at>=b.ts-45_000);
+    if(!score||score.roundsA===score.roundsB)return [];
+    const map=mapWinProb(score.roundsA,score.roundsB,.5);
+    if(map<=0||map>=1)return [];
+    let prob:number;
+    if(market.kind==="map"&&score.map!==null&&market.mapNumber===score.map)prob=map;
+    else if(market.kind==="series"&&score.bestOf===1&&score.map===1)prob=map;
+    else if(market.kind==="series"&&score.bestOf&&score.mapsA!==null&&score.mapsB!==null&&score.map===score.mapsA+score.mapsB+1)
+      prob=scoreWinProb({bestOf:score.bestOf,maps:{t1:score.mapsA,t2:score.mapsB},rounds:{t1:score.roundsA,t2:score.roundsB}},null);
+    else return [];
+    return (side==="A"?prob:1-prob)<=.15?[{usd:b.usd,score,side}]:[];
+  });
   if (longshots.length) {
     const tot = longshots.reduce((t, b) => t + b.usd, 0);
-    reasons.push({ key: "contra_placar", evidence: "direcao", points: longshots.length >= 2 || tot >= 2_000 ? 20 : 15, text: `${longshots.length} aposta(s) somando ${usd(tot)} a 15¢ ou menos durante o jogo, num lado que o placar dava como perdido.` });
+    const {score,side}=longshots[0]!;
+    reasons.push({ key: "contra_placar", evidence: "direcao", points: longshots.length >= 2 || tot >= 2_000 ? 20 : 15,
+      text: `${longshots.length} compra(s) a 15¢ ou menos, somando ${usd(tot)}, no lado com até 15% pelo placar da Cito no momento da operação. Exemplo: ${name(side)}, mapa ${score.map}, rounds ${score.roundsA}–${score.roundsB}.` });
   }
 
   // 12. Team history: earlier matches of these teams that reached "Suspeita" in the last 30 days.

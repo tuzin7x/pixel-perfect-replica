@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const job = process.argv[2];
-if (!["fix", "settlement", "ml", "sync", "wallet", "wallet-live"].includes(job ?? "")) throw new Error("Job do 7x desconhecido.");
+if (!["fix", "fix-live", "settlement", "ml", "sync", "wallet", "wallet-live"].includes(job ?? "")) throw new Error("Job do 7x desconhecido.");
 const credential = process.env.CREDENTIALS_DIRECTORY;
 if (!credential) throw new Error("Credencial do banco não configurada.");
 const signingKey = (await readFile(join(credential, "jwt"), "utf-8")).trim();
 const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
 const claims = Buffer.from(JSON.stringify({
-  role: "service_role", iss: "supabase", exp: Math.floor(Date.now() / 1000) + (job==="wallet-live"?3600:1800),
+  role: "service_role", iss: "supabase", exp: Math.floor(Date.now() / 1000) + (job==="wallet-live"||job==="fix-live"?3600:1800),
 })).toString("base64url");
 const signature = createHmac("sha256", signingKey).update(`${header}.${claims}`).digest("base64url");
 
@@ -36,6 +36,10 @@ try {
   if (job === "fix") {
     const { recordIntegrity } = await import("../src/lib/integrity-recorder.server");
     console.log(JSON.stringify(await recordIntegrity(db, Date.now(), Date.now() + 60_000, { snapshotsOnly: true })));
+  }
+  if(job==="fix-live"){
+    const {runFixLive}=await import("./sevenx-fix-live.ts");
+    await runFixLive(db);
   }
   if (job === "wallet") {
     const { data, error } = await db.rpc("sevenx_wallet_conditions" as never) as {

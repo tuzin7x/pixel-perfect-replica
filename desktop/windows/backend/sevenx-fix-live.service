@@ -1,0 +1,25 @@
+[Unit]
+Description=7x Intelligence event-driven integrity scoring
+After=docker.service
+
+[Service]
+Type=simple
+User=7x-intelligence
+Group=7x-intelligence
+WorkingDirectory=/opt/7x-intelligence/releases/65693ecc/7x-intelligence
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+LoadCredential=events-dsn:/opt/7x-intelligence/native-platform/events-dsn
+ExecStart=/opt/7x-intelligence/bin/bun scripts/7x-vps-jobs.ts fix-live
+Restart=always
+RestartSec=3s
+RuntimeMaxSec=55min
+MemoryMax=200M
+CPUQuota=30%
+Nice=10
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

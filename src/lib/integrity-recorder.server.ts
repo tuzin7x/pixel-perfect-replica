@@ -89,19 +89,37 @@ export async function recordIntegrity(db: Db, now = Date.now(), deadline = now +
 export function fixSnapshotDue(prev: { as_of: string; score: number; level: string } | null, score: number, level: string, stage: string, now: number): boolean {
   if (!prev) return score > 0;
   if (prev.level !== level || prev.score !== score) return true;
-  return stage === "live" && now - Date.parse(prev.as_of) >= 15 * 60_000;
+  return (stage === "live" || level==="alta") && now - Date.parse(prev.as_of) >= 4 * 60_000;
 }
 
-async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullable<Awaited<ReturnType<typeof loadIntegrityInput>>>; stage: string }[], now: number, snapshotsOnly: boolean): Promise<number> {
+export async function recordLiveFix(db:Db,matchId:string,now=Date.now()){
+  const {readFlags}=await import("./ops-control.server");
+  if(!(await readFlags(db)).integrity_recorder)return 0;
+  const loaded=await loadIntegrityInput(db,matchId,now);
+  if(!loaded||!["upcoming","live"].includes(loaded.match.status))return 0;
+  const stage=loaded.match.status==="live"?"live":loaded.match.kickoffMs-now<=30*60_000?"pre_minutes":"pre_hours";
+  return recordFixSnapshots(db,[{id:matchId,loaded,stage}],now,true,true);
+}
+
+async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullable<Awaited<ReturnType<typeof loadIntegrityInput>>>; stage: string }[], now: number, snapshotsOnly: boolean, liveOnly=false): Promise<number> {
   if (!items.length) return 0;
   const { fixScore, FIX_MODEL_VERSION } = await import("./engine/fix-score");
   const { buildFixContexts, listIntegrityMatches } = await import("./integrity-monitor.server");
-  const rows = (await listIntegrityMatches(db, now)).filter((r) => items.some((i) => i.id === r.matchId));
-  const ctx = await buildFixContexts(db, rows, rows.map((r) => items.find((i) => i.id === r.matchId)?.loaded ?? null), now);
+  const rows = snapshotsOnly?items.map(item=>item.loaded.match):
+    (await listIntegrityMatches(db, now)).filter((r) => items.some((i) => i.id === r.matchId));
+  const ctx = await buildFixContexts(db, rows, rows.map((r) => items.find((i) => i.id === r.matchId)?.loaded ?? null), now,snapshotsOnly);
   let n = 0;
   const live: { input: (typeof items)[number]["loaded"]["input"]; preA: number | null }[] = [];
   for (const it of items) {
     const row = rows.find((r) => r.matchId === it.id);
+    if(snapshotsOnly){
+      const {data,error}=await db.rpc("sevenx_fix_score_history",{p_id:it.id,p_at:new Date(now).toISOString()});
+      if(error)throw new Error("Placar Cito: "+error.message);
+      it.loaded.input.citoScore=(data??[]).map((s:any)=>({
+        at:Date.parse(s.captured_at),knownAt:Date.parse(s.known_at),map:s.map_number,roundsA:s.rounds_a,roundsB:s.rounds_b,
+        mapsA:s.maps_a,mapsB:s.maps_b,bestOf:s.best_of,
+      }));
+    }
     const f = fixScore(it.loaded.input, now, ctx.get(it.id) ?? { tier: row?.tier ?? null });
     if (it.stage === "live") live.push({ input: it.loaded.input, preA: f.openA });
     const { data: last } = await db.from("fix_snapshots").select("as_of,score,level").eq("match_id", it.id).eq("model_version", FIX_MODEL_VERSION)
@@ -162,7 +180,7 @@ async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullab
     }
   }
   // "Placar × preço" in test (migration 0199): one row per live match per run; a failure never stops the fix history.
-  if (live.length) {
+  if (live.length&&!liveOnly) {
     const { recordScorePrice } = await import("./score-price.server");
     await recordScorePrice(db, live, now).catch(() => 0);
   }

@@ -79,6 +79,8 @@ export interface IntegrityInput {
   kickoffMs: number;
   markets: IntegrityMarket[];
   trades: IntegrityTrade[];
+  citoScore?: {at:number;knownAt:number;map:number|null;roundsA:number;roundsB:number;
+    mapsA:number|null;mapsB:number|null;bestOf:1|3|5|null}[];
   /** Optional: wallet history outside this match, to spot fresh wallets. */
   walletHistory?: Record<string, WalletHistory>;
   /** Polymarket join date (ms) of the wallets whose public profile was read (owner 2026-11-24: real account age). */
@@ -91,6 +93,29 @@ export interface IntegrityInput {
   elite?: string[];
   /** Wallets that bet like the elite: similarity 0-100 from the cached candidates ranking (lower-case address). */
   eliteLike?: Record<string, number>;
+}
+
+function mirrorKey(trade:IntegrityTrade) {
+  if(!trade.txHash||!Number.isFinite(trade.price)||!Number.isFinite(trade.size))return null;
+  return [trade.txHash.toLowerCase(),trade.wallet.toLowerCase(),trade.conditionId.toLowerCase(),
+    trade.side,trade.outcomeIndex,trade.price.toFixed(6),trade.size.toFixed(6)].join("|");
+}
+
+/** Consume one exact ledger mirror per live fill. Trades in the same transaction can be distinct. */
+export function unmatchedOnchainTrades(ledger:IntegrityTrade[],onchain:IntegrityTrade[]) {
+  const mirrors=new Map<string,number>(),seenLogs=new Set<string>();
+  for(const trade of ledger){
+    const key=mirrorKey(trade);
+    if(key)mirrors.set(key,(mirrors.get(key)??0)+1);
+  }
+  return onchain.filter(trade=>{
+    if(seenLogs.has(trade.id))return false;
+    seenLogs.add(trade.id);
+    const key=mirrorKey(trade),count=key?mirrors.get(key)??0:0;
+    if(!key||!count)return true;
+    mirrors.set(key,count-1);
+    return false;
+  });
 }
 
 export interface SideMoney {

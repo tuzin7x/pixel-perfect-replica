@@ -49,7 +49,7 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
   ) p ON true
   LEFT JOIN LATERAL (
     SELECT t.level,t.side,t.score,t.as_of,t.reasons FROM public.fix_snapshots t
-    WHERE t.match_id=m.id AND t.as_of<=now() ORDER BY t.as_of DESC,t.id DESC LIMIT 1
+    WHERE t.match_id=m.id AND t.model_version='fix-v10' AND t.as_of<=now() ORDER BY t.as_of DESC,t.id DESC LIMIT 1
   ) fs ON true
   LEFT JOIN LATERAL (
     SELECT count(*) sample,count(*) FILTER(WHERE h.winner_team_id=m.team1_id) won FROM (
