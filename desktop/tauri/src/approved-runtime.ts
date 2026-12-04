@@ -251,7 +251,7 @@ function model(r){const st=r.st||{},a=Number(st.round1)||0,b=Number(st.round2)||
  const mom=last.length?(wA/last.length-0.5)*0.8*Math.min(1,last.length/4):0;
  const kA=sm(A,'kills'),dA=sm(A,'deaths'),kB=sm(B,'kills'),dB=sm(B,'deaths');const kdA=kA/Math.max(1,dA),kdB=kB/Math.max(1,dB);const fire=cl((kdA-kdB)*0.35,0.4);
  const sc=n?cl((a-b)/Math.max(6,n)*0.6,0.3):0;
- const base=mom+fire+sc;
+ const fz=(()=>{const k=n>=13?14:2,e=rl.find(x=>Number(x.round_number)===k);return e&&n<(k==2?12:24)?(e.actor==r.a?0.25:-0.25):0})();const base=mom+fire+sc+fz;
  const eqA=equip(A),eqB=equip(B),mA=sm(A,'money'),mB=sm(B,'money'),eco=cl((eqA-eqB)/14000+(mA-mB)/40000,0.6);
  const pr=k=>L((k==n?base:base*0.3)+(half(k)==half(n)?sA:-sA)*CT+(k==n?eco:k==n+1?eco*0.35:0));
  const memo={};const W=(x,y)=>{if(x>=13&&x+y<=24)return 1;if(y>=13&&x+y<=24)return 0;if(x+y>=24){const p=pr(x+y);return L(2*Math.log(p/(1-p))+(x-y)*1.1)}const k=x+'_'+y;if(k in memo)return memo[k];const p=pr(x+y);return memo[k]=p*W(x+1,y)+(1-p)*W(x,y+1)};
@@ -269,7 +269,7 @@ function model(r){const st=r.st||{},a=Number(st.round1)||0,b=Number(st.round2)||
  if(rl[0]){let k=0;while(rl[k]&&rl[k].actor==rl[0].actor)k++;why.push('Último round: <b>'+rl[0].actor+'</b>'+(k>1?' · <b>'+k+' seguidos</b>':'')+(rl[0].extra?' ('+rl[0].extra+')':''))}
  const buy=v=>v<4000?'eco':v<15000?'força':'full';const lines=[];for(const e of rl.slice(0,3)){const h=H[Number(e.round_number)];if(h)lines.push('R'+e.round_number+': '+r.a+' '+buy(h[0])+' × '+r.b+' '+buy(h[1])+' → <b>'+e.actor+'</b>')}if(lines.length)why.push('Compras: '+lines.join(' · '));
  const p1=rl.find(e=>Number(e.round_number)===1),r2=rl.find(e=>Number(e.round_number)===2),p13=rl.find(e=>Number(e.round_number)===13),r14=rl.find(e=>Number(e.round_number)===14);
- for(const [pp,nx] of [[p1,r2],[p13,r14]])if(pp&&nx&&pp.actor==nx.actor){const lo=pp.actor==r.a?r.b:r.a,h=H[Number(nx.round_number)],le=h?(lo==r.a?h[0]:h[1]):null;why.push('<b>'+lo+'</b> perdeu o pistol'+(le!=null&&le>=4000?', forçou e perdeu de novo':' e perdeu o round seguinte')+' · economia quebrada')}
+ for(const [pp,nx] of [[p1,r2],[p13,r14]])if(pp&&nx)why.push('<b>'+nx.actor+'</b> ganhou o forçado (R'+nx.round_number+')'+(pp.actor==nx.actor?' · pistol + forçado':' · virou depois de perder o pistol')+' · vantagem');
  for(const e of rl.slice(0,3)){const h=H[Number(e.round_number)];if(!h)continue;const wA2=e.actor==r.a,we=wA2?h[0]:h[1],le=wA2?h[1]:h[0];if(le>0&&we<le*0.5){why.push('<b>'+e.actor+'</b> ganhou round de eco (R'+e.round_number+') · vantagem virou');break}}
  if(last.length)why.push('Momento: <b>'+r.a+' '+wA+'×'+(last.length-wA)+' '+r.b+'</b> nos últimos '+last.length+' rounds');
  why.push('Abates: <b>K/D '+kdA.toFixed(2)+' × '+kdB.toFixed(2)+'</b>');
