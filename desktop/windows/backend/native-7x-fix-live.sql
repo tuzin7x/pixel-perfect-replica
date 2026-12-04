@@ -1,5 +1,14 @@
 BEGIN;
 
+-- The native SSE service and bot already reserve the original three listener connections.
+DO $$
+BEGIN
+  IF EXISTS(SELECT FROM pg_roles WHERE rolname='sevenx_events' AND rolconnlimit=3) THEN
+    ALTER ROLE sevenx_events CONNECTION LIMIT 4;
+  END IF;
+END
+$$;
+
 CREATE TABLE IF NOT EXISTS native_7x.fix_live_queue (
   match_id uuid PRIMARY KEY REFERENCES public.matches(id),
   revision bigint NOT NULL DEFAULT 1,
