@@ -30,6 +30,32 @@ create table if not exists native_7x.bot_memory (
   unique (condition_id, phase, bucket)
 );
 alter table native_7x.bot_memory add column if not exists scores text[];
+alter table native_7x.bot_memory add column if not exists closing_ask numeric;
+alter table native_7x.bot_memory add column if not exists clv numeric;
+
+create table if not exists native_7x.team_map_history (
+  match_id uuid not null references public.matches(id),
+  team_id uuid not null references public.teams(id),
+  opponent_id uuid not null references public.teams(id),
+  map_name text not null,
+  played_at timestamptz not null,
+  won_map boolean not null,
+  rounds_for int not null default 0,
+  rounds_against int not null default 0,
+  ct_rounds_won int not null default 0,
+  t_rounds_won int not null default 0,
+  pistol_won int not null default 0,
+  primary key (match_id, team_id, map_name)
+);
+alter table native_7x.team_map_history add column if not exists ct_rounds_won int not null default 0;
+alter table native_7x.team_map_history add column if not exists t_rounds_won int not null default 0;
+create index if not exists team_map_history_team_time on native_7x.team_map_history (team_id, map_name, played_at desc);
+revoke all on native_7x.team_map_history from public, anon, authenticated;
+
+create or replace function native_7x.is_minus_handicap(label text, side_text text) returns boolean language sql immutable as $$
+  select coalesce(side_text, '') ~ '-\s*[0-9]'
+      or (coalesce(label, '') ~ '-\s*[0-9]' and lower(coalesce(label, '')) like '%' || lower(coalesce(side_text, '')) || '%');
+$$;
 create index if not exists bot_memory_match on native_7x.bot_memory (match_id, observed_at);
 create index if not exists bot_memory_open on native_7x.bot_memory (condition_id) where result is null;
 revoke all on native_7x.bot_memory from public, anon, authenticated;
@@ -207,7 +233,7 @@ begin
 
     -- TRAVA DE COERENCIA: palpite interno nao pode contradizer palpites anteriores da mesma partida
     v_set := case when v_match is null then null
-                  else native_7x.pick_scores(r.mtype, r.label, side = 0, v_team, v_t1, v_t2, case side when 0 then o0 else o1 end, r.fmt, r.line) end;
+                  else native_7x.pick_scores(r.mtype, r.label, case when r.mtype = 'map_handicap' then native_7x.is_minus_handicap(r.label, case side when 0 then o0 else o1 end) else side = 0 end, v_team, v_t1, v_t2, case side when 0 then o0 else o1 end, r.fmt, r.line) end;
     if dec = 'palpite_interno' and v_set is not null then
       v_conf := null;
       select string_agg(b.market_label || ' ' || b.side_evaluated, ' + ') into v_conf
@@ -232,6 +258,15 @@ begin
       case side when 0 then edge0 else edge1 end, dec, why, src, v_set)
     on conflict (condition_id, phase, bucket) do nothing;
     get diagnostics c = row_count; n_ins := n_ins + c;
+
+    if v_phase = 'pre_match' and r.start <= now() + interval '15 minutes' then
+      update native_7x.bot_memory b
+         set closing_ask = case when b.side_evaluated = o0 then a0 else a1 end,
+             clv = case when b.odd_ask is not null and (case when b.side_evaluated = o0 then a0 else a1 end) is not null
+                        then round((case when b.side_evaluated = o0 then a0 else a1 end) - b.odd_ask, 5) end
+       where b.condition_id = r.cond and b.phase = 'pre_match' and b.result is null
+         and (case when b.side_evaluated = o0 then a0 else a1 end) between 0.01 and 0.99;
+    end if;
   end loop;
 
   -- REVISAO pos-jogo (por que ganhou/perdeu), com carteiras que entraram
@@ -252,7 +287,42 @@ begin
         else 'errou em mercado equilibrado' end)
   from matches m where m.id = b.match_id and b.result is not null and b.review is null;
 
-  return jsonb_build_object('gravados', n_ins, 'liquidados', n_set);
+  insert into native_7x.team_map_history (match_id, team_id, opponent_id, map_name, played_at, won_map, rounds_for, rounds_against, ct_rounds_won, t_rounds_won, pistol_won)
+  select m.id, side_row.team_id, side_row.opp_id, mr.map_name, coalesce(m.scheduled_at, now()),
+         side_row.rf > side_row.ra, side_row.rf, side_row.ra, side_row.ct_w, side_row.t_w, side_row.pistols
+  from (
+    select e.match_id, replace(lower(e.map_name), 'de_', '') as map_name,
+           max(case when e.extra ~ '^[0-9]+[^0-9]+[0-9]+$' then substring(e.extra from '^([0-9]+)')::int else 0 end) as r1,
+           max(case when e.extra ~ '^[0-9]+[^0-9]+[0-9]+$' then substring(e.extra from '([0-9]+)$')::int else 0 end) as r2,
+           count(*) filter (where lower(e.actor) = lower(t1.name) and upper(coalesce(e.extra,'')) like '%CT%') as ct1,
+           count(*) filter (where lower(e.actor) = lower(t1.name) and upper(coalesce(e.extra,'')) like '%TR%') as t1_r,
+           count(*) filter (where lower(e.actor) = lower(t2.name) and upper(coalesce(e.extra,'')) like '%CT%') as ct2,
+           count(*) filter (where lower(e.actor) = lower(t2.name) and upper(coalesce(e.extra,'')) like '%TR%') as t2_r,
+           count(*) filter (where e.round_number in (1, 13) and lower(e.actor) = lower(t1.name)) as p1,
+           count(*) filter (where e.round_number in (1, 13) and lower(e.actor) = lower(t2.name)) as p2
+    from native_7x.cito_game_events e
+    join public.matches mm on mm.id = e.match_id and mm.status = 'finished'
+    join public.teams t1 on t1.id = mm.team1_id
+    join public.teams t2 on t2.id = mm.team2_id
+    where e.kind = 'round' and e.map_name is not null and mm.scheduled_at >= now() - interval '7 days'
+    group by e.match_id, replace(lower(e.map_name), 'de_', '')
+    having greatest(
+      max(case when e.extra ~ '^[0-9]+[^0-9]+[0-9]+$' then substring(e.extra from '^([0-9]+)')::int else 0 end),
+      max(case when e.extra ~ '^[0-9]+[^0-9]+[0-9]+$' then substring(e.extra from '([0-9]+)$')::int else 0 end)
+    ) >= 13
+  ) mr
+  join public.matches m on m.id = mr.match_id
+  cross join lateral (values
+    (m.team1_id, m.team2_id, mr.r1, mr.r2, mr.ct1::int, mr.t1_r::int, mr.p1::int),
+    (m.team2_id, m.team1_id, mr.r2, mr.r1, mr.ct2::int, mr.t2_r::int, mr.p2::int)
+  ) as side_row(team_id, opp_id, rf, ra, ct_w, t_w, pistols)
+  on conflict (match_id, team_id, map_name) do nothing;
+
+  return jsonb_build_object(
+    'gravados', n_ins,
+    'liquidados', n_set,
+    'sem_vinculo_24h', (select count(*) from native_7x.bot_memory where match_id is null and observed_at >= now() - interval '24 hours')
+  );
 end $$;
 revoke all on function native_7x.bot_memory_ingest(jsonb) from public, anon, authenticated;
 

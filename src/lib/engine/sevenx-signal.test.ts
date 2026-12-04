@@ -57,4 +57,17 @@ describe("7x Intelligence", () => {
     expect(assessSevenXSignal({ ...context, fix: { level: "alta", observedAt: now - 1000, teamId: "A" } }).status)
       .toBe("sinal_simulado");
   });
+
+  it("exige confluencia de 3+ evidencias independentes e bloqueia alertas contrarios no modo estrito", () => {
+    expect(assessSevenXSignal({ ...base, strictConfluence: true }).status).toBe("evidencia_insuficiente");
+    const richEvidence = [
+      { source: "model" as const, pillar: "model", observedAt: now - 900, description: "Modelo calibrado 67%" },
+      { source: "cito" as const, pillar: "form", observedAt: now - 900, description: "Forma recente favoravel" },
+      { source: "cito" as const, pillar: "context", observedAt: now - 900, description: "Elenco estavel e tier 1" },
+    ];
+    expect(assessSevenXSignal({ ...base, strictConfluence: true, evidence: richEvidence }).status)
+      .toBe("sinal_simulado");
+    expect(assessSevenXSignal({ ...base, strictConfluence: true, evidence: richEvidence, opposingFlags: ["fix_contra"] }).status)
+      .toBe("sinais_divergentes");
+  });
 });

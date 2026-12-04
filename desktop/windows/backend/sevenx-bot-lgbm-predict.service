@@ -1,0 +1,12 @@
+[Unit]
+Description=7x Intelligence LightGBM live/pre-match inference
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/7x-intelligence/releases/bot-observer-v1
+ExecStart=/usr/bin/python3 scripts/sevenx_bot_train_lgbm.py --predict
+TimeoutStartSec=45
+MemoryMax=256M
+CPUQuota=35%
+Nice=12

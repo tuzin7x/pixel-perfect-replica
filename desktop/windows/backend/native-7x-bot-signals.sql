@@ -1,5 +1,15 @@
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS native_7x.lgbm_predictions (
+  match_id uuid NOT NULL REFERENCES public.matches(id),
+  mode text NOT NULL CHECK (mode IN ('pre_match','live','fix')),
+  team1_prob numeric NOT NULL CHECK (team1_prob > 0 AND team1_prob < 1),
+  model_version text NOT NULL,
+  predicted_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (match_id, mode)
+);
+REVOKE ALL ON native_7x.lgbm_predictions FROM PUBLIC,anon,authenticated;
+
 CREATE TABLE IF NOT EXISTS public.sevenx_bot_decisions (
   match_id uuid NOT NULL REFERENCES public.matches(id), mode text NOT NULL CHECK(mode IN ('pre_match','live','fix')),
   bucket bigint NOT NULL, observed_at timestamptz NOT NULL DEFAULT now(),
@@ -60,7 +70,8 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     'bomb',live.bomb_planted,'roundEvents',coalesce(round_events.events,'[]'::jsonb),
     'mapSlot',CASE WHEN (catalog.positions->>native_7x.cito_map_slug(live.map_name))::integer=catalog.started_position
       THEN catalog.started_position END,
-    'trained',coalesce(models.m,'{}'::jsonb))
+    'trained',coalesce(models.m,'{}'::jsonb),
+    'lgbm',coalesce(lgbm.m,'{}'::jsonb))
   FROM native_7x.bot_observation_input() x
   JOIN public.matches m ON m.id=(x->>'id')::uuid
   JOIN native_7x.cito_polymarket_scope s ON s.match_id=m.id AND s.verified_at>now()-interval '20 minutes'
@@ -190,10 +201,23 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     SELECT jsonb_object_agg(ready.mode,ready.result) m FROM (
       SELECT DISTINCT ON (r.mode) r.mode,r.result FROM public.sevenx_bot_training_runs r
       WHERE r.result->>'status'='desafiante'
-        AND (r.result->>'challengerLogLoss')::numeric < (r.result->>'priorLogLoss')::numeric
+        AND (r.result ? 'model')
+        AND coalesce((r.result->>'rolledBack')::boolean, false) = false
+        AND coalesce((r.result->>'validationSize')::int, 0) >= 150
+        AND ((r.result->>'priorLogLoss')::numeric - (r.result->>'challengerLogLoss')::numeric) >= 0.005
+        AND coalesce((r.result->>'marginPassed')::boolean, true) = true
+        AND coalesce((r.result->>'sanityPassed')::boolean, true) = true
       ORDER BY r.mode,r.trained_at DESC,r.id DESC
     ) ready
   ) models ON true
+  LEFT JOIN LATERAL (
+    SELECT jsonb_object_agg(lp.mode, jsonb_build_object(
+      'team1Prob', lp.team1_prob, 'modelVersion', lp.model_version, 'predictedAt', lp.predicted_at
+    )) m
+    FROM native_7x.lgbm_predictions lp
+    WHERE lp.match_id = m.id
+      AND lp.predicted_at >= now() - CASE WHEN lp.mode = 'live' THEN interval '2 minutes' ELSE interval '15 minutes' END
+  ) lgbm ON true
   WHERE (SELECT auth.jwt()->>'role')='service_role' AND (p_ids IS NULL OR m.id=ANY(p_ids));
 $$;
 REVOKE ALL ON FUNCTION native_7x.bot_signal_input(uuid[]) FROM PUBLIC,anon,authenticated;

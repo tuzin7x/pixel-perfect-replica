@@ -94,15 +94,35 @@ export function trainSevenXChallenger(rows: readonly LearningExample[], mode: Se
   const x = training.map(row => encode(mode, row.features));
   const y = training.map(row => Number(row.winnerTeamId === row.team1Id));
   const model = fitLogistic(x, y, featureKeys(mode), 4, 300, 0.5, false);
-  const totals = validation.reduce((acc, row) => {
+  const preds: number[] = [];
+  const deltas: number[] = [];
+  let challengerSum = 0;
+  let priorSum = 0;
+  for (const row of validation) {
     const won = row.winnerTeamId === row.team1Id;
-    acc.challenger += logLoss(predictLogistic(model, encode(mode, row.features)), won);
-    acc.prior += logLoss(row.features.prior, won);
-    return acc;
-  }, { challenger: 0, prior: 0 });
+    const p = predictLogistic(model, encode(mode, row.features));
+    preds.push(p);
+    const lCh = logLoss(p, won);
+    const lPr = logLoss(row.features.prior, won);
+    challengerSum += lCh;
+    priorSum += lPr;
+    deltas.push(lCh - lPr);
+  }
+  const nVal = validation.length;
+  const meanPred = preds.reduce((a, b) => a + b, 0) / nVal;
+  const stdPred = Math.sqrt(preds.reduce((a, b) => a + (b - meanPred) ** 2, 0) / nVal);
+  const extremeRate = preds.filter(p => p > 0.95 || p < 0.05).length / nVal;
+  const sanityPassed = stdPred >= 0.04 && meanPred >= 0.35 && meanPred <= 0.65 && extremeRate <= 0.2;
+
+  const meanDelta = deltas.reduce((a, b) => a + b, 0) / nVal;
+  const seDelta = Math.sqrt(deltas.reduce((a, b) => a + (b - meanDelta) ** 2, 0) / Math.max(1, nVal * (nVal - 1)));
+  const ic95Upper = meanDelta + 1.96 * seDelta;
+  const marginPassed = meanDelta <= -0.005 && ic95Upper < 0;
+
   return { status: "desafiante", featureVersion: SEVENX_FEATURE_VERSION, mode, model,
-    trainingSize: training.length, validationSize: validation.length,
-    challengerLogLoss: totals.challenger / validation.length, priorLogLoss: totals.prior / validation.length } as const;
+    trainingSize: training.length, validationSize: nVal,
+    challengerLogLoss: challengerSum / nVal, priorLogLoss: priorSum / nVal,
+    deltaLogLoss: meanDelta, ic95Upper, sanityPassed, marginPassed } as const;
 }
 
 export function predictSevenXChallenger(model: EnsembleModel, mode: SevenXMode, value: SportingFeatures) {

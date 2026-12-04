@@ -1,0 +1,11 @@
+[Unit]
+Description=7x Intelligence LightGBM 60s inference schedule
+
+[Timer]
+OnBootSec=70s
+OnUnitInactiveSec=60s
+AccuracySec=2s
+Unit=sevenx-bot-lgbm-predict.service
+
+[Install]
+WantedBy=timers.target

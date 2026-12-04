@@ -1,0 +1,11 @@
+[Unit]
+Description=7x Intelligence LightGBM daily training schedule
+
+[Timer]
+OnCalendar=*-*-* 06:40:00 UTC
+Persistent=true
+RandomizedDelaySec=2m
+Unit=sevenx-bot-lgbm-train.service
+
+[Install]
+WantedBy=timers.target

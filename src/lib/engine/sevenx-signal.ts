@@ -3,6 +3,7 @@ import { BET_MAX_SPREAD, MIN_EDGE, netAsk } from "./value-ledger.ts";
 export type SevenXMode = "pre_match" | "live" | "fix";
 export type SevenXEvidence = {
   source: "cito" | "polymarket" | "model" | "fix";
+  pillar?: string;
   observedAt: number;
   description: string;
 };
@@ -34,6 +35,9 @@ type SignalInput = {
   forecast: Forecast | null;
   fix: { level: string; observedAt: number; teamId: string } | null;
   evidence: readonly SevenXEvidence[];
+  strictConfluence?: boolean;
+  minIndependentEvidence?: number;
+  opposingFlags?: readonly string[];
 };
 
 const MAX_QUOTE_AGE = 20_000;
@@ -64,6 +68,17 @@ export function assessSevenXSignal(input: SignalInput) {
   }
   if (!evidence.some(row => row.source === (mode === "fix" ? "fix" : "cito"))) {
     return { status: "evidencia_indisponivel" } as const;
+  }
+  if (input.strictConfluence) {
+    const flags = (input.opposingFlags ?? []).filter(Boolean);
+    if (flags.length > 0) {
+      return { status: "sinais_divergentes", opposingFlags: flags } as const;
+    }
+    const required = Math.max(1, input.minIndependentEvidence ?? 3);
+    const pillars = new Set(evidence.map(row => row.pillar ?? row.source));
+    if (pillars.size < required) {
+      return { status: "evidencia_insuficiente", count: pillars.size, required } as const;
+    }
   }
   const maxForecastAge = matchStatus === "live" ? MAX_LIVE_STATE_AGE :
     Math.min(12 * 3600_000, forecast?.pregameMaxAgeMs ?? 3 * 3600_000);
