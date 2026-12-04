@@ -269,95 +269,33 @@ internal sealed partial class SevenXWindow : Form
         links.Clear();
         AcceptButton = null;
         Clear(this);
-        TableLayoutPanel shell = CreateLayout(2, 1);
-        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 49));
-        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 51));
-        GradientPanel art = new GradientPanel { Dock = DockStyle.Fill, Margin = new Padding(13, 13, 0, 13), Padding = new Padding(44) };
-        FlowLayoutPanel brand = Flow(true);
-        brand.BackColor = Color.Transparent;
-        FlowLayoutPanel lockup = Flow(false);
-        lockup.Dock = DockStyle.None;
-        lockup.AutoSize = true;
-        lockup.BackColor = Color.Transparent;
-        lockup.Margin = new Padding(0, 6, 0, 54);
-        PictureBox logo = BrandIcon(44);
-        FlowLayoutPanel naming = Flow(true);
-        naming.Dock = DockStyle.None;
-        naming.AutoSize = true;
-        naming.BackColor = Color.Transparent;
-        naming.Controls.Add(BrandName());
-        Label terminal = Caption("TERMINAL PRO · CS2", mono, Muted);
-        terminal.Margin = new Padding(1, 3, 0, 0);
-        naming.Controls.Add(terminal);
-        lockup.Controls.AddRange(new Control[] { logo, naming });
-        Label eyebrow = Caption("// INTELIGÊNCIA DE MERCADO", mono, Glow);
-        eyebrow.Margin = new Padding(0, 0, 0, 12);
-        Label product = Caption("O dinheiro dos jogos de CS2, explicado passo a passo.", hero, Ink);
-        product.MaximumSize = new Size(470, 0);
-        product.Margin = new Padding(0, 0, 0, 16);
-        Label description = Caption("Partidas, fluxo das carteiras e alertas em um só terminal.", regular, Muted);
-        description.MaximumSize = new Size(440, 0);
-        description.Margin = new Padding(0, 0, 0, 30);
-        brand.Controls.AddRange(new Control[] { lockup, eyebrow, product, description });
-        foreach (string text in new[] { "AGENDA E RESULTADOS", "MODELOS ELO E ML", "FIXERS E CARTEIRAS" })
-        {
-            Label feature = Caption(text, mono, SidebarInk);
-            RoundPanel pill = new RoundPanel(10) { Size = new Size(230, 34), Surface = Color.FromArgb(21, 23, 27),
-                Outline = Color.FromArgb(48, 51, 58), Margin = new Padding(0, 0, 0, 8) };
-            Panel dot = new DotMark { Location = new Point(13, 13), Size = new Size(8, 8) };
-            feature.Location = new Point(30, 9);
-            pill.Controls.Add(dot);
-            pill.Controls.Add(feature);
-            brand.Controls.Add(pill);
-        }
-        art.Controls.Add(brand);
-        shell.Controls.Add(art, 0, 0);
-
-        TableLayoutPanel center = CreateLayout(3, 3);
-        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        center.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 454));
-        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        center.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        center.RowStyles.Add(new RowStyle(SizeType.Absolute, 486));
-        center.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        FlowLayoutPanel form = Flow(true);
         RememberedSignIn saved = RememberedSignIn.Load();
-        Label heading = Caption("Bem-vindo de volta", title, Ink);
-        heading.Margin = new Padding(0, 0, 0, 7);
-        Label intro = Caption("Entre para ver as partidas, o fluxo do dinheiro e os alertas de hoje.", regular, Muted);
-        intro.MaximumSize = new Size(400, 0);
-        intro.Margin = new Padding(0, 0, 0, 21);
         TextBox email, password;
         Control emailField = LoginField("E-mail", false, out email);
         Control passwordField = LoginField("Senha", true, out password);
         if (saved != null) email.Text = saved.Email;
         Button signIn = Action(saved == null ? "Entrar" : "Continuar", true);
         signIn.AutoSize = false;
-        signIn.Size = new Size(400, 44);
+        signIn.Size = new Size(400, 46);
         signIn.BackColor = Color.White;
         signIn.ForeColor = Color.FromArgb(9, 9, 11);
         signIn.FlatAppearance.MouseOverBackColor = Color.FromArgb(228, 228, 231);
         signIn.FlatAppearance.MouseDownBackColor = Color.FromArgb(212, 212, 216);
-        signIn.Margin = new Padding(0, 8, 0, 10);
-        CheckBox remember = new CheckBox { Text = "Lembrar minha conta neste PC", Checked = saved != null,
-            ForeColor = Ink, Font = regular, AutoSize = true, Margin = new Padding(0, 4, 12, 3) };
-        CheckBox showPassword = new CheckBox { Text = "Mostrar senha", ForeColor = Muted, Font = small,
-            AutoSize = true, Margin = new Padding(0, 6, 0, 2) };
-        showPassword.CheckedChanged += delegate { password.UseSystemPasswordChar = !showPassword.Checked; };
-        FlowLayoutPanel options = Flow(false);
-        options.Dock = DockStyle.None;
-        options.Size = new Size(400, 32);
-        options.Controls.AddRange(new Control[] { remember, showPassword });
-        Label message = Caption(saved == null ? "" : "Clique em Continuar para usar sua sessão salva.", small, Violet);
-        message.MaximumSize = new Size(400, 56);
-        form.Controls.AddRange(new[] { (Control)heading, intro, emailField, passwordField, options, signIn, message });
-        RoundPanel loginCard = new RoundPanel(24) { Dock = DockStyle.Fill, Surface = Card,
-            Outline = Color.FromArgb(63, 63, 70), Padding = new Padding(26, 25, 26, 19), Margin = new Padding(0),
-            OutlineStops = new[] { Color.FromArgb(63, 63, 70), Color.FromArgb(212, 212, 216), Color.FromArgb(24, 24, 27) } };
+        signIn.Margin = new Padding(0, 6, 0, 8);
+        CheckBox remember = new CheckBox { Text = "Lembrar neste PC", Checked = saved != null,
+            ForeColor = Muted, Font = small, AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
+        Label message = Caption("", small, Violet);
+        message.MaximumSize = new Size(400, 40);
+        FlowLayoutPanel form = Flow(true);
+        form.Controls.AddRange(new[] { (Control)emailField, passwordField, remember, signIn, message });
+        RoundPanel loginCard = new RoundPanel(22) { Size = new Size(448, 300), Surface = Color.FromArgb(14, 15, 20),
+            Outline = Color.FromArgb(63, 63, 70), Padding = new Padding(24, 22, 24, 12), Margin = new Padding(0),
+            OutlineStops = new[] { Color.FromArgb(120, 40, 56), Color.FromArgb(63, 63, 70), Color.FromArgb(24, 24, 27) } };
         loginCard.Controls.Add(form);
-        center.Controls.Add(loginCard, 1, 1);
-        shell.Controls.Add(center, 1, 0);
-        Controls.Add(shell);
+        form.Dock = DockStyle.Fill;
+        LoginStage stage = new LoginStage { Dock = DockStyle.Fill };
+        stage.Card = loginCard;
+        Controls.Add(stage);
         AcceptButton = signIn;
         AddUpdateButton(form, false);
         ActiveControl = saved == null ? (Control)email : signIn;
@@ -390,8 +328,6 @@ internal sealed partial class SevenXWindow : Form
             email.ReadOnly = true;
             password.ReadOnly = true;
             remember.Enabled = false;
-            showPassword.Enabled = false;
-            showPassword.Checked = false;
             message.Text = "";
             SevenXApi session = openSession();
             try
@@ -432,7 +368,6 @@ internal sealed partial class SevenXWindow : Form
                     email.ReadOnly = false;
                     password.ReadOnly = false;
                     remember.Enabled = true;
-                    showPassword.Enabled = true;
                     updateAction(signIn, EventArgs.Empty);
                 }
             }
@@ -1707,62 +1642,6 @@ internal sealed partial class SevenXWindow : Form
         }
     }
 
-    private sealed class GradientPanel : RoundPanel
-    {
-        private readonly Image artwork;
-
-        internal GradientPanel() : base(28)
-        {
-            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("SevenX.LoginArt.jpg"))
-            {
-                if (stream != null) using (Image source = Image.FromStream(stream)) artwork = new Bitmap(source);
-            }
-        }
-
-        protected override void OnPaintBackground(PaintEventArgs args)
-        {
-            if (ClientRectangle.Width == 0 || ClientRectangle.Height == 0) return;
-            Graphics g = args.Graphics;
-            g.Clear(Canvas);
-            if (artwork != null)
-            {
-                // Site login: operator photo in grayscale at 18% opacity behind the copy.
-                float scale = Math.Max((float)Width / artwork.Width, (float)Height / artwork.Height);
-                int w = (int)(artwork.Width * scale), h = (int)(artwork.Height * scale);
-                var matrix = new ColorMatrix(new[] {
-                    new[] { .299F, .299F, .299F, 0, 0 }, new[] { .587F, .587F, .587F, 0, 0 },
-                    new[] { .114F, .114F, .114F, 0, 0 }, new[] { 0, 0, 0, .18F, 0 }, new[] { 0, 0, 0, 0, 1F } });
-                using (var attributes = new ImageAttributes())
-                {
-                    attributes.SetColorMatrix(matrix);
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.DrawImage(artwork, new Rectangle((Width - w) / 2, (Height - h) / 2, w, h), 0, 0, artwork.Width, artwork.Height,
-                        GraphicsUnit.Pixel, attributes);
-                }
-            }
-            using (Pen grid = new Pen(Color.FromArgb(15, 255, 255, 255)))
-            {
-                for (int x = 44; x < Width; x += 44) g.DrawLine(grid, x, 0, x, Height);
-                for (int y = 44; y < Height; y += 44) g.DrawLine(grid, 0, y, Width, y);
-            }
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var glow = new GraphicsPath())
-            {
-                glow.AddEllipse(-Width / 3, -Height / 4, Width, Height * 3 / 4);
-                using (var brush = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(40, Accent), SurroundColors = new[] { Color.FromArgb(0, Accent) } })
-                    g.FillPath(brush, glow);
-            }
-            using (var fade = new LinearGradientBrush(ClientRectangle, Color.FromArgb(0, Canvas), Color.FromArgb(200, Canvas), 90F))
-                g.FillRectangle(fade, ClientRectangle);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && artwork != null) artwork.Dispose();
-            base.Dispose(disposing);
-        }
-    }
-
     // 1px line that fades transparent → red → transparent, used under the top bar and on hero cards.
     private static void PaintRedRule(Graphics g, int width, int y)
     {
@@ -1773,16 +1652,6 @@ internal sealed partial class SevenXWindow : Form
             brush.InterpolationColors = new ColorBlend(3) { Colors = new[] { Color.FromArgb(0, 255, 83, 92),
                 Color.FromArgb(210, 255, 83, 92), Color.FromArgb(0, 255, 83, 92) }, Positions = new[] { 0F, .5F, 1F } };
             g.FillRectangle(brush, bounds);
-        }
-    }
-
-    private sealed class DotMark : Panel
-    {
-        internal DotMark() { DoubleBuffered = true; BackColor = Color.Transparent; }
-        protected override void OnPaint(PaintEventArgs args)
-        {
-            args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var brush = new SolidBrush(Accent)) args.Graphics.FillEllipse(brush, 0, 0, Width - 1, Height - 1);
         }
     }
 
