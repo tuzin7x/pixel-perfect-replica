@@ -487,7 +487,7 @@ export async function runSevenXSignals(ids:string[]|null=null) {
       const current=await gamma(p.conditionId,true).catch(()=>null);
       if(!current||current.closed||current.acceptingOrders===false||Date.now()-pricedAt>20_000)continue;
       const evidence=[
-        `${p.market} → ${p.pick}. ${exit.gain>=0?"Realização de lucro":"Redução de perda projetada"} pelo preço executável.`,
+        `${p.market} → ${p.pick}. Aposta na beira da morte: venda para salvar parte da banca.`,
         `Venda líquida US$ ${(exit.proceeds/100).toFixed(2)}; manter tinha valor estimado de US$ ${(exit.hold/100).toFixed(2)} após reavaliar a chance em ${(probability*100).toFixed(1)}%.`,
         `Polymarket: compra a ${(best.bid*100).toFixed(1)}¢ com liquidez para toda a posição. ${f.status==="live"?`CitoAPI: ${f.map??"mapa atual"}, ${f.round1}–${f.round2}, round ${f.round}.`:"Antes do início da partida."}`];
       const sell:Closure={id:p.id,kind:"sell",recordedAt:Date.now(),exitOdds:1/best.bid,netReturnCents:exit.proceeds,evidence};

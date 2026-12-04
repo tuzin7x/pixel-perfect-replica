@@ -83,12 +83,17 @@ export function contractProbability(contract:Contract, board:Board):number|null 
 }
 
 /** Prefer a supported execution only when its net price exceeds the modeled value of holding. */
+export const DEATH_PROBABILITY=.10;
+export const DEATH_BID=.20;
 export function exitValue(input:{odds:number;bid:number;depth:number;probability:number;stakeCents:number}) {
   const {odds,bid,depth,probability,stakeCents}=input;
   if(![odds,bid,depth,probability,stakeCents].every(Number.isFinite)||odds<=1||bid<=0||bid>=1||
       probability<=0||probability>=1||stakeCents<=0) return null;
   const shares=stakeCents/100/netAsk(1/odds);
   if(depth<shares)return null;
+  // Só vende na beira da morte: o modelo dá a aposta como quase perdida E o mercado concorda.
+  // Nada de realizar lucro ou "achar" que deve vender: fora disso segura até a resolução.
+  if(probability>DEATH_PROBABILITY||bid>DEATH_BID)return null;
   const net=bid-takerFeePerShare(bid);
   const proceeds=Math.floor(100*shares*net);
   const hold=Math.floor(100*shares*probability);

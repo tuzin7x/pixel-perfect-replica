@@ -23,11 +23,14 @@ describe("7x position management", () => {
     const map1=modelMapPrior(.7,5);
     expect(contractProbability({kind:"series"},{...board,bestOf:5,map1})).toBeCloseTo(.7,4);
   });
-  it("can lock profit or cut a loss and rejects thin or inferior sale offers", () => {
-    const row={odds:2,bid:.7,depth:100,probability:.45,stakeCents:2000};
-    expect(exitValue(row)!.gain).toBeGreaterThan(0);
-    expect(exitValue({...row,bid:.36,probability:.15})!.gain).toBeLessThan(0);
+  it("only sells a position on the verge of death, never to lock profit", () => {
+    const row={odds:2,bid:.18,depth:100,probability:.05,stakeCents:2000};
+    expect(exitValue(row)!.gain).toBeLessThan(0);
+    expect(exitValue({...row,bid:.7,probability:.45})).toBeNull();
+    expect(exitValue({...row,bid:.36,probability:.15})).toBeNull();
+    expect(exitValue({...row,bid:.25,probability:.05})).toBeNull();
+    expect(exitValue({...row,bid:.18,probability:.12})).toBeNull();
     expect(exitValue({...row,depth:4})).toBeNull();
-    expect(exitValue({...row,probability:.8})).toBeNull();
+    expect(exitValue({...row,bid:.08,probability:.07})).toBeNull();
   });
 });
