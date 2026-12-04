@@ -162,7 +162,8 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
   const simv = (sim0 && !Array.isArray(sim0) ? sim0 : {}) as Row;
   const est = (simv.elites ?? {}) as Record<string, Row>;
   const ELITE = rows(data.elite).map(w => { const a = str(w.address ?? w.wallet, '').toLowerCase(); const e = est[a] ?? {};
-    return { a, n: str(w.alias ?? w.note ?? w.name, 'Carteira anônima').split(' (')[0], tr: number(e.n ?? w.trades) ?? 0, vol: number(e.vol) ?? 0, n7: number(e.n7) ?? 0, vol7: number(e.vol7) ?? 0, days7: rows(e.days7).map(d => String(d)), w: number(e.w) ?? 0, l: number(e.l) ?? 0,
+    const note = str(w.alias ?? w.note ?? w.name, 'Carteira anônima'); const tag = /^\[(bot|manual)\] /.exec(note);
+    return { a, src: tag ? tag[1] : undefined, n: (tag ? note.slice(tag[0].length) : note).split(' (')[0] || 'Carteira anônima', tr: number(e.n ?? w.trades) ?? 0, vol: number(e.vol) ?? 0, n7: number(e.n7) ?? 0, vol7: number(e.vol7) ?? 0, days7: (Array.isArray(e.days7) ? e.days7 : []).filter(d => typeof d === 'string' || typeof d === 'number').map(d => String(d)), w: number(e.w) ?? 0, l: number(e.l) ?? 0,
       last: iso(e.last ?? w.last_trade_at ?? w.created_at) || null }; }).filter(w => /^0x[0-9a-f]{40}$/.test(w.a));
   const SUG = rows(simv.rows ?? (Array.isArray(sim0) ? sim0 : [])).map(s => ({ address: str(s.address, '').toLowerCase(), alias: s.alias ?? null,
     score: number(s.score) ?? 0, elite: str(s.elite, '—'), n: number(s.n) ?? 0, vol: number(s.vol) ?? 0, avg: number(s.avg) ?? 0, eavg: number(s.eavg) ?? 0,

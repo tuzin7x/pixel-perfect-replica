@@ -82,6 +82,11 @@ async fn add_elite(state: State<'_, Backend>, address: String, note: String) -> 
 }
 
 #[tauri::command]
+async fn remove_elite(state: State<'_, Backend>, address: String) -> Result<(), String> {
+    state.remove_elite(&address).await
+}
+
+#[tauri::command]
 async fn sign_out(state: State<'_, Backend>, app: AppHandle) -> Result<(), String> {
     app.state::<LiveTask>().stop()?;
     state.sign_out(&cache(&app)?).await
@@ -206,7 +211,7 @@ fn main() {
     let app = tauri::Builder::default()
         .manage(Backend::new())
         .manage(LiveTask::default())
-        .invoke_handler(tauri::generate_handler![pin_window, saved_account, sign_in, resume, snapshot, cached_snapshot, match_room, watch_match, room_streams, add_elite, sign_out, live_board, integrity_detail, start_events, stop_events, check_update, apply_update]);
+        .invoke_handler(tauri::generate_handler![pin_window, saved_account, sign_in, resume, snapshot, cached_snapshot, match_room, watch_match, room_streams, add_elite, remove_elite, sign_out, live_board, integrity_detail, start_events, stop_events, check_update, apply_update]);
     let app = if signed_channel { app.plugin(tauri_plugin_updater::Builder::new().build()) } else { app };
     let app = app.plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))

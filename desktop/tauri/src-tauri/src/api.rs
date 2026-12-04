@@ -297,6 +297,15 @@ impl Backend {
         Ok(())
     }
 
+    pub async fn remove_elite(&self, address: &str) -> Result<(), String> {
+        if address.len() != 42 || !address.starts_with("0x") || !address.as_bytes()[2..].iter().all(u8::is_ascii_hexdigit) {
+            return Err("Carteira inválida.".into());
+        }
+        let (_, token) = self.active().await?;
+        self.send(Method::POST, "rest/v1/rpc/sevenx_bot_remove_elite", Some(&token), Some(json!({"p_address":address}))).await?;
+        Ok(())
+    }
+
     pub async fn sign_out(&self, cache: &std::path::Path) -> Result<(), String> {
         let _request = self.snapshot_lock.lock().await;
         let mut lock = self.session.lock().await;

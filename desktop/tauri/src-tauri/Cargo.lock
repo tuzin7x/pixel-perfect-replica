@@ -3536,7 +3536,7 @@ dependencies = [
 
 [[package]]
 name = "sevenx-desktop"
-version = "2.0.28"
+version = "2.0.29"
 dependencies = [
  "keyring",
  "reqwest 0.12.28",

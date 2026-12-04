@@ -105,6 +105,15 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
       const m = e.data as { type?: string; href?: string };
       if (m?.type === '7x-open' && m.href) void openExternal(m.href);
       if (m?.type === '7x-refresh') { lastSwap.current = 0; last.current = ''; setDocs(d => [...d] as [string, string]); }
+      if (m?.type === '7x-elite' && desktop) {
+        const e = m as { op?: string; a?: string; n?: string; src?: string };
+        const a = String(e.a ?? '').toLowerCase();
+        if (/^0x[0-9a-f]{40}$/.test(a)) {
+          const note = ('[' + (e.src === 'bot' ? 'bot' : 'manual') + '] ' + String(e.n ?? '')).slice(0, 120);
+          const call = e.op === 'rm' ? invoke('remove_elite', { address: a }) : invoke('add_elite', { address: a, note });
+          void call.then(() => { lastSwap.current = 0; last.current = ''; }).catch(err => console.error('elite', err));
+        }
+      }
       if (m?.type === '7x-pin') {
         const on = !!(m as { on?: boolean }).on;
         const done = desktop ? invoke<boolean>('pin_window', { on }) : Promise.resolve(on);

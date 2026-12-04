@@ -57,13 +57,21 @@ const eventCache=new Map<string,{at:number;markets:Market[]}>();
 const evaluated=new Map<string,number>();
 const blocked=new Set<string>();
 
-async function gamma(condition:string,fresh=false) {
+async function gamma(condition:string,fresh=false):Promise<Gamma|null|undefined> {
   const cached=oddsCache.get(condition);
   if (!fresh&&cached&&Date.now()-cached.at<180_000) return cached.market;
   const r=await fetch(`https://gamma-api.polymarket.com/markets?condition_ids=${condition}`,{signal:AbortSignal.timeout(5000)});
   if (!r.ok) return null;
   const rows=await r.json() as Gamma[];
-  const market=Array.isArray(rows)?rows.find(item=>item.conditionId?.toLowerCase()===condition):null;
+  let market=Array.isArray(rows)?rows.find(item=>item.conditionId?.toLowerCase()===condition):null;
+  // Gamma so devolve mercado encerrado com closed=true (sem isso a liquidacao nunca via o resultado).
+  if (!market&&fresh) {
+    const c=await fetch(`https://gamma-api.polymarket.com/markets?condition_ids=${condition}&closed=true`,{signal:AbortSignal.timeout(5000)});
+    if (!c.ok) return null;
+    const closed=await c.json() as Gamma[];
+    market=Array.isArray(closed)?closed.find(item=>item.conditionId?.toLowerCase()===condition):null;
+    if (!market) return undefined;
+  }
   if (market) {
     if (oddsCache.size>=512) oddsCache.clear();
     oddsCache.set(condition,{at:Date.now(),market});
@@ -536,19 +544,24 @@ async function settle(request:Awaited<ReturnType<typeof connections>>,positions:
   for (const p of positions) {
     const m=matches.find(row=>row.id===p.matchId&&row.condition===p.conditionId);
     const official=m??matches.find(row=>row.id===p.matchId&&p.contract&&p.contract.kind!=="series");
-    if (!official||!conditionPattern.test(p.conditionId)) continue;
-    const result=await gamma(p.conditionId,true).catch(()=>null);
-    if (!result?.closed) continue;
-    let tokens:string[],values:string[];
-    try { tokens=array(result.clobTokenIds); values=array(result.outcomePrices); } catch {continue;}
-    if (tokens.length!==2||values.length!==2) continue;
-    const index=tokens.indexOf(p.tokenId??(p.teamSlot===1?official.token1:official.token2));
-    if (index<0) continue;
+    if (!official) continue;
+    // undefined = Gamma respondeu e o mercado nao existe (id corrompido no escopo); null = falha de rede.
+    const result=conditionPattern.test(p.conditionId)?await gamma(p.conditionId,true).catch(()=>null):undefined;
+    if (result===null) continue;
+    let values:string[]|null=null,index=-1;
+    if (result) {
+      if (!result.closed) continue;
+      let tokens:string[];
+      try { tokens=array(result.clobTokenIds); values=array(result.outcomePrices); } catch {continue;}
+      if (tokens.length!==2||values.length!==2) continue;
+      index=tokens.indexOf(p.tokenId??(p.teamSlot===1?official.token1:official.token2));
+      if (index<0) continue;
+    } else if (Date.now()-Date.parse(official.endedAt)<2*3600_000) continue; // sem mercado na Polymarket: so resultado oficial, 2 h apos o fim
     const contract=p.contract??{kind:"series"};
     let first:boolean;
     if(contract.kind==="map") {
       const played=official.maps.find(row=>row.slot===contract.slot);
-      if(!played&&official.score1+official.score2<contract.slot&&values.map(Number).join(",")==="0.5,0.5"){
+      if(!played&&official.score1+official.score2<contract.slot&&(!values||values.map(Number).join(",")==="0.5,0.5")){
         await complete(p,{id:p.id,kind:"void",netReturnCents:Math.floor(1000/netAsk(1/p.odds)),
           evidence:["A série terminou antes deste mapa. A resolução dividida da Polymarket pagou 50¢ por cota."],recordedAt:Date.now()},official);
         continue;
@@ -557,10 +570,10 @@ async function settle(request:Awaited<ReturnType<typeof connections>>,positions:
         !played.winner||![official.provider1,official.provider2].includes(played.winner))continue;
       first=played.winner===official.provider1;
     } else first=seriesOutcome(contract,official.score1,official.score2);
-    if(values.map(Number).sort().join(",")!=="0,1")continue;
+    if(values&&values.map(Number).sort().join(",")!=="0,1")continue;
     const won=p.teamSlot===1?first:!first;
-    if(Number(values[index])!==Number(won))continue;
-    const evidence=[`${p.market} → ${p.pick}. CitoAPI confirmou a série ${official.score1}–${official.score2}; resolução conferida no token da Polymarket.`,
+    if(values&&Number(values[index])!==Number(won))continue;
+    const evidence=[`${p.market} → ${p.pick}. CitoAPI confirmou a série ${official.score1}–${official.score2}; ${values?"resolução conferida no token da Polymarket":"mercado sem id válido na Polymarket, liquidado pelo resultado oficial"}.`,
       `${official.rounds} rounds oficiais registrados; ${official.fixLevel?`índice Fix ${official.fixScore} (${official.fixLevel}).`:"índice Fix sem leitura registrada."}`];
     const final:Closure={id:p.id,kind:won?"win":"loss",netReturnCents:won?Math.floor(2000/netAsk(1/p.odds)):0,evidence,recordedAt:Date.now()};
     await complete(p,final,official);
