@@ -243,7 +243,7 @@ const curR=()=>{const lv=document.getElementById('v-live'),h=document.querySelec
 const L=x=>1/(1+Math.exp(-x)),cl=(v,m)=>Math.max(-m,Math.min(m,v)),sm=(a,k)=>a.reduce((s,p)=>s+(Number(p[k])||0),0);
 const half=k=>k<12?0:k<24?1:2+Math.floor((k-24)/3);
 function model(r){const st=r.st||{},a=Number(st.round1)||0,b=Number(st.round2)||0,n=a+b;const A=r.pl.filter(p=>p.A),B=r.pl.filter(p=>!p.A);if(!A.length||!B.length)return null;
- const sA=side(r,true)=='CT'?1:-1,CT=0.18,why=[];
+ const sA=(A.find(p=>p.side)||{}).side=='CT'?1:-1,CT=0.18,why=[];
  const rl=(r.log||[]).filter(e=>e.kind=='round'),last=rl.slice(0,6),wA=last.filter(e=>e.actor==r.a).length;
  const mom=last.length?(wA/last.length-0.5)*0.8:0;
  const kA=sm(A,'kills'),dA=sm(A,'deaths'),kB=sm(B,'kills'),dB=sm(B,'deaths');const kdA=kA/Math.max(1,dA),kdB=kB/Math.max(1,dB);const fire=cl((kdA-kdB)*0.35,0.4);
@@ -264,11 +264,11 @@ function model(r){const st=r.st||{},a=Number(st.round1)||0,b=Number(st.round2)||
  why.push('Abates: <b>K/D '+kdA.toFixed(2)+' × '+kdB.toFixed(2)+'</b>');
  if(mid)why.push('Round atual: <b>'+alA+'×'+alB+' vivos</b>, HP '+hA+'×'+hB+(plant?' · bomba plantada':''));
  return {P,why,a,b,sA}}
-function recolor(pm,sA){const ps=pm.querySelectorAll('.chn p');ps.forEach(p=>{p.style.color=p.textContent.indexOf('· CT')>=0?'#3fd8ff':'#ff9f43'});const c=pm.querySelectorAll('.ring circle');if(c.length==2){c[1].setAttribute('stroke',sA>0?'#3fd8ff':'#ff9f43');c[0].setAttribute('stroke',sA>0?'#ff9f43':'#3fd8ff')}}
+function recolor(pm){const ps=pm.querySelectorAll('.chn p');if(ps.length<2)return;const ct=ps[0].textContent.indexOf('· CT')>=0;ps[0].style.color=ct?'#3fd8ff':'#ff9f43';ps[1].style.color=ct?'#ff9f43':'#3fd8ff';const c=pm.querySelectorAll('.ring circle');if(c.length==2){c[1].setAttribute('stroke',ct?'#3fd8ff':'#ff9f43');c[0].setAttribute('stroke',ct?'#ff9f43':'#3fd8ff')}}
 function draw(){try{const pm=[...document.querySelectorAll('#lvroom .panel')].find(p=>{const h=p.querySelector('.ph');return h&&h.textContent.indexOf('Chance pelo mercado')===0});const old=document.getElementById('botch');if(!pm){if(old)old.remove();return}
- const r=curR();const m=r&&model(r);if(!m){if(old)old.remove();return}
+ recolor(pm);const r=curR();const m=r&&model(r);if(!m){if(old)old.remove();return}
  let el=old;if(!el||el.previousElementSibling!==pm){if(el)el.remove();el=document.createElement('div');el.className='panel';el.id='botch';pm.after(el)}
- const BL='#3fd8ff',OR='#ff9f43',cA=m.sA>0?BL:OR,cB=m.sA>0?OR:BL;recolor(pm,m.sA);const pa=m.P,P=Math.round(pa*100),C=2*Math.PI*36,h=new Date(Date.now()-3*3600e3).toISOString().slice(11,19);
+ const BL='#3fd8ff',OR='#ff9f43',cA=m.sA>0?BL:OR,cB=m.sA>0?OR:BL;const pa=m.P,P=Math.round(pa*100),C=2*Math.PI*36,h=new Date(Date.now()-3*3600e3).toISOString().slice(11,19);
  const html='<div class="ph">Chance pelo Bot 7x · ao vivo<small>'+h+'</small></div><div class="chn"><svg class="ring" viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="'+cB+'" stroke-width="7"/><circle cx="42" cy="42" r="36" fill="none" stroke="'+cA+'" stroke-width="7" stroke-dasharray="'+(C*pa)+' '+C+'" transform="rotate(-90 42 42)" stroke-linecap="round"/><text x="42" y="47" text-anchor="middle" fill="#fff" style="font:800 17px JetBrains Mono">'+(P>=50?P:100-P)+'%</text></svg><div><p style="color:'+cA+'">'+r.a+' · '+(m.sA>0?'CT':'TR')+' · '+P+'%</p><p style="color:'+cB+'">'+r.b+' · '+(m.sA>0?'TR':'CT')+' · '+(100-P)+'%</p><ul><li>'+m.why.join('</li><li>')+'</li></ul></div></div>';
  if(el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html}}catch(e){}}
 setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('botch'))draw()}).observe(document.body,{childList:true,subtree:true});
