@@ -33,3 +33,8 @@ CREATE TRIGGER tournament_fill_tier BEFORE INSERT OR UPDATE OF name, tier ON pub
 
 -- Preenche os que ja estao sem tier.
 UPDATE public.tournaments SET tier = native_7x.guess_tier(name) WHERE tier IS NULL AND native_7x.guess_tier(name) IS NOT NULL;
+
+-- Índice para a busca por nome normalizado (sem ele, cada upsert sem tier
+-- varria a tabela inteira, ~0,9 s por linha, e o sync da Cito estourava o timeout).
+create index if not exists tournaments_tier_key_idx
+  on public.tournaments (native_7x.tier_key(name), updated_at desc) where tier is not null;
