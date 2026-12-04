@@ -151,9 +151,53 @@ fn auto_update(app: AppHandle) {
                     if update.download_and_install(|_, _| {}, || {}).await.is_ok() { app.restart(); }
                 }
             }
-            tokio::time::sleep(std::time::Duration::from_secs(20 * 60)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(10 * 60)).await;
         }
     });
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+}
+
+/// Inicia com o Windows (escondido, só o ícone na bandeja) e fica rodando em segundo plano.
+fn tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    use tauri_plugin_autostart::ManagerExt;
+    let off = app.path().app_local_data_dir().map(|p| p.join("no-autostart")).ok();
+    let wanted = off.as_ref().map_or(true, |f| !f.exists());
+    let auto = app.autolaunch();
+    if wanted && !auto.is_enabled().unwrap_or(false) { let _ = auto.enable(); }
+    let open = MenuItem::with_id(app, "open", "Abrir 7x", true, None::<&str>)?;
+    let start = CheckMenuItem::with_id(app, "autostart", "Iniciar com o Windows", true, wanted, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &start, &quit])?;
+    let start2 = start.clone();
+    TrayIconBuilder::with_id("7x")
+        .icon(app.default_window_icon().cloned().expect("ícone"))
+        .tooltip("7x Intelligence")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(move |app, e| match e.id.as_ref() {
+            "open" => show_main(app),
+            "quit" => app.exit(0),
+            "autostart" => {
+                let on = start2.is_checked().unwrap_or(true);
+                let auto = app.autolaunch();
+                let _ = if on { auto.enable() } else { auto.disable() };
+                if let Ok(dir) = app.path().app_local_data_dir() {
+                    let f = dir.join("no-autostart");
+                    if on { let _ = std::fs::remove_file(f); } else { let _ = std::fs::create_dir_all(&dir); let _ = std::fs::write(f, b""); }
+                }
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|t, e| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e { show_main(t.app_handle()); }
+        })
+        .build(app)?;
+    Ok(())
 }
 
 fn main() {
@@ -164,7 +208,12 @@ fn main() {
         .manage(LiveTask::default())
         .invoke_handler(tauri::generate_handler![pin_window, saved_account, sign_in, resume, snapshot, cached_snapshot, match_room, watch_match, room_streams, add_elite, sign_out, live_board, integrity_detail, start_events, stop_events, check_update, apply_update]);
     let app = if signed_channel { app.plugin(tauri_plugin_updater::Builder::new().build()) } else { app };
-    let app = app.plugin(tauri_plugin_opener::init()).setup(move |app| {
+    let app = app.plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e { api.prevent_close(); let _ = w.hide(); })
+        .setup(move |app| {
+        tray(app)?;
+        if !std::env::args().any(|a| a == "--hidden") { show_main(app.handle()); }
         if signed_channel { auto_update(app.handle().clone()); }
         Ok(())
     });
