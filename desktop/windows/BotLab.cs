@@ -42,7 +42,7 @@ internal sealed partial class SevenXWindow
         queue.BackColor = Rail;
         board.Controls.Add(queue, 0, 0); board.Controls.Add(labDetail, 1, 0);
         area.Controls.Add(board);
-        AddSized(queue, Caption("Partidas", strong, Violet));
+        AddSized(queue, Caption("Partidas", strong, Ink));
         var filters=CreateLayout(3,1); filters.Dock=DockStyle.None; filters.Height=26;
         foreach(string name in new[]{"Abertas","Ao vivo","Encerradas"})
         {
@@ -404,22 +404,22 @@ internal sealed partial class SevenXWindow
             var g=args.Graphics;
             g.Clear(Hero?Canvas:Rail);
             bool hot=ClientRectangle.Contains(PointToClient(Cursor.Position));
-            LabSurface(g,ClientRectangle,Hero?Color.FromArgb(29,35,59):Selected?Active:hot?Raised:Card,
-                Hero?Color.FromArgb(43,23,44):Card,Selected||Focused?Violet:CardBorder);
+            LabSurface(g,ClientRectangle,Hero?Blend(Card,Accent,.10):Selected?Active:hot?Raised:Card,
+                Hero?Card:Card,Selected||Focused?Violet:CardBorder);
             if(Width<75) return;
             if(Hero)
             {
                 TextRenderer.DrawText(g,(Live?"● ":"")+Phase,MetaFont,new Rectangle(15,9,Width-30,21),Live?Accent:Violet,LabLine);
                 TextRenderer.DrawText(g,Meta??"",MetaFont,new Rectangle(15,31,Width-30,19),Muted,LabLine);
                 int half=(Width-42)/2;
-                HeroSide(g,TeamA,OddsA,LogoA,Cyan,15,half);
-                HeroSide(g,TeamB,OddsB,LogoB,Amber,half+27,half);
+                HeroSide(g,TeamA,OddsA,LogoA,SideA,15,half);
+                HeroSide(g,TeamB,OddsB,LogoB,SideB,half+27,half);
                 TextRenderer.DrawText(g,"Odds da série · Polymarket",MetaFont,new Rectangle(15,102,Width-30,18),Muted,LabLine);
             }
             else
             {
-                QueueSide(g,TeamA,OddsA,LogoA,8,Cyan);
-                QueueSide(g,TeamB,OddsB,LogoB,34,Amber);
+                QueueSide(g,TeamA,OddsA,LogoA,8,SideA);
+                QueueSide(g,TeamB,OddsB,LogoB,34,SideB);
             }
         }
         private void HeroSide(Graphics g,string team,string odd,Image logo,Color hue,int x,int width)
@@ -471,9 +471,9 @@ internal sealed partial class SevenXWindow
         {
             var g=args.Graphics;
             g.Clear(Canvas);
-            LabSurface(g,ClientRectangle,Color.FromArgb(21,35,44),Card,CardBorder);
+            LabSurface(g,ClientRectangle,Blend(Card,Accent,.07),Card,CardBorder);
             if(Width<80) return;
-            TextRenderer.DrawText(g,Text,Font,new Rectangle(16,9,Width-32,25),Cyan,LabLine);
+            TextRenderer.DrawText(g,Text,Font,new Rectangle(16,9,Width-32,25),Ink,LabLine);
             if(A+B<=0)
             {
                 TextRenderer.DrawText(g,Unmapped?"Há operações sem vínculo confirmado com um dos times.":Summary,MetaFont,
@@ -481,14 +481,14 @@ internal sealed partial class SevenXWindow
                 return;
             }
             int usable=Width-34, first=(int)Math.Round(usable*A/(A+B));
-            using(var a=new SolidBrush(Cyan)) using(var b=new SolidBrush(Amber))
+            using(var a=new SolidBrush(SideA)) using(var b=new SolidBrush(SideB))
             {
                 g.FillRectangle(a,17,43,first,8);
                 g.FillRectangle(b,17+first,43,usable-first,8);
             }
             int half=usable/2;
-            TextRenderer.DrawText(g,TeamA+" · US$ "+A.ToString("N2",PtBr),MetaFont,new Rectangle(17,58,half,26),Cyan,LabLine);
-            TextRenderer.DrawText(g,TeamB+" · US$ "+B.ToString("N2",PtBr),MetaFont,new Rectangle(17+half,58,half,26),Amber,LabLine|TextFormatFlags.Right);
+            TextRenderer.DrawText(g,TeamA+" · US$ "+A.ToString("N2",PtBr),MetaFont,new Rectangle(17,58,half,26),SideA,LabLine);
+            TextRenderer.DrawText(g,TeamB+" · US$ "+B.ToString("N2",PtBr),MetaFont,new Rectangle(17+half,58,half,26),SideB,LabLine|TextFormatFlags.Right);
             TextRenderer.DrawText(g,Summary,MetaFont,new Rectangle(17,85,usable,15),Muted,LabLine);
         }
     }

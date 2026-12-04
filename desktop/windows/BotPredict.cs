@@ -192,9 +192,9 @@ internal sealed partial class SevenXWindow
 
     private static void PredictFilterLook(Button control, bool active)
     {
-        control.BackColor=active?Blend(Card,Cyan,.16):Card;
-        control.ForeColor=active?Cyan:Muted;
-        control.FlatAppearance.MouseOverBackColor=Blend(Card,Cyan,.19);
+        control.BackColor=active?Blend(Card,Accent,.14):Card;
+        control.ForeColor=active?Color.White:Muted;
+        control.FlatAppearance.MouseOverBackColor=Blend(Card,Accent,.20);
     }
 
     private void DrawPredictDetail(Row[] group)
@@ -215,7 +215,7 @@ internal sealed partial class SevenXWindow
             var context=LabObject(row,"context");
             var title=string.Join(" · ",new[]{Cell(context,"event"),Cell(context,"stage"),Cell(context,"format")}.Where(value=>value!="–"));
             var state=PredictState(group);
-            AddSized(predictDetail,Caption("Detalhes da partida",strong,Cyan));
+            AddSized(predictDetail,Caption("Detalhes da partida",strong,Ink));
             var fixture=new PredictFixture { A=Cell(row,"team1"),B=Cell(row,"team2"),State="",Tone=Muted,
                 Font=strong, InfoFont=small,Height=52,Text=Cell(row,"team1")+" × "+Cell(row,"team2"),TabStop=false };
             AddSized(predictDetail,fixture);LoadPredictLogos(fixture,row);
@@ -313,8 +313,8 @@ internal sealed partial class SevenXWindow
             g.Clear(Parent==null?Card:Parent.BackColor);
             if(Width<80||Height<30)return;
             bool hovering=ClientRectangle.Contains(PointToClient(Cursor.Position));
-            Color fill=Selected?Blend(Card,Cyan,.10):hovering?Raised:Card;
-            LabSurface(g,ClientRectangle,fill,fill,Selected||Focused?Blend(CardBorder,Cyan,.54):CardBorder);
+            Color fill=Selected?Blend(Card,Accent,.09):hovering?Raised:Card;
+            LabSurface(g,ClientRectangle,fill,fill,Selected||Focused?Blend(CardBorder,Accent,.54):CardBorder);
             MatchTile.DrawLogo(g,LogoA,A,10,Height/2-9,18);
             MatchTile.DrawLogo(g,LogoB,B,34,Height/2-9,18);
             int badge=String.IsNullOrEmpty(State)?0:Math.Min(115,Width/3);

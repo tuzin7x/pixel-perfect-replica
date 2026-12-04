@@ -118,7 +118,7 @@ internal sealed partial class SevenXWindow
                 Team1 = a, Team2 = b, Pick = Cell(row,"pick"), Meta = phase + " · " + Cell(row,"market"),
                 Odd = odds, Status = state=="win"?"Ganhou":state=="loss"?"Perdeu":state=="sell"?"Vendeu":state=="void"?"Anulada":"Aberta",
                 Profit = state=="open"?"":BotNumber(row,"profit").ToString("+0.00;-0.00;0.00",PtBr)+" USD",
-                Tone = state=="win"?Green:state=="loss"?Red:state=="sell"?Violet:Muted,
+                Tone = state=="win"?Green:state=="loss"?Red:state=="sell"?Cyan:Muted,
                 Font = strong, SecondaryFont = small, Height = 69,
                 AccessibleName = a+" × "+b+" · "+Cell(row,"pick")+" · odd "+odds+" · "+BotLabel(state),
                 Text = a+" × "+b
@@ -184,7 +184,7 @@ internal sealed partial class SevenXWindow
             Graphics g = args.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Canvas);
-            LabSurface(g,ClientRectangle,Color.FromArgb(34,27,52),Card,CardBorder);
+            LabSurface(g,ClientRectangle,Blend(Card,Accent,.10),Card,CardBorder);
             double net = Values.Last();
             Color color = net < 0 ? Red : Green;
             using (Pen axis = new Pen(Line)) using(Pen path = new Pen(color, 2.5f))
@@ -404,12 +404,17 @@ internal sealed partial class SevenXWindow
         if(!suggestions)
         {
             var actions=Flow(false); actions.Dock=DockStyle.None; actions.Height=38;
-            var address=new TextBox { Width=244,AccessibleName="Endereço 0x da carteira",BackColor=Raised,
-                ForeColor=Ink,Margin=new Padding(0,3,10,0) };
+            var addressFrame=new RoundPanel(10){ Size=new Size(260,34),Surface=Raised,Outline=Line,
+                Padding=new Padding(11,9,11,4),Margin=new Padding(0,0,10,0) };
+            var address=new TextBox { Dock=DockStyle.Fill,AccessibleName="Endereço 0x da carteira",BackColor=Raised,
+                ForeColor=Ink,BorderStyle=BorderStyle.None,Font=regular };
+            addressFrame.Controls.Add(address);
+            address.Enter+=delegate{addressFrame.Outline=Glow;addressFrame.Invalidate();};
+            address.Leave+=delegate{addressFrame.Outline=Line;addressFrame.Invalidate();};
             SendMessage(address.Handle,0x1501,new IntPtr(1),"Endereço 0x da carteira");
             var add=Compact("Adicionar carteira",true);
             add.Click+=async delegate {await AddEliteCard(session,version,add,address.Text.Trim(),message);};
-            actions.Controls.AddRange(new Control[]{address,add});
+            actions.Controls.AddRange(new Control[]{addressFrame,add});
             AddSized(root,actions); AddSized(root,message);
         }
         else AddSized(root,message);
@@ -431,7 +436,7 @@ internal sealed partial class SevenXWindow
             string body=suggestions?"Similaridade "+Cell(row,"score")+"/100 · "+Cell(row,"shared_markets")+" mercados em comum":
                 (Cell(row,"note")=="–"?"Adicionada "+FormatValue(row,"created_at"):Cell(row,"note"));
             var card=BotRow(nick=="–"?shortAddress:nick+"  ·  "+shortAddress,body,"Ver perfil na Polymarket  ↗");
-            card.ForeColor=suggestions?Violet:Amber;
+            card.ForeColor=Glow;
             card.Click+=delegate
             {
                 try{Process.Start(new ProcessStartInfo("https://polymarket.com/profile/"+address){UseShellExecute=true});}

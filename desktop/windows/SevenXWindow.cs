@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -17,27 +18,34 @@ using Row = System.Collections.Generic.Dictionary<string, object>;
 
 internal sealed partial class SevenXWindow : Form
 {
-    private static readonly Color Canvas = Color.FromArgb(12, 13, 19);
-    private static readonly Color Rail = Color.FromArgb(15, 16, 25);
-    private static readonly Color Card = Color.FromArgb(20, 21, 31);
-    private static readonly Color Raised = Color.FromArgb(30, 31, 44);
-    private static readonly Color Line = Color.FromArgb(36, 37, 43);
-    private static readonly Color Ink = Color.FromArgb(246, 245, 248);
-    private static readonly Color Muted = Color.FromArgb(167, 168, 180);
-    private static readonly Color Accent = Color.FromArgb(255, 77, 111);
-    private static readonly Color Violet = Color.FromArgb(198, 164, 255);
-    private static readonly Color Active = Color.FromArgb(43, 16, 24);
-    private static readonly Color Green = Color.FromArgb(124, 230, 183);
-    private static readonly Color Cyan = Color.FromArgb(101, 219, 249);
-    private static readonly Color Amber = Color.FromArgb(255, 185, 112);
-    private static readonly Color Red = Color.FromArgb(255, 156, 175);
-    private static readonly Color CardBorder = Color.FromArgb(42, 43, 50);
+    // Same tokens as the 7x web app (src/styles.css): near-black surfaces, one red accent, no purple.
+    private static readonly Color Canvas = Color.FromArgb(8, 9, 12);          // --background
+    private static readonly Color Rail = Color.FromArgb(12, 13, 17);          // --sidebar
+    private static readonly Color Card = Color.FromArgb(17, 19, 24);          // --card
+    private static readonly Color Raised = Color.FromArgb(23, 25, 30);        // --surface-raised
+    private static readonly Color Line = Color.FromArgb(41, 44, 52);          // --border
+    private static readonly Color Ink = Color.FromArgb(246, 246, 247);        // --foreground
+    private static readonly Color Muted = Color.FromArgb(161, 165, 175);      // --muted-foreground
+    private static readonly Color SidebarInk = Color.FromArgb(197, 200, 208); // --sidebar-foreground
+    private static readonly Color Accent = Color.FromArgb(229, 23, 63);       // --primary
+    private static readonly Color Glow = Color.FromArgb(255, 77, 109);        // --primary-glow / --ring
+    private static readonly Color Violet = Glow;                              // legacy name: focus and highlight color
+    private static readonly Color Active = Color.FromArgb(43, 15, 24);        // red-tinted selection
+    private static readonly Color Green = Color.FromArgb(54, 211, 152);       // --success
+    private static readonly Color Cyan = Color.FromArgb(96, 165, 250);        // --info
+    private static readonly Color Amber = Color.FromArgb(248, 186, 99);       // --warning
+    private static readonly Color Red = Color.FromArgb(239, 79, 88);          // --destructive
+    private static readonly Color SideA = Color.FromArgb(255, 136, 92);       // --team-a
+    private static readonly Color SideB = Color.FromArgb(116, 169, 237);      // --team-b
+    private static readonly Color CardBorder = Color.FromArgb(34, 37, 44);    // --sidebar-border
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
-    private readonly Font regular = new Font("Segoe UI", 10);
-    private readonly Font small = new Font("Segoe UI", 9);
-    private readonly Font strong = new Font("Segoe UI Semibold", 10);
-    private readonly Font title = new Font("Segoe UI Semibold", 25);
-    private readonly Font metric = new Font("Segoe UI Semibold", 23);
+    private readonly Font regular = SiteFonts.Sans(10);
+    private readonly Font small = SiteFonts.Sans(9);
+    private readonly Font strong = SiteFonts.Strong(10);
+    private readonly Font title = SiteFonts.Strong(23);
+    private readonly Font metric = SiteFonts.Strong(22);
+    private readonly Font mono = SiteFonts.Mono(8);
+    private readonly Font hero = SiteFonts.Strong(26);
     private readonly Func<SevenXApi> openSession;
     private readonly bool updatesEnabled;
     private readonly NotifyIcon tray = new NotifyIcon();
@@ -145,11 +153,12 @@ internal sealed partial class SevenXWindow : Form
     {
         Button button = new RoundButton { Text = label, Font = strong, AutoSize = true, Height = 42,
             Padding = new Padding(15, 0, 15, 0), Margin = new Padding(0, 0, 8, 0),
-            FlatStyle = FlatStyle.Flat, ForeColor = Ink, BackColor = primary ? Active : Raised,
+            FlatStyle = FlatStyle.Flat, ForeColor = primary ? Color.White : Ink, BackColor = primary ? Accent : Raised,
             UseVisualStyleBackColor = false, Cursor = Cursors.Hand };
-        button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(68, 25, 37) : Active;
-        button.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(174, 130, 241) : Rail;
+        button.FlatAppearance.BorderSize = primary ? 0 : 1;
+        button.FlatAppearance.BorderColor = Line;
+        button.FlatAppearance.MouseOverBackColor = primary ? Glow : Color.FromArgb(36, 37, 44);
+        button.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(190, 16, 50) : Rail;
         return button;
     }
 
@@ -266,19 +275,38 @@ internal sealed partial class SevenXWindow : Form
         GradientPanel art = new GradientPanel { Dock = DockStyle.Fill, Margin = new Padding(13, 13, 0, 13), Padding = new Padding(44) };
         FlowLayoutPanel brand = Flow(true);
         brand.BackColor = Color.Transparent;
-        PictureBox logo = BrandIcon(74);
-        logo.Margin = new Padding(0, 18, 0, 22);
-        Label product = Caption("7x Intelligence", title, Ink);
-        product.Margin = new Padding(0, 0, 0, 12);
-        Label description = Caption("Seu painel de inteligência para CS2.", regular, Muted);
-        description.Margin = new Padding(0, 0, 0, 28);
-        brand.Controls.AddRange(new Control[] { logo, product, description });
-        foreach (string text in new[] { "▤   Agenda e resultados", "↗   Modelos Elo e ML", "◈   Fixers e carteiras" })
+        FlowLayoutPanel lockup = Flow(false);
+        lockup.Dock = DockStyle.None;
+        lockup.AutoSize = true;
+        lockup.BackColor = Color.Transparent;
+        lockup.Margin = new Padding(0, 6, 0, 54);
+        PictureBox logo = BrandIcon(44);
+        FlowLayoutPanel naming = Flow(true);
+        naming.Dock = DockStyle.None;
+        naming.AutoSize = true;
+        naming.BackColor = Color.Transparent;
+        naming.Controls.Add(BrandName());
+        Label terminal = Caption("TERMINAL PRO · CS2", mono, Muted);
+        terminal.Margin = new Padding(1, 3, 0, 0);
+        naming.Controls.Add(terminal);
+        lockup.Controls.AddRange(new Control[] { logo, naming });
+        Label eyebrow = Caption("// INTELIGÊNCIA DE MERCADO", mono, Glow);
+        eyebrow.Margin = new Padding(0, 0, 0, 12);
+        Label product = Caption("O dinheiro dos jogos de CS2, explicado passo a passo.", hero, Ink);
+        product.MaximumSize = new Size(470, 0);
+        product.Margin = new Padding(0, 0, 0, 16);
+        Label description = Caption("Partidas, fluxo das carteiras e alertas em um só terminal.", regular, Muted);
+        description.MaximumSize = new Size(440, 0);
+        description.Margin = new Padding(0, 0, 0, 30);
+        brand.Controls.AddRange(new Control[] { lockup, eyebrow, product, description });
+        foreach (string text in new[] { "AGENDA E RESULTADOS", "MODELOS ELO E ML", "FIXERS E CARTEIRAS" })
         {
-            Label feature = Caption(text, strong, Ink);
-            RoundPanel pill = new RoundPanel(14) { Size = new Size(203, 36), Surface = Raised,
-                Outline = CardBorder, Margin = new Padding(0, 0, 0, 8) };
-            feature.Location = new Point(12, 8);
+            Label feature = Caption(text, mono, SidebarInk);
+            RoundPanel pill = new RoundPanel(10) { Size = new Size(230, 34), Surface = Color.FromArgb(21, 23, 27),
+                Outline = Color.FromArgb(48, 51, 58), Margin = new Padding(0, 0, 0, 8) };
+            Panel dot = new DotMark { Location = new Point(13, 13), Size = new Size(8, 8) };
+            feature.Location = new Point(30, 9);
+            pill.Controls.Add(dot);
             pill.Controls.Add(feature);
             brand.Controls.Add(pill);
         }
@@ -290,14 +318,15 @@ internal sealed partial class SevenXWindow : Form
         center.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 454));
         center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         center.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        center.RowStyles.Add(new RowStyle(SizeType.Absolute, 458));
+        center.RowStyles.Add(new RowStyle(SizeType.Absolute, 486));
         center.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         FlowLayoutPanel form = Flow(true);
         RememberedSignIn saved = RememberedSignIn.Load();
-        Label heading = Caption(saved == null ? "Bem-vindo ao 7x" : "Bem-vindo de volta", title, Ink);
+        Label heading = Caption("Bem-vindo de volta", title, Ink);
         heading.Margin = new Padding(0, 0, 0, 7);
-        Label intro = Caption("Entre para abrir seu painel.", regular, Muted);
-        intro.Margin = new Padding(0, 0, 0, 23);
+        Label intro = Caption("Entre para ver as partidas, o fluxo do dinheiro e os alertas de hoje.", regular, Muted);
+        intro.MaximumSize = new Size(400, 0);
+        intro.Margin = new Padding(0, 0, 0, 21);
         TextBox email, password;
         Control emailField = LoginField("E-mail", false, out email);
         Control passwordField = LoginField("Senha", true, out password);
@@ -305,6 +334,10 @@ internal sealed partial class SevenXWindow : Form
         Button signIn = Action(saved == null ? "Entrar" : "Continuar", true);
         signIn.AutoSize = false;
         signIn.Size = new Size(400, 44);
+        signIn.BackColor = Color.White;
+        signIn.ForeColor = Color.FromArgb(9, 9, 11);
+        signIn.FlatAppearance.MouseOverBackColor = Color.FromArgb(228, 228, 231);
+        signIn.FlatAppearance.MouseDownBackColor = Color.FromArgb(212, 212, 216);
         signIn.Margin = new Padding(0, 8, 0, 10);
         CheckBox remember = new CheckBox { Text = "Lembrar minha conta neste PC", Checked = saved != null,
             ForeColor = Ink, Font = regular, AutoSize = true, Margin = new Padding(0, 4, 12, 3) };
@@ -319,7 +352,8 @@ internal sealed partial class SevenXWindow : Form
         message.MaximumSize = new Size(400, 56);
         form.Controls.AddRange(new[] { (Control)heading, intro, emailField, passwordField, options, signIn, message });
         RoundPanel loginCard = new RoundPanel(24) { Dock = DockStyle.Fill, Surface = Card,
-            Outline = CardBorder, Padding = new Padding(26, 25, 26, 19), Margin = new Padding(0) };
+            Outline = Color.FromArgb(63, 63, 70), Padding = new Padding(26, 25, 26, 19), Margin = new Padding(0),
+            OutlineStops = new[] { Color.FromArgb(63, 63, 70), Color.FromArgb(212, 212, 216), Color.FromArgb(24, 24, 27) } };
         loginCard.Controls.Add(form);
         center.Controls.Add(loginCard, 1, 1);
         shell.Controls.Add(center, 1, 0);
@@ -434,7 +468,7 @@ internal sealed partial class SevenXWindow : Form
         field.Margin = new Padding(0, 0, 0, 6);
         field.RowStyles.Add(new RowStyle(SizeType.Absolute, 23));
         field.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        field.Controls.Add(Caption(fieldName, strong, Muted), 0, 0);
+        field.Controls.Add(Caption(fieldName.ToUpper(PtBr), mono, Muted), 0, 0);
         RoundPanel border = new RoundPanel(11) { Dock = DockStyle.Fill, Surface = Raised, Outline = Line,
             Margin = new Padding(0, 0, 0, 5), Padding = new Padding(13, 11, 13, 6) };
         editor = new TextBox { Dock = DockStyle.Fill, AccessibleName = fieldName, UseSystemPasswordChar = secret,
@@ -472,7 +506,7 @@ internal sealed partial class SevenXWindow : Form
         sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
         FlowLayoutPanel branding = Flow(false);
         branding.Controls.Add(BrandIcon(36));
-        Label name = Caption("7x Intelligence", strong, Ink);
+        Control name = BrandName();
         name.Margin = new Padding(0, 8, 0, 0);
         branding.Controls.Add(name);
         sidebar.Controls.Add(branding, 0, 0);
@@ -481,6 +515,10 @@ internal sealed partial class SevenXWindow : Form
         foreach (Section section in Sections)
         {
             Button link = Action(section.Symbol + "   " + section.Name, false);
+            link.BackColor = Rail;
+            link.ForeColor = SidebarInk;
+            link.Font = regular;
+            link.FlatAppearance.BorderSize = 0;
             link.AccessibleName = section.Name;
             link.TextAlign = ContentAlignment.MiddleLeft;
             link.AutoSize = false;
@@ -525,6 +563,7 @@ internal sealed partial class SevenXWindow : Form
         main.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         FlowLayoutPanel bar = Flow(false);
         bar.FlowDirection = FlowDirection.RightToLeft;
+        bar.BackColor = Color.Transparent;
         alertsIcon = CreateToolbarIcon("Alertas", 1);
         alertsIcon.Click += async delegate { await Navigate(Alerts, Pages.Alerts); };
         ToolbarIcon pin = CreateToolbarIcon(TopMost ? "Desativar sempre no topo" : "Manter janela sempre no topo", 0);
@@ -551,6 +590,7 @@ internal sealed partial class SevenXWindow : Form
         bar.Controls.AddRange(new Control[] { reload, alertsIcon, pin });
         AddUpdateButton(bar, true);
         var header = CreateLayout(2, 1);
+        header.Paint += delegate(object sender, PaintEventArgs args) { PaintRedRule(args.Graphics, header.Width, header.Height - 1); };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 47));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 53));
         var searchFrame = new RoundPanel(13) { Dock = DockStyle.Top, Height = 36, Surface = Card,
@@ -571,7 +611,7 @@ internal sealed partial class SevenXWindow : Form
         main.Controls.Add(header, 0, 0);
         body = new SurfacePanel { Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = Canvas };
         main.Controls.Add(body, 0, 1);
-        connection = Caption("●  Conectado à VPS", small, Green);
+        connection = Caption("●  Conectado à VPS", mono, Green);
         connection.Margin = new Padding(0, 4, 0, 0);
         main.Controls.Add(connection, 0, 2);
         shell.Controls.Add(main, 1, 0);
@@ -658,11 +698,15 @@ internal sealed partial class SevenXWindow : Form
         Color hue = SectionColor(section);
         foreach (KeyValuePair<Section, Button> link in links)
         {
-            link.Value.BackColor = link.Key == section ? Blend(Rail,hue,.19) : Rail;
-            link.Value.ForeColor = link.Key == section ? hue : Muted;
-            link.Value.FlatAppearance.BorderColor = link.Key == section ? Blend(Rail,hue,.65) : Rail;
-            link.Value.FlatAppearance.MouseOverBackColor = Blend(Rail,SectionColor(link.Key),.17);
-            link.Value.FlatAppearance.BorderSize = link.Key == section ? 1 : 0;
+            bool selected = link.Key == section;
+            RoundButton item = link.Value as RoundButton;
+            if (item != null) item.Indicator = selected;
+            link.Value.BackColor = selected ? Blend(Rail,Accent,.12) : Rail;
+            link.Value.ForeColor = selected ? Color.White : SidebarInk;
+            link.Value.Font = selected ? strong : regular;
+            link.Value.FlatAppearance.BorderSize = 0;
+            link.Value.FlatAppearance.MouseOverBackColor = selected ? Blend(Rail,Accent,.16) : Blend(Rail,Color.White,.045);
+            link.Value.Invalidate();
         }
         int version = ++requestVersion;
         SevenXApi session = api;
@@ -683,7 +727,7 @@ internal sealed partial class SevenXWindow : Form
         label.Margin = new Padding(0, 0, 0, 9);
         if (section != Home && section != Predict)
         {
-            Label eyebrow = Caption(section.Symbol + "  " + section.Name.ToUpper(PtBr), small, hue);
+            Label eyebrow = Caption("// " + section.Name.ToUpper(PtBr), mono, Glow);
             eyebrow.Margin = new Padding(0, 0, 0, 5);
             copy.Controls.Add(eyebrow);
             label.Text = page.Title;
@@ -701,9 +745,9 @@ internal sealed partial class SevenXWindow : Form
             {
                 Button item = Compact(tab.Title, tab == page);
                 if(tab==page) {
-                    item.BackColor=Blend(Card,hue,.17); item.ForeColor=hue;
-                    item.FlatAppearance.MouseOverBackColor=Blend(Card,hue,.25);
-                    item.FlatAppearance.BorderColor=Blend(Card,hue,.5);
+                    item.BackColor=Blend(Card,Accent,.14); item.ForeColor=Color.White;
+                    item.FlatAppearance.MouseOverBackColor=Blend(Card,Accent,.22);
+                    item.FlatAppearance.BorderColor=Blend(Card,Accent,.45);
                     item.FlatAppearance.BorderSize=1;
                 }
                 item.AccessibleName = tab.Title;
@@ -714,7 +758,7 @@ internal sealed partial class SevenXWindow : Form
         }
         Panel area = section == Home
             ? new Panel { BackColor = Canvas }
-            : new RoundPanel(14) { Surface = Card, Outline = Blend(CardBorder,hue,.17), Padding = new Padding(8) };
+            : new RoundPanel(12) { Surface = Card, Outline = CardBorder, Padding = new Padding(8) };
         area.Dock = DockStyle.Fill;
         area.Margin = new Padding(0, 0, 0, 8);
         visibleArea = area;
@@ -1212,14 +1256,14 @@ internal sealed partial class SevenXWindow : Form
             AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
             MultiSelect = false, EnableHeadersVisualStyles = false };
         grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Raised, ForeColor = Muted,
-            SelectionBackColor = Raised, SelectionForeColor = Muted, Font = strong, Padding = new Padding(6, 0, 0, 0) };
+            SelectionBackColor = Raised, SelectionForeColor = Muted, Font = mono, Padding = new Padding(6, 0, 0, 0) };
         grid.DefaultCellStyle = new DataGridViewCellStyle { BackColor = Card, ForeColor = Ink, Font = regular,
             SelectionBackColor = Active, SelectionForeColor = Ink, Padding = new Padding(6, 0, 5, 0) };
         grid.AlternatingRowsDefaultCellStyle.BackColor = Rail;
         grid.RowTemplate.Height = 41;
         foreach (Column column in page.Columns)
         {
-            int index = grid.Columns.Add(column.Key, column.Label);
+            int index = grid.Columns.Add(column.Key, column.Label.ToUpper(PtBr));
             grid.Columns[index].SortMode = DataGridViewColumnSortMode.NotSortable;
             grid.Columns[index].MinimumWidth = 64;
             if (column.Key == "address" || column.Key == "body" || column.Key == "email")
@@ -1239,7 +1283,7 @@ internal sealed partial class SevenXWindow : Form
                 args.CellStyle.ForeColor = Green;
             else if (value == "Erro" || value == "Recusada" || value == "Suspeita alta" || key == "profit" && value.StartsWith("-"))
                 args.CellStyle.ForeColor = Red;
-            else args.CellStyle.ForeColor = Violet;
+            else args.CellStyle.ForeColor = Cyan;
         };
         grid.CellPainting += delegate(object sender, DataGridViewCellPaintingEventArgs args)
         {
@@ -1413,6 +1457,7 @@ internal sealed partial class SevenXWindow : Form
         strong.Dispose();
         title.Dispose();
         metric.Dispose();
+        mono.Dispose(); hero.Dispose();
     }
 
     protected override void OnHandleCreated(EventArgs args)
@@ -1450,6 +1495,7 @@ internal sealed partial class SevenXWindow : Form
         private readonly int radius;
         internal Color Surface { get { return BackColor; } set { BackColor = value; } }
         internal Color Outline { get; set; }
+        internal Color[] OutlineStops { get; set; }
 
         internal RoundPanel(int radius)
         {
@@ -1473,7 +1519,19 @@ internal sealed partial class SevenXWindow : Form
             if (Outline.IsEmpty || Width < 3 || Height < 3) return;
             args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath shape = Rounded(new Rectangle(0, 0, Width - 1, Height - 1), radius))
-            using (Pen edge = new Pen(Outline)) args.Graphics.DrawPath(edge, shape);
+            {
+                if (OutlineStops != null && OutlineStops.Length > 1)
+                {
+                    using (var brush = new LinearGradientBrush(ClientRectangle, OutlineStops[0], OutlineStops[OutlineStops.Length - 1], 135F))
+                    {
+                        var blend = new ColorBlend(OutlineStops.Length) { Colors = OutlineStops,
+                            Positions = Enumerable.Range(0, OutlineStops.Length).Select(i => i / (float)(OutlineStops.Length - 1)).ToArray() };
+                        brush.InterpolationColors = blend;
+                        using (Pen edge = new Pen(brush, 1.2F)) args.Graphics.DrawPath(edge, shape);
+                    }
+                }
+                else using (Pen edge = new Pen(Outline)) args.Graphics.DrawPath(edge, shape);
+            }
         }
     }
 
@@ -1487,12 +1545,8 @@ internal sealed partial class SevenXWindow : Form
 
     private static Color SectionColor(Section section)
     {
-        if(section==Home) return Accent;
-        if(section==Games) return Cyan;
-        if(section==Operations) return Green;
-        if(section==Alerts) return Amber;
-        if(section==Fixers) return Violet;
-        return Color.FromArgb(174,187,255);
+        // The site uses one accent for every area; the section only changes the page copy.
+        return section == null ? Glow : Accent;
     }
 
     private sealed class SectionHeader : Panel
@@ -1507,17 +1561,29 @@ internal sealed partial class SevenXWindow : Form
             var bounds=new Rectangle(0,0,Width-1,Height-1);
             g.SmoothingMode=SmoothingMode.AntiAlias;
             using(var region=Rounded(bounds,12))
-            using(var fill=new LinearGradientBrush(bounds,Blend(Card,Hue,.15),Canvas,18F))
-            using(var line=new Pen(Blend(CardBorder,Hue,.23)))
+            using(var fill=new LinearGradientBrush(bounds,Blend(Card,Hue,.09),Card,18F))
+            using(var line=new Pen(CardBorder))
             {
                 g.FillPath(fill,region);
                 var state=g.Save();
                 g.SetClip(region,CombineMode.Intersect);
-                using(var circle=new Pen(Blend(Card,Hue,.22)))
+                using(var grid=new Pen(Color.FromArgb(13,255,255,255)))
+                {
+                    for(int x=32;x<Width;x+=32) g.DrawLine(grid,x,0,x,Height);
+                    for(int y=32;y<Height;y+=32) g.DrawLine(grid,0,y,Width,y);
+                }
+                using(var glow=new GraphicsPath())
+                {
+                    glow.AddEllipse(Width-260,-170,360,300);
+                    using(var brush=new PathGradientBrush(glow){ CenterColor=Color.FromArgb(46,Hue), SurroundColors=new[]{ Color.FromArgb(0,Hue) } })
+                        g.FillPath(brush,glow);
+                }
+                using(var circle=new Pen(Color.FromArgb(48,255,91,97)))
                 {
                     g.DrawEllipse(circle,Width-91,-42,128,128);
                     g.DrawEllipse(circle,Width-114,-62,174,174);
                 }
+                PaintRedRule(g,Width,0);
                 g.Restore(state);
                 g.DrawPath(line,region);
             }
@@ -1590,6 +1656,7 @@ internal sealed partial class SevenXWindow : Form
     private sealed class RoundButton : Button
     {
         private bool hover, down;
+        internal bool Indicator;   // site nav "active" look: red gradient, red outline and a left bar
 
         internal RoundButton() { DoubleBuffered = true; }
         protected override void OnMouseEnter(EventArgs args) { base.OnMouseEnter(args); hover = true; Invalidate(); }
@@ -1610,8 +1677,19 @@ internal sealed partial class SevenXWindow : Form
             using (GraphicsPath shape = Rounded(new Rectangle(1, 1, Width - 3, Height - 3), 10))
             using (SolidBrush brush = new SolidBrush(fill))
             {
+                if (Indicator && Enabled)
+                {
+                    using (var gradient = new LinearGradientBrush(ClientRectangle, Blend(Rail, Accent, hover ? .26 : .20), Blend(Rail, Accent, .03), 0F))
+                        args.Graphics.FillPath(gradient, shape);
+                    using (Pen edge = new Pen(Blend(Rail, Accent, .30))) args.Graphics.DrawPath(edge, shape);
+                    var state = args.Graphics.Save();
+                    args.Graphics.SetClip(shape, CombineMode.Intersect);
+                    using (SolidBrush bar = new SolidBrush(Accent)) args.Graphics.FillRectangle(bar, 1, 1, 3, Height - 2);
+                    args.Graphics.Restore(state);
+                }
+                else
                 args.Graphics.FillPath(brush, shape);
-                if (FlatAppearance.BorderSize > 0)
+                if (FlatAppearance.BorderSize > 0 && !Indicator)
                     using (Pen edge = new Pen(FlatAppearance.BorderColor)) args.Graphics.DrawPath(edge, shape);
                 if (Focused && ShowFocusCues)
                     using (Pen focus = new Pen(Violet)) args.Graphics.DrawPath(focus, shape);
@@ -1644,27 +1722,38 @@ internal sealed partial class SevenXWindow : Form
         protected override void OnPaintBackground(PaintEventArgs args)
         {
             if (ClientRectangle.Width == 0 || ClientRectangle.Height == 0) return;
-            using (LinearGradientBrush brush = new LinearGradientBrush(ClientRectangle, Rail, Active, 48F))
-                args.Graphics.FillRectangle(brush, ClientRectangle);
+            Graphics g = args.Graphics;
+            g.Clear(Canvas);
             if (artwork != null)
             {
+                // Site login: operator photo in grayscale at 18% opacity behind the copy.
                 float scale = Math.Max((float)Width / artwork.Width, (float)Height / artwork.Height);
-                float w = artwork.Width * scale;
-                float h = artwork.Height * scale;
-                args.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                args.Graphics.DrawImage(artwork, (Width - w) / 2F, (Height - h) / 2F, w, h);
-                using (var overlay = new LinearGradientBrush(ClientRectangle, Color.FromArgb(222, Canvas),
-                    Color.FromArgb(19, Canvas), 90F)) args.Graphics.FillRectangle(overlay, ClientRectangle);
-                return;
+                int w = (int)(artwork.Width * scale), h = (int)(artwork.Height * scale);
+                var matrix = new ColorMatrix(new[] {
+                    new[] { .299F, .299F, .299F, 0, 0 }, new[] { .587F, .587F, .587F, 0, 0 },
+                    new[] { .114F, .114F, .114F, 0, 0 }, new[] { 0, 0, 0, .18F, 0 }, new[] { 0, 0, 0, 0, 1F } });
+                using (var attributes = new ImageAttributes())
+                {
+                    attributes.SetColorMatrix(matrix);
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(artwork, new Rectangle((Width - w) / 2, (Height - h) / 2, w, h), 0, 0, artwork.Width, artwork.Height,
+                        GraphicsUnit.Pixel, attributes);
+                }
             }
-            args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (Pen outline = new Pen(Color.FromArgb(80, 197, 155, 252), 1F))
+            using (Pen grid = new Pen(Color.FromArgb(15, 255, 255, 255)))
             {
-                int diameter = Math.Max(280, Width / 2);
-                for (int i = 0; i < 4; i++)
-                    args.Graphics.DrawEllipse(outline, Width - diameter / 2 - i * 20, Height - diameter / 2 - i * 20,
-                        diameter + i * 40, diameter + i * 40);
+                for (int x = 44; x < Width; x += 44) g.DrawLine(grid, x, 0, x, Height);
+                for (int y = 44; y < Height; y += 44) g.DrawLine(grid, 0, y, Width, y);
             }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var glow = new GraphicsPath())
+            {
+                glow.AddEllipse(-Width / 3, -Height / 4, Width, Height * 3 / 4);
+                using (var brush = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(40, Accent), SurroundColors = new[] { Color.FromArgb(0, Accent) } })
+                    g.FillPath(brush, glow);
+            }
+            using (var fade = new LinearGradientBrush(ClientRectangle, Color.FromArgb(0, Canvas), Color.FromArgb(200, Canvas), 90F))
+                g.FillRectangle(fade, ClientRectangle);
         }
 
         protected override void Dispose(bool disposing)
@@ -1672,6 +1761,43 @@ internal sealed partial class SevenXWindow : Form
             if (disposing && artwork != null) artwork.Dispose();
             base.Dispose(disposing);
         }
+    }
+
+    // 1px line that fades transparent → red → transparent, used under the top bar and on hero cards.
+    private static void PaintRedRule(Graphics g, int width, int y)
+    {
+        if (width < 4) return;
+        var bounds = new Rectangle(0, y, width, 1);
+        using (var brush = new LinearGradientBrush(new Rectangle(0, y, width, 2), Color.FromArgb(0, 255, 83, 92), Color.FromArgb(0, 255, 83, 92), 0F))
+        {
+            brush.InterpolationColors = new ColorBlend(3) { Colors = new[] { Color.FromArgb(0, 255, 83, 92),
+                Color.FromArgb(210, 255, 83, 92), Color.FromArgb(0, 255, 83, 92) }, Positions = new[] { 0F, .5F, 1F } };
+            g.FillRectangle(brush, bounds);
+        }
+    }
+
+    private sealed class DotMark : Panel
+    {
+        internal DotMark() { DoubleBuffered = true; BackColor = Color.Transparent; }
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var brush = new SolidBrush(Accent)) args.Graphics.FillEllipse(brush, 0, 0, Width - 1, Height - 1);
+        }
+    }
+
+    // "7x Intelligence" with the 7x in the brand red, as in the site's Brand component.
+    private Control BrandName()
+    {
+        FlowLayoutPanel name = Flow(false);
+        name.Dock = DockStyle.None;
+        name.AutoSize = true;
+        name.BackColor = Color.Transparent;
+        Label mark = Caption("7x", strong, Color.FromArgb(255, 69, 75));
+        Label rest = Caption("Intelligence", strong, Ink);
+        rest.Margin = new Padding(0);
+        name.Controls.AddRange(new Control[] { mark, rest });
+        return name;
     }
 
     private sealed class LoadingStrip : Control

@@ -25,7 +25,7 @@ internal static class BotUiSmoke
         Application.EnableVisualStyles();
         using (var app = new SevenXWindow(new Uri("https://localhost/")))
         using (var host = new Form { ClientSize = new Size(1040,620), ShowInTaskbar=false,
-            StartPosition=FormStartPosition.Manual,Location=new Point(-20000,-20000),BackColor=Color.FromArgb(12,13,19) })
+            StartPosition=FormStartPosition.Manual,Location=new Point(-20000,-20000),BackColor=Color.FromArgb(8,9,12) })
         {
             var area = new Panel { Dock=DockStyle.Fill };
             host.Controls.Add(area);

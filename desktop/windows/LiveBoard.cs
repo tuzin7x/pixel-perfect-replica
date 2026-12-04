@@ -638,6 +638,7 @@ internal sealed partial class SevenXWindow
 
     private sealed class MatchTile : Button
     {
+        private static readonly Font TileMono = SiteFonts.Mono(7.5F);
         internal string Detail;
         internal bool Live;
         private bool finalResult;
@@ -687,9 +688,9 @@ internal sealed partial class SevenXWindow
             }
             else if (Live)
             {
-                Color red = Color.FromArgb(255, 90, 116);
+                Color red = Glow;
                 using (var dot = new SolidBrush(red)) e.Graphics.FillEllipse(dot, 12, 14, 6, 6);
-                TextRenderer.DrawText(e.Graphics, "AO VIVO", SystemFonts.CaptionFont, new Rectangle(23, 6, 60, 20), red, flags);
+                TextRenderer.DrawText(e.Graphics, "AO VIVO", TileMono, new Rectangle(23, 6, 60, 20), red, flags);
                 TextRenderer.DrawText(e.Graphics, Detail, SystemFonts.CaptionFont, new Rectangle(86, 6, Width - 99, 20), Muted, flags);
                 DrawLogo(e.Graphics,LogoA,NameA,12,28,18);
                 DrawLogo(e.Graphics,LogoB,NameB,12,51,18);
@@ -721,7 +722,7 @@ internal sealed partial class SevenXWindow
                 winner ? Ink : Muted, flags);
             var badge = new Rectangle(Width - 39, top, 28, 21);
             using (var shape = Rounded(badge, 6))
-            using (var brush = new SolidBrush(winner ? Color.FromArgb(24, 57, 47) : Card))
+            using (var brush = new SolidBrush(winner ? Blend(Card, Green, .16) : Card))
                 graphics.FillPath(brush, shape);
             TextRenderer.DrawText(graphics, score, Font, badge, winner ? Green : Muted,
                 flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
