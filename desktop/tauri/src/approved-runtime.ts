@@ -40,11 +40,14 @@ const EXTRA = `<style>
 .stream .sx{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;z-index:2}.stream .sx a{font:600 11.5px Inter;color:#fff;text-decoration:none;padding:6px 10px;border-radius:9px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.18)}.stream .sx a:hover{border-color:#a970ff;background:rgba(145,70,255,.35)}.stream .sx a i{font-style:normal;color:#b9a3ff;margin-right:5px;text-transform:uppercase;font-size:10px}.stream.has small{display:none}
 *::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-track{background:transparent}*::-webkit-scrollbar-thumb{background:#ffffff22;border-radius:3px}*::-webkit-scrollbar-thumb:hover{background:#ffffff40}*::-webkit-scrollbar-button{display:none;height:0;width:0}*::-webkit-scrollbar-corner{background:transparent}
 .bftabs{display:flex;gap:6px;padding:0 14px 10px}.bftabs button{flex:1;border:1px solid var(--line2);background:rgba(255,255,255,.03);color:#aeb3c0;font:600 11.5px Inter;padding:6px 4px;border-radius:9px;cursor:pointer;white-space:nowrap}.bftabs button b{font-weight:700;color:#fff;margin-left:4px;opacity:.7}.bftabs button.on{border-color:rgba(255,45,85,.6);background:rgba(255,45,85,.14);color:#fff}
+.fd .ini{flex:none!important;border-radius:50%}
 .bfempty{padding:22px 16px;color:var(--mut);font:12px Inter;text-align:center}
 </style><script>(function(){
 /* Janela pequena: a tela inteira encolhe proporcionalmente (mesmo layout, tudo visível). */
 const BASE=1440;function fit(){const z=Math.max(.5,Math.min(1,innerWidth/BASE));document.documentElement.style.zoom=z;const ap=document.querySelector('.app');if(ap)ap.style.height=(innerHeight/z)+'px'}
 addEventListener('resize',fit);fit();
+/* Cérebro: quando houve ENTRADA, os passos refletem a análise da entrada (não a de outro modo da mesma partida). */
+try{if(typeof buildST==='function'){const b0=buildST;buildST=function(a,b,ds){const s=b0(a,b,ds);if(s&&s.ent){const e=ds.find(r=>r.category=='entrada_simulada');const s2=b0(a,b,ds.filter(r=>r.mode==e.mode));s2.steps.forEach((st,i)=>{if(st.st=='bad'&&!(st.k=='ev'&&s.ev!=null&&s.ev<=0))st.st='ok'});return s2}return s}}}catch(e){}
 /* Cérebro: filtro Ao vivo / Pré-jogo / Fix com dados reais do bot (modo da decisão + quadro do Fix). */
 try{if(typeof NAME!=='undefined'){NAME.fora_da_fase='Fora da fase';const fn=document.getElementById('fun');if(fn&&typeof GL!=='undefined'&&GL.length)fn.innerHTML=GL.map(([c,n])=>\`<div class="fr"><div>\${NAME[c]||c}<div class="bar"><i style="width:\${Math.max(3,Math.sqrt(n/GMAX)*100)}%;background:\${COL[c]||'#8b90a0'};box-shadow:0 0 8px \${COL[c]||'#8b90a0'}"></i></div></div><b>\${n.toLocaleString('pt-BR')}</b></div>\`).join('')}}catch(e){}
 try{const fd=document.getElementById('feed');if(fd&&typeof GAMES!=='undefined'){
