@@ -129,6 +129,8 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
       byMarket: by.length ? by.map(m => ({ label: str(m.label, 'Mercado'), A: number(m.A) ?? 0, B: number(m.B) ?? 0 }))
         : [{ label: 'Série (ML)', A: number(dir.A) ?? 0, B: number(dir.B) ?? 0 }],
       last15: obj(d.last15), ev, top, elite,
+      mtop: rows(d.marketTop).map(m => ({ label: str(m.label, 'Mercado'), sides: rows(m.sides).map(sd => ({ side: str(sd.side, ''), name: str(sd.name, ''),
+        top: rows(sd.top).map(h => ({ wallet: str(h.wallet, ''), alias: h.alias ?? null, usd: number(h.usd) ?? 0 })).filter(h => h.wallet).slice(0, 10) })) })).filter(m => m.sides.length),
       steps: rows(d.steps).map(s => ({ n: number(s.n) ?? 0, title: str(s.title, ''), text: str(s.text, ''), verdict: str(s.verdict, 'normal') })),
       ser: [], mv: [], po: number(d.priceOpenA ?? f.openA) ?? 0.5, pn: number(d.priceNowA) ?? number(d.priceOpenA ?? f.openA) ?? 0.5 };
   }).filter(x => x.id && x.a && x.b);

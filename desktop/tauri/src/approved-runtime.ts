@@ -69,8 +69,41 @@ const EXTRA = `<style>
 #v-fix .stp{border-radius:12px;background:#ffffff05;border:1px solid #ffffff0d;padding:10px 12px;margin-top:8px}
 #v-fix .ew{border-radius:10px;background:#ffffff06;margin-top:6px;padding:8px 10px}
 #v-fix .ew .r,#v-fix .ew .s{font-size:12px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+*{scrollbar-width:thin;scrollbar-color:#ffffff22 transparent}
+#v-fix .fxh>div:first-child{flex:1;min-width:0}
+#v-fix .fxh .tg{display:flex;flex-wrap:wrap;align-items:center;gap:6px;line-height:1.4}
+#v-fix .fxh .tg b{margin:0!important}
+#v-fix .ring{position:relative;width:96px!important;height:96px!important}
+#v-fix .ring small{bottom:26px}
+#v-fix .rkf{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 10px}
+#v-fix .rkf button{background:#ffffff08;border:1px solid #ffffff14;color:var(--mut);border-radius:999px;padding:5px 11px;font:600 11.5px Inter;cursor:pointer;white-space:nowrap}
+#v-fix .rkf button.on{background:#ff2d55;border-color:#ff2d55;color:#fff;box-shadow:0 4px 12px #ff2d5540}
+#v-fix .rkh{display:flex;align-items:center;gap:8px;margin:10px 14px 6px;font:800 12px Inter}
+#v-fix .rkh i{width:8px;height:8px;border-radius:50%;background:#5aa2ff}#v-fix .rkh.A i{background:#ff7a45}
+#v-fix .rkh small{margin-left:auto;color:var(--mut);font-weight:600}
+#v-fix .rki{display:flex;align-items:center;gap:10px;margin:0 14px 5px;padding:8px 10px;border-radius:10px;background:#ffffff06;border:1px solid #ffffff0d;font:12px Inter}
+#v-fix .rki b{width:22px;height:22px;flex:none;border-radius:7px;display:grid;place-items:center;background:#ffffff10;font:800 11px Inter}
+#v-fix .rki:nth-of-type(1) b{background:linear-gradient(180deg,#ffd76a,#c99a1e);color:#1a1300}
+#v-fix .rki .w{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+#v-fix .rki .u{font-weight:800;font-variant-numeric:tabular-nums}
+#v-fix .rkn{margin:0 14px 8px;color:var(--mut);font:12px Inter}
 .bfempty{padding:22px 16px;color:var(--mut);font:12px Inter;text-align:center}
-</style><script>(function(){
+</style><script>
+/* Fixers: rank 1-10 de carteiras por lado e por mercado */
+try{(function(){const mk={};const old=fxShow;
+ const draw=()=>{const x=FX.find(f=>f.id==fxSel);if(!x||!x.mtop||!x.mtop.length)return;
+  const hs=[...fxr.querySelectorAll('.ph')].find(h=>h.textContent.trim().startsWith('Maiores carteiras'));
+  if(hs){let n=hs;while(n){const nx=n.nextSibling;n.remove();n=nx}}
+  const seen={},labs=x.mtop.map(m=>{seen[m.label]=(seen[m.label]||0)+1;return seen[m.label]>1?m.label+' ('+seen[m.label]+')':m.label});
+  let i=mk[x.id]??0;if(i>=x.mtop.length)i=0;const m=x.mtop[i];
+  const side=s=>{const nm=s.side=='A'?x.a:s.side=='B'?x.b:s.name,tot=s.top.reduce((a,h)=>a+h.usd,0);
+   return \`<div class="rkh \${s.side}"><i></i>\${nm}<small>\${us(tot)}</small></div>\`+(s.top.length?s.top.map((h,k)=>\`<div class="rki"><b>\${k+1}</b><span class="w">\${wl(h.wallet)}</span><span class="u \${s.side=='A'?'ca':'cb'}">\${us(h.usd)}</span></div>\`).join(''):'<div class="rkn">ninguém segura este lado</div>')};
+  const box=document.createElement('div');
+  box.innerHTML=\`<div class="ph" style="margin-top:8px">Maiores carteiras · top 10</div><div class="sm">\${x.wc} no jogo · posição atual em cada mercado</div><div class="rkf">\${labs.map((l,k)=>\`<button data-k="\${k}" class="\${k==i?'on':''}">\${l}</button>\`).join('')}</div>\`+m.sides.map(side).join('');
+  box.querySelectorAll('.rkf button').forEach(b=>b.onclick=()=>{mk[x.id]=+b.dataset.k;draw()});
+  fxr.append(...box.childNodes)};
+ fxShow=function(){old.apply(this,arguments);draw()};fxShow();})()}catch(e){console.error(e)}
+(function(){
 /* Janela pequena: a tela inteira encolhe proporcionalmente (mesmo layout, tudo visível). */
 const BASE=1440;function fit(){const z=Math.max(.5,Math.min(1,innerWidth/BASE));document.documentElement.style.zoom=z;const ap=document.querySelector('.app');if(ap)ap.style.height=(innerHeight/z)+'px'}
 addEventListener('resize',fit);fit();
