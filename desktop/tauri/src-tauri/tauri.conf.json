@@ -1,6 +1,6 @@
 {
   "productName": "7x Intelligence",
-  "version": "2.0.21",
+  "version": "2.0.22",
   "identifier": "com.sevenx.intelligence.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -18,14 +18,15 @@
         "minWidth": 900,
         "minHeight": 640,
         "visible": false,
-        "devtools": false
+        "devtools": false,
+        "useHttpsScheme": true
       }
     ],
     "security": {
       "capabilities": [
         "main"
       ],
-      "csp": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://7x.70-34-199-35.sslip.io; connect-src ipc: http://ipc.localhost; frame-src 'self' about: data: https://player.twitch.tv https://www.youtube.com https://www.youtube-nocookie.com https://player.kick.com; object-src 'none'; base-uri 'none'; form-action 'none';",
+      "csp": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://7x.70-34-199-35.sslip.io; connect-src ipc: http://ipc.localhost https://gamma-api.polymarket.com wss://ws-subscriptions-clob.polymarket.com; frame-src 'self' about: data: https://player.twitch.tv https://www.youtube.com https://www.youtube-nocookie.com https://player.kick.com; object-src 'none'; base-uri 'none'; form-action 'none';",
       "dangerousDisableAssetCspModification": [
         "script-src",
         "style-src"

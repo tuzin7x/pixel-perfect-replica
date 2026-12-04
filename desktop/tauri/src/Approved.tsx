@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { adapt, sanitize } from './approved-adapter';
 import { buildDocument } from './approved-runtime';
+import { usePolyLive, withPolyOdds } from './polylive';
 import type { Row, Snapshot } from './data';
 
 type FrameApi = { state(): { tab?: string; room?: boolean; fx?: string; q?: string; busy?: boolean }; restore(s: unknown): void };
@@ -59,7 +60,8 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
     return () => { alive = false; clearInterval(t); };
   }, [(data.live ?? []).filter(r => r.status === 'live').map(r => r.id).join()]);
 
-  const model = useMemo(() => Object.keys(data).length ? sanitize(adapt(data, detail, Date.now(), rooms)) : null, [data, detail, rooms]);
+  const poly = usePolyLive(data.live);
+  const model = useMemo(() => Object.keys(data).length ? sanitize(adapt({ ...data, live: withPolyOdds(data.live, poly) ?? [] }, detail, Date.now(), rooms)) : null, [data, detail, rooms, poly]);
   const doc = useMemo(() => model ? buildDocument(model) : '', [model]);
 
   // Sala aberta bloqueia a troca de documento: manda só os dados da sala para o frame atual (log, relógio, placar ao vivo).
