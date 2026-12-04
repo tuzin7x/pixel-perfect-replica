@@ -54,12 +54,12 @@ try{const fd=document.getElementById('feed');if(fd&&typeof GAMES!=='undefined'){
  const FK=new Set((typeof FX!=='undefined'?FX:[]).filter(x=>x.st!=='finished').map(x=>pk2(x.a,x.b)));
  const modeOf=(g,m)=>decsFor(g.a,g.b).filter(r=>r.mode==m);
  const T={all:{l:'Todas',f:()=>true},live:{l:'Ao vivo',m:'live',f:g=>g.s=='live'},pre:{l:'Pré-jogo',m:'pre_match',f:g=>g.s!='live'&&g.s!='ended'},fix:{l:'Fix',m:'fix',f:g=>FK.has(pk2(g.a,g.b))||modeOf(g,'fix').length>0}};
- const ALL=[...GAMES,...ENDED];let cur='all';
+ const ALL=GAMES;let cur='all';
  const tabs=document.createElement('div');tabs.className='bftabs';fd.parentNode.insertBefore(tabs,fd);
  const draw=()=>{tabs.innerHTML=Object.entries(T).map(([k,t])=>\`<button data-k="\${k}" class="\${k==cur?'on':''}">\${t.l}<b>\${(k=='all'?GAMES:ALL).filter(t.f).length}</b></button>\`).join('');
   tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{cur=b.dataset.k;draw()});
   const t=T[cur];let html;
-  if(cur=='all'){const lv=GAMES.filter(g=>g.s=='live'),up=GAMES.filter(g=>g.s!='live');html=\`<div class="fg lv">● AO VIVO</div>\${lv.map(row).join('')}<div class="fg">PRÓXIMAS</div>\${up.map(row).join('')}\${ENDED.length?\`<div class="fg">ENCERRADAS · DECISÕES REGISTRADAS</div>\${ENDED.map(row).join('')}\`:''}\`}
+  if(cur=='all'){const lv=GAMES.filter(g=>g.s=='live'),up=GAMES.filter(g=>g.s!='live');html=\`<div class="fg lv">● AO VIVO</div>\${lv.map(row).join('')}<div class="fg">PRÓXIMAS</div>\${up.map(row).join('')}\`}
   else{const L=(cur=='fix'?ALL:GAMES).filter(t.f);html=L.length?L.map(row).join(''):\`<div class="bfempty">Nenhuma partida \${t.l.toLowerCase()} no bot agora</div>\`}
   fd.innerHTML=html;fd.querySelectorAll('.fd').forEach(f=>{f.classList.toggle('sel',f.dataset.k==selK);f.onclick=()=>{const w=t.m?decsFor(f.dataset.a,f.dataset.b).find(r=>r.mode==t.m):undefined;showMatch(f.dataset.a,f.dataset.b,w)}})};
  draw();}}catch(e){}
