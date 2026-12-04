@@ -140,6 +140,13 @@ export function openTelegramBank(path: string) {
       view === "close" ? outcomeText[row.state] : "Por que entrou", ...entries.map(line => `• ${line}`)].join("\n");
   }
 
+  function marketKind(label: string) {
+    const l = label.toLowerCase();
+    if (/handicap/.test(l)) return "Handicap";
+    if (/o\/u|over|under|total/.test(l)) return "Over/Under mapas";
+    if (/map \d|mapa \d/.test(l)) return "Vencedor do mapa";
+    return "ML";
+  }
   function format(alert: Outbox) {
     const row = bet.get(alert.bet_id)!;
     const closed = alert.event !== "entry";
@@ -147,7 +154,7 @@ export function openTelegramBank(path: string) {
     const action = closed ? ({ win: "✅ WIN", loss: "❌ LOSS", sell: "↩️ SOLD", void: "⚪ ANULADA" } as const)[alert.event as CloseKind] : `✅ ENTRADA ${phase}`;
     const amount = closed ? `Retorno ${dollars(row.returned_cents)} · Resultado ${dollars(row.returned_cents - STAKE_CENTS)}` :
       `${dollars(STAKE_CENTS)} · odd ${row.odds.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    return { row, phase, text: [`⚡ 7x Intelligence · ${MODES[row.mode]}`, row.fixture, `🎯 ${row.market} → ${row.pick}`,
+    return { row, phase, text: [`⚡ 7x Intelligence · ${MODES[row.mode]}`, row.fixture, `🎯 ${marketKind(row.market)} · ${row.market} → ${row.pick}`,
       `💵 ${amount} · ${action}`, ...(closed ? [`Entrada ${phase} · odd ${row.odds.toFixed(2)}`] : []),
       `🕒 Caixa ${dollars(alert.cash_cents)} · ${time(closed ? row.closed_at! : row.opened_at)} BRT`, row.link].join("\n"),
       callback: `7x:e:${closed ? "close" : "entry"}:${row.id}` };
