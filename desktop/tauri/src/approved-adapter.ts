@@ -20,11 +20,11 @@ const status = (v: unknown) => {
 
 export type Approved = {
   L: Record<string, string>; KEY: Record<string, string>;
-  MIND: { gates: Row[]; recent: Row[] };
+  MIND: { gates: Row[]; recent: Row[]; hist: Row[] };
   LIVE: { M: Row[]; R: Record<string, number>; C: Row[]; L: Record<string, string>; now: string };
   ROOM: { R: Row[]; MAP: Record<string, string> };
   FIX: Row[]; RES: Row[]; OPEN: Row[]; BOT0: string | null;
-  ELITE: Row[]; SUG: Row[]; WF: string[]; GAMES: string[][];
+  ELITE: Row[]; SUG: Row[]; SUGAT: string | null; WF: string[]; GAMES: string[][];
   counts: { live: number; upcoming: number };
 };
 
@@ -104,6 +104,8 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
       details: { event: c.event ?? null, stage: c.stage ?? null, tier: c.tier ?? null, model: c.model ?? null, phase: c.status ?? null,
         evidence: text(r.reason).split('\n').filter(Boolean).map(d => ({ source: 'cito', description: d })) } };
   }).sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
+  const mhist = rows(data.mindh).map(r => ({ category: str(r.category, ''), mode: str(r.mode, ''), t1: str(r.team1, ''), t2: str(r.team2, ''), at: iso(r.observed_at),
+    lines: text(r.reason).split('\n').filter(Boolean).slice(0, 8) })).filter(r => r.at).sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
   const gm: Record<string, Row> = {};
   for (const r of recent) { const k = r.category + '|' + r.mode; gm[k] = gm[k] ?? { category: r.category, mode: r.mode, n: 0 }; (gm[k].n as number)++; }
   const hm = (t: number) => new Date(t - 3 * 3600e3).toISOString().slice(11, 16);
@@ -145,17 +147,21 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
   const BOT0 = opened.length ? new Date(Math.min(...opened)).toISOString() : null;
 
   // ---- Insiders: elite e sugestões (se o snapshot trouxer).
-  const ELITE = rows(data.elite).map(w => ({ a: str(w.address ?? w.wallet, '').toLowerCase(), n: str(w.alias ?? w.note ?? w.name, 'Carteira anônima'),
-    tr: number(w.trades ?? w.buys ?? w.n), last: iso(w.last_trade_at ?? w.last ?? w.updated_at) || null })).filter(w => /^0x[0-9a-f]{40}$/.test(w.a))
-    .map(w => ({ ...w, tr: w.tr ?? 0, last: w.last ?? new Date(now).toISOString() }));
-  const SUG = rows(data.similar).map(s => ({ address: str(s.address ?? s.wallet, '').toLowerCase(), alias: s.alias ?? null, shared: number(s.shared) ?? 0,
-    elites: number(s.elites) ?? 0, who: str(s.who ?? s.with, '—'), lag: number(s.lag ?? s.lag_min) ?? 0, usd: number(s.usd) ?? 0,
-    toks: Math.max(1, number(s.toks ?? s.tokens) ?? 1), n: number(s.n) ?? 0, vol: number(s.vol) ?? 0, last: s.last ?? null, pnl: s.pnl ?? null, wr: s.wr ?? null,
-    total_trades: s.total_trades ?? null })).filter(s => /^0x[0-9a-f]{40}$/.test(s.address));
+  const simv = (data.similar && !Array.isArray(data.similar) ? data.similar : {}) as Row;
+  const est = (simv.elites ?? {}) as Record<string, Row>;
+  const ELITE = rows(data.elite).map(w => { const a = str(w.address ?? w.wallet, '').toLowerCase(); const e = est[a] ?? {};
+    return { a, n: str(w.alias ?? w.note ?? w.name, 'Carteira anônima').split(' (')[0], tr: number(e.n ?? w.trades) ?? 0, vol: number(e.vol) ?? 0,
+      last: iso(e.last ?? w.last_trade_at ?? w.created_at) || null }; }).filter(w => /^0x[0-9a-f]{40}$/.test(w.a));
+  const SUG = rows(simv.rows ?? (Array.isArray(data.similar) ? data.similar : [])).map(s => ({ address: str(s.address, '').toLowerCase(), alias: s.alias ?? null,
+    score: number(s.score) ?? 0, elite: str(s.elite, '—'), n: number(s.n) ?? 0, vol: number(s.vol) ?? 0, avg: number(s.avg) ?? 0, eavg: number(s.eavg) ?? 0,
+    wr: number(s.wr), ewr: number(s.ewr), res: number(s.res) ?? 0, vs: number(s.vs) ?? 0, ws: number(s.ws), ts: number(s.ts) ?? 0, shared: number(s.shared) ?? 0,
+    tours: str(s.tours, ''), last: iso(s.last) || null, who: str(s.elite, '—'), toks: 1, lag: 0, usd: number(s.vol) ?? 0 })).filter(s => /^0x[0-9a-f]{40}$/.test(s.address) && s.score >= 65)
+    .sort((x, y) => y.score - x.score).slice(0, 80);
+  const SUGAT = iso(simv.at) || null;
   const WF = [...new Set(FIX.flatMap(x => [...x.ev.map(e => e.wallet), ...x.top.map(w => w.wallet), ...x.elite.map(w => w.wallet)]).map(w => w.toLowerCase()))];
 
-  return { L, KEY, MIND: { gates: Object.values(gm), recent }, LIVE: { M, R, C, L, now: new Date(now).toISOString() },
-    ROOM: { R: room, MAP: assets.maps as Record<string, string> }, FIX, RES, OPEN, BOT0, ELITE, SUG, WF, GAMES,
+  return { L, KEY, MIND: { gates: Object.values(gm), recent, hist: mhist }, LIVE: { M, R, C, L, now: new Date(now).toISOString() },
+    ROOM: { R: room, MAP: assets.maps as Record<string, string> }, FIX, RES, OPEN, BOT0, ELITE, SUG, SUGAT, WF, GAMES,
     counts: { live: M.filter(m => m.status === 'live').length, upcoming: M.filter(m => m.status === 'upcoming').length } };
 }
 

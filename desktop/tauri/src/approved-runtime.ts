@@ -88,6 +88,26 @@ const EXTRA = `<style>
 #v-fix .rki .u{font-weight:800;font-variant-numeric:tabular-nums}
 #v-fix .rkn{margin:0 14px 8px;color:var(--mut);font:12px Inter}
 .bfempty{padding:22px 16px;color:var(--mut);font:12px Inter;text-align:center}
+
+#v-ops .iw .crown{filter:drop-shadow(0 0 6px #ffd76a88)}
+#v-ops .ie .av{box-shadow:0 0 0 2px #ffd76a55}
+#v-ops .sghd{display:flex;align-items:center;gap:8px;padding:10px 18px;color:var(--mut);font:12px Inter;border-top:1px solid var(--line)}#v-ops .sghd b{color:#ffd76a}
+#v-ops .sg.hot{background:linear-gradient(90deg,rgba(255,215,106,.10),rgba(255,45,85,.06) 60%,transparent);box-shadow:inset 3px 0 0 #ffd76a}
+#v-ops .sg.hot .sim{color:#ffd76a;text-shadow:0 0 12px #ffd76a66}
+#v-ops .hb{font:800 10px Inter;letter-spacing:.06em;color:#1a1300;background:linear-gradient(180deg,#ffd76a,#e0a92a);padding:2px 7px;border-radius:999px;margin-left:4px}
+#v-ops .rs{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}#v-ops .rs span{font:11px Inter;color:var(--mut);background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:3px 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#v-ops .rs b{color:#fff;margin-right:5px;font-weight:700}
+#v-ops .sbar{width:100%;max-width:260px}
+#v-fix .ring{border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--rc,#ff2d55) 18%,transparent) 0,transparent 68%)}
+#v-fix .ring svg circle+circle{filter:drop-shadow(0 0 6px var(--rc,#ff2d55));transition:stroke-dasharray .9s ease}
+#v-fix .ring b{font-family:Inter!important;font-weight:900!important;letter-spacing:-.02em}
+#v-fix .ring.lv::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--rc,#ff2d55);opacity:.5;animation:rpulse 1.8s ease-out infinite}
+@keyframes rpulse{0%{transform:scale(.92);opacity:.6}100%{transform:scale(1.12);opacity:0}}
+#bhist{margin-top:12px;max-height:320px;overflow:auto;border-top:1px solid var(--line);padding-top:8px}
+#bhist .bhh{display:flex;align-items:center;gap:8px;color:var(--mut);font:12px Inter;margin:4px 0 8px}
+#bhist .bh{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);font:12px Inter}
+#bhist .bh .t{flex:none;width:66px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}#bhist .bh .t small{display:block;color:var(--mut);font-weight:400;font-size:10.5px}
+#bhist .bh p{margin:3px 0 0;color:#c9ccd6;line-height:1.4}
+#pick .bt{font:700 10.5px Inter;color:var(--mut);margin-right:6px;font-variant-numeric:tabular-nums}
 </style><script>
 /* Fixers: rank 1-10 de carteiras por lado e por mercado */
 try{(function(){const mk={};const old=fxShow;
@@ -103,6 +123,45 @@ try{(function(){const mk={};const old=fxShow;
   box.querySelectorAll('.rkf button').forEach(b=>b.onclick=()=>{mk[x.id]=+b.dataset.k;draw()});
   fxr.append(...box.childNodes)};
  fxShow=function(){old.apply(this,arguments);draw()};fxShow();})()}catch(e){console.error(e)}
+/* Insiders: elite com coroa, sugestoes >=65% com motivos, >=80% no topo com destaque, tudo ao vivo */
+try{(function(){
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pc=v=>v==null?'—':Math.round(v*100)+'%',ud=v=>'US$ '+Math.round(v||0).toLocaleString('pt-BR');
+const ago=t=>{const T=Date.parse(t||'');if(!T)return'—';const m=Math.round((Date.now()-T)/6e4);return m<1?'agora':m<60?'há '+m+' min':m<1440?'há '+Math.floor(m/60)+' h':'há '+Math.floor(m/1440)+' d'};
+const nm=n=>/^0x/i.test(n||'')?'Carteira anônima':n;
+const why=s=>{const r=[];if(s.vs>=60)r.push(['💰 Volume parecido','aposta média '+ud(s.avg)+' × '+ud(s.eavg)+' da elite',s.vs]);
+ if(s.ws!=null&&s.ws>=60)r.push(['🎯 Winrate parecido',pc(s.wr)+' × '+pc(s.ewr)+' da elite',s.ws]);
+ if(s.ts>=40)r.push(['🏆 Mesmos campeonatos',s.tours||'',s.ts]);
+ if(s.shared>0)r.push(['🔁 '+s.shared+' mercado'+(s.shared>1?'s':'')+' igua'+(s.shared>1?'is':'l'),'apostou nos mesmos mercados que a elite',100]);return r};
+const av=(a,l)=>'<div class="av" style="background:linear-gradient(135deg,hsl('+hue(a)+','+l+'%,55%),hsl('+((hue(a)+70)%360)+','+l+'%,32%))"></div>';
+drawIns=function(){const E=[...ELITE0,...ist.add];ecount.textContent=E.length+' monitoradas';
+ elist.innerHTML=E.map(w=>'<div class="iw ie'+(w.fresh?' ins-new':'')+'">'+av(w.a,80)+'<div style="min-width:0;flex:1"><b><span class="crown">👑</span> '+esc(/^0x/.test(w.n)?'Carteira anônima':w.n)+'</b><br><code>'+sh(w.a)+'</code><div class="m">'+(w.src?(w.src=='bot'?'sugerida pelo bot':'adicionada manualmente'):(w.tr||0)+' compras em 30 dias'+(w.vol?' · '+ud(w.vol):'')+' · última '+ago(w.last))+'</div></div><div class="acts">'+(w.src?'<button class="ighost" data-rm="'+w.a+'">Remover</button>':'<span class="chip">seguindo</span>')+'</div></div>').join('');
+ const S=SUG0.filter(s=>!ist.skip.includes(s.address)&&!E.some(e=>e.a==s.address)).sort((x,y)=>y.score-x.score),hot=S.filter(s=>s.score>=80).length;
+ slist.innerHTML='<div class="sghd"><span class="ldot"></span>'+S.length+' carteiras ≥65% parecidas'+(hot?' · <b>'+hot+' acima de 80%</b>':'')+' · atualizado '+ago(window.__7xSugAt)+'</div>'+(S.length?S.map(s=>{const h=s.score>=80;
+  return '<div class="iw sg'+(h?' hot':'')+'">'+av(s.address,70)+'<div style="min-width:0;flex:1"><b>'+(s.alias?esc(s.alias):sh(s.address))+'</b>'+(h?' <span class="hb">🔥 MUITO PARECIDA</span>':'')+' <a href="https://polymarket.com/profile/'+s.address+'" target="_blank" style="color:var(--mut);font-size:11px">perfil ↗</a>'
+  +'<div class="m">igual a <b style="color:#fff">👑 '+esc(nm(s.elite))+'</b> · '+s.n+' compras · '+ud(s.vol)+' · ativa '+ago(s.last)+'</div>'
+  +'<div class="rs">'+why(s).map(r=>'<span title="'+esc(r[1])+'"><b>'+r[0]+'</b>'+esc(r[1].length>70?r[1].slice(0,70)+'…':r[1])+'</span>').join('')+'</div>'
+  +'<div class="sbar"><i style="width:'+s.score+'%"></i></div></div><div class="sim">'+s.score+'%</div><div class="acts"><button class="ibtn" data-add="'+s.address+'">Adicionar</button><button class="ighost" data-skip="'+s.address+'">Ignorar</button></div></div>'}).join('')
+  :'<div class="iw" style="color:var(--mut)">Nenhuma carteira ≥65% parecida agora — o bot segue analisando.</div>');
+ slist.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const s=SUG0.find(x=>x.address==b.dataset.add);ist.add.push({a:s.address,n:s.alias||sh(s.address),src:'bot',fresh:1});isave();drawIns()});
+ slist.querySelectorAll('[data-skip]').forEach(b=>b.onclick=()=>{ist.skip.push(b.dataset.skip);isave();drawIns()});
+ elist.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ist.add=ist.add.filter(w=>w.a!=b.dataset.rm);isave();drawIns()});ist.add.forEach(w=>delete w.fresh)};
+const rn=slist.parentElement.querySelector('.rnote');if(rn)rn.textContent='Parecida = mesmo tamanho de aposta, winrate perto, mesmos campeonatos e mercados que uma elite (últimos 30 dias). O bot recalcula a cada ~2 min.';
+drawIns();setInterval(()=>{drawIns()},30000);
+})()}catch(e){console.error(e)}
+/* Fixers: anel do indice com brilho e pulso ao vivo */
+try{(function(){const o=fxShow;fxShow=function(){o.apply(this,arguments);const x=FX.find(f=>f.id==fxSel),r=fxc.querySelector('.ring');if(r&&x){r.classList.toggle('lv',x.st=='live');const s=+(r.querySelector('b')?.textContent||0);r.style.setProperty('--rc',s>=50?'#ff2d55':s>=20?'#ffb347':'#8b90a0')}};fxShow()})()}catch(e){console.error(e)}
+/* Cerebro: horario em cada analise + historico do que o bot falou, ao vivo */
+try{(function(){const hx=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})};
+const ago=t=>{const m=Math.round((Date.now()-Date.parse(t))/6e4);return m<1?'agora':m<60?'há '+m+' min':'há '+Math.floor(m/60)+' h'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let box=document.getElementById('bhist');if(!box){box=document.createElement('div');box.id='bhist';stamp.after(box)}
+let cur=null;function draw(){if(typeof selK=='undefined'||!selK)return;const k=selK,H=(MIND.hist||[]).filter(r=>pk2(r.t1,r.t2)==k);
+ box.innerHTML=H.length?'<div class="bhh"><span class="ldot"></span>O que o bot falou · '+H.length+' análises</div>'+H.map(r=>'<div class="bh"><span class="t">'+hx(r.at)+'<small>'+ago(r.at)+'</small></span><div><b style="color:'+((typeof COL!='undefined'&&COL[r.category])||'#fff')+'">'+esc((typeof NAME!='undefined'&&NAME[r.category])||r.category)+' · '+esc(MODE[r.mode]||r.mode)+'</b>'+(r.lines||[]).slice(0,4).map(l=>'<p>'+esc(l)+'</p>').join('')+'</div></div>').join(''):'<div class="bhh">Sem falas registradas nas últimas 12 h.</div>';
+ const d0=DEC.find(r=>pk2(r.t1,r.t2)==k);const ds=d0?decsFor(d0.t1,d0.t2):[];pick.querySelectorAll('button').forEach((b,i)=>{if(ds[i]&&ds[i].at&&!b.querySelector('.bt')){const s=document.createElement('span');s.className='bt';s.textContent=hx(ds[i].at);b.prepend(s)}})}
+if(typeof buildST=='function'){const b1=buildST;buildST=function(a,b,ds){const r=b1(a,b,ds);const T=(ds||[]).map(d=>Date.parse(d.at||'')).filter(Boolean);if(r&&r.steps&&T.length){const t=hx(Math.max(...T)).slice(0,5);r.steps.forEach(st=>{if(st.st!='wait')st.val=(st.val||'')+' · '+t})}return r}}
+const o=showMatch;showMatch=function(a,b){cur=[a,b];const r=o.apply(this,arguments);draw();return r};setInterval(draw,20000);
+})()}catch(e){console.error(e)}
 (function(){
 /* Janela pequena: a tela inteira encolhe proporcionalmente (mesmo layout, tudo visível). */
 const BASE=1440;function fit(){const z=Math.max(.5,Math.min(1,innerWidth/BASE));document.documentElement.style.zoom=z;const ap=document.querySelector('.app');if(ap)ap.style.height=(innerHeight/z)+'px'}
@@ -168,7 +227,7 @@ export function buildDocument(d: Approved) {
   doc = swap(doc, /const WF=\[[^\]]*\]/, 'const WF=' + js(d.WF), 'WF');
   doc = swap(doc, /const GAMES=\[\[[\s\S]*?\]\](?=[.;])/, 'const GAMES=' + js(d.GAMES.length ? d.GAMES : []), 'GAMES');
   // Contadores reais + ponte para o app (antes do primeiro <script> e no fim do body).
-  doc = doc.replace('<script>', () => `<script>window.__7xCounts=${js(d.counts)};</script><script>`);
+  doc = doc.replace('<script>', () => `<script>window.__7xCounts=${js(d.counts)};window.__7xSugAt=${js(d.SUGAT)};</script><script>`);
   doc = doc.replace(/<\/body>(?![\s\S]*<\/body>)/, () => BRIDGE + EXTRA + '</body>');
   return doc;
 }

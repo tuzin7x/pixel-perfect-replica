@@ -12,12 +12,13 @@ const DATASETS: &[(&str, &str)] = &[
     ("live", "rpc/sevenx_cito_match_board"),
     ("markets", "rpc/sevenx_bot_result_matches?p_market=true"),
     ("mind", "rpc/sevenx_bot_app_feed"),
+    ("mindh", "rpc/sevenx_bot_app_history"),
     ("fix", "rpc/sevenx_integrity_board"),
     ("results", "rpc/sevenx_bot_dashboard"),
     ("ranks", "rpc/sevenx_cito_ranking"),
     ("sources", "rpc/sevenx_data_status"),
     ("elite", "elite_wallets?select=address,note,created_at&order=created_at.desc,address.asc&limit=100"),
-    ("similar", "rpc/sevenx_bot_similar_wallets"),
+    ("similar", "rpc/sevenx_bot_similar_v3"),
     ("notices", "notifications?select=id,title,body,created_at,read_at&order=created_at.desc&limit=25"),
 ];
 

@@ -41,7 +41,7 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
       if (alive) setDetail(d => { const n = { ...d }; for (const g of got) if (g) n[g[0]] = g[1]; return n; });
     };
     void load();
-    const t = setInterval(load, 60000);
+    const t = setInterval(load, 20000);
     return () => { alive = false; clearInterval(t); };
   }, [(data.fix ?? []).map(r => r.matchId).join()]);
 
