@@ -51,6 +51,13 @@ async fn snapshot(state: State<'_, Backend>, app: AppHandle) -> Result<Snapshot,
     state.snapshot(&cache(&app)?).await
 }
 
+/// Último dado salvo no PC (abre na hora, sem esperar a rede).
+#[tauri::command]
+fn cached_snapshot(app: AppHandle) -> Option<Snapshot> {
+    let (email, _) = vault::saved().ok()??;
+    vault::read_cache(&cache(&app).ok()?, &email)
+}
+
 #[tauri::command]
 async fn match_room(state: State<'_, Backend>, id: String) -> Result<serde_json::Value, String> {
     let id = uuid::Uuid::parse_str(&id).map_err(|_| "Partida inválida.")?;
@@ -155,7 +162,7 @@ fn main() {
     let app = tauri::Builder::default()
         .manage(Backend::new())
         .manage(LiveTask::default())
-        .invoke_handler(tauri::generate_handler![pin_window, saved_account, sign_in, resume, snapshot, match_room, watch_match, room_streams, add_elite, sign_out, live_board, integrity_detail, start_events, stop_events, check_update, apply_update]);
+        .invoke_handler(tauri::generate_handler![pin_window, saved_account, sign_in, resume, snapshot, cached_snapshot, match_room, watch_match, room_streams, add_elite, sign_out, live_board, integrity_detail, start_events, stop_events, check_update, apply_update]);
     let app = if signed_channel { app.plugin(tauri_plugin_updater::Builder::new().build()) } else { app };
     let app = app.plugin(tauri_plugin_opener::init()).setup(move |app| {
         if signed_channel { auto_update(app.handle().clone()); }

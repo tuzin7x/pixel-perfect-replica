@@ -21,6 +21,7 @@ function App() {
   useEffect(() => {
     if (!desktop) return;
     void invoke<string | null>('saved_account').then(value => setSaved(value ?? '')).catch(e => setError(String(e)));
+    void invoke<{ data: Snapshot } | null>('cached_snapshot').then(v => { if (v?.data) setData(d => Object.keys(d).length ? d : v.data); }).catch(() => {});
     void invoke<string | null>('check_update').then(value => setUpdate(value ?? '')).catch(() => {});
   }, [desktop]);
   useEffect(() => {
