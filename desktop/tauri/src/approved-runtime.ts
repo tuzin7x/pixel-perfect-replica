@@ -38,6 +38,32 @@ const EXTRA = `<style>
 .ib.pin{cursor:pointer}.ib.pin svg{fill:none;stroke:#cfd3dd;stroke-width:1.8;width:18px;height:18px}
 .ib.pin.on{border-color:rgba(255,45,85,.6);background:rgba(255,45,85,.14)}.ib.pin.on svg{stroke:#ff4d6d;fill:rgba(255,45,85,.35)}
 .stream .sx{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;z-index:2}.stream .sx a{font:600 11.5px Inter;color:#fff;text-decoration:none;padding:6px 10px;border-radius:9px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.18)}.stream .sx a:hover{border-color:#a970ff;background:rgba(145,70,255,.35)}.stream .sx a i{font-style:normal;color:#b9a3ff;margin-right:5px;text-transform:uppercase;font-size:10px}.stream.has small{display:none}
+/* Janela pequena: menu só com ícones, cards se ajustam, colunas laterais descem. */
+@media (max-width:1280px){
+ .app{grid-template-columns:68px 1fr}.side{padding:14px 8px}
+ .brand{justify-content:center;padding:4px 0 16px}.brand>:not(.mk){display:none}
+ .nav{font-size:0;justify-content:center;padding:12px 0}.nav svg{margin:0}
+ .nav .bd{position:absolute;top:3px;right:6px;font-size:9px;padding:1px 5px;min-width:0}.nav .bd.n{font-size:0;width:8px;height:8px;padding:0;top:6px;right:12px}
+ .sfoot{padding:8px 4px;text-align:center}.sfoot small{display:none}.sfoot b{font-size:0}
+ .top{gap:10px;padding:12px 16px}.ticker{min-width:0;flex:1 1 0}.search{max-width:300px}
+ .lvcards{grid-template-columns:repeat(auto-fill,minmax(175px,1fr))}
+ .lvg{grid-template-columns:minmax(0,1fr) 270px}.grid{grid-template-columns:minmax(0,1fr) 290px}
+ #v-brain.on{grid-template-columns:240px minmax(0,1fr) 300px}.fx{grid-template-columns:240px minmax(0,1fr) 270px}
+ .rg{grid-template-columns:minmax(0,1fr) 320px}.trk{grid-template-columns:minmax(0,1fr) 150px minmax(0,1fr)}
+ .ag{grid-template-columns:56px minmax(0,1fr) auto minmax(0,1fr) 140px}
+}
+@media (max-width:1060px){
+ .lvg,.grid,.rg,.igrid{grid-template-columns:minmax(0,1fr)}
+ #v-brain.on{grid-template-columns:220px minmax(0,1fr);overflow:auto}#v-brain.on>:nth-child(3){grid-column:1/-1}
+ .fx{grid-template-columns:220px minmax(0,1fr)}.fx>:nth-child(3){grid-column:1/-1}
+ .srcs{grid-template-columns:repeat(2,1fr)}.kp{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ag{grid-template-columns:48px minmax(0,1fr) auto minmax(0,1fr)}.ag>:nth-child(5){display:none}
+ .search{display:none}
+}
+@media (max-width:760px){
+ .cards{grid-template-columns:1fr}#v-brain.on,.fx{grid-template-columns:minmax(0,1fr)}.trk{grid-template-columns:1fr}
+ .lvcards{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+}
 </style><script>(function(){
 const bar=document.querySelector('.lvbar'),tl=document.getElementById('lvtours');
 if(bar&&tl){bar.appendChild(tl);
