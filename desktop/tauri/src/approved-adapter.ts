@@ -38,7 +38,7 @@ function addLogo(L: Record<string, string>, name: unknown, file: unknown) {
   if (n && url && !L[n]) L[n] = url;
 }
 
-export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Date.now()): Approved {
+export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Date.now(), rooms: Record<string, Row> = {}): Approved {
   const live = rows(data.live), markets = rows(data.markets), mind = rows(data.mind), fix = rows(data.fix);
   const results = rows(data.results), ranks = rows(data.ranks);
   const L: Record<string, string> = { '7X': assets.mark };
@@ -74,7 +74,24 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
       assists: number(p.assists) ?? 0, hp: number(p.hp) ?? 0, alive: !!p.alive, weapon: p.weapon ?? null, money: number(p.money) ?? 0,
       adr: number(p.adr) ?? 0, rating: number(p.rating), side: text(p.side), A: text(p.team) === a, ph: '' }));
     const retired = [...new Set(rows(r.game_log).map(e => text(e.map_name).replace('de_', '')).filter(m => m && m !== text(r.map_name).replace('de_', '')))];
+    const odds: Record<string, (number | null)[]> = {}, done: Record<string, number> = {};
+    for (const o of rows(r.odds)) {
+      const k = text(o.market), o1 = number(o.team1_odds), o2 = number(o.team2_odds);
+      if (!k || !o1 || !o2) continue;
+      if (text(o.market_status) !== 'open' && (o1 <= 1.02 || o2 <= 1.02)) { done[k] = o1 <= 1.02 ? 1 : 2; continue; }
+      if (!odds[k] || text(o.provider) === 'polymarket') odds[k] = [o1, o2, null, null];
+    }
+    const cur = text(r.map_name);
+    const log = rows(r.game_log).filter(e => !cur || text(e.map_name) === cur)
+      .sort((x, y) => ms(y.occurred_at) - ms(x.occurred_at))
+      .map(e => ({ kind: str(e.kind, ''), actor: e.actor ?? null, subject: e.subject ?? null, extra: e.extra ?? null, occurred_at: e.occurred_at, round_number: e.round_number ?? null }));
+    const ex = rooms[str(r.id, '')] ?? {};
+    const hist = (v: unknown) => rows(v).map(h => ({ won: !!h.won, opp: str(h.opponent, '?'), f: number(h.maps_for) ?? 0, ag: number(h.maps_against) ?? 0, scheduled_at: h.scheduled_at }))
+      .sort((x, y) => ms(y.scheduled_at) - ms(x.scheduled_at));
+    const streams = rows(ex.streams).map(x => ({ url: str(x.url, ''), name: str(x.channel, ''), platform: str(x.platform, ''), lang: x.language ?? null }))
+      .filter(x => /^https:\/\/(www\.)?(twitch\.tv|youtube\.com|youtu\.be|kick\.com)\//.test(x.url));
     return { a, b: str(r.team2, ''), tour: str(r.tournament, ''), fmt: 'BO3', s1: number(r.series1), s2: number(r.series2), pl,
+      id: str(r.id, ''), odds, done, log, ha: hist(ex.team_a), hb: hist(ex.team_b), streams,
       st: { round1: number(r.round1) ?? 0, round2: number(r.round2) ?? 0, map_name: r.map_name ?? null, bomb_detail: r.bomb_detail ?? null,
         captured_at: r.captured_at, map_seen_at: r.map_seen_at, round_clock: r.round_clock, bomb_planted: !!r.bomb_planted,
         retired_maps: retired, current_round: r.current_round, round_clock_at: r.round_clock_at } };

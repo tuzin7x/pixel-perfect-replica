@@ -37,6 +37,7 @@ const EXTRA = `<style>
 .lvfb svg{flex:none}
 .ib.pin{cursor:pointer}.ib.pin svg{fill:none;stroke:#cfd3dd;stroke-width:1.8;width:18px;height:18px}
 .ib.pin.on{border-color:rgba(255,45,85,.6);background:rgba(255,45,85,.14)}.ib.pin.on svg{stroke:#ff4d6d;fill:rgba(255,45,85,.35)}
+.stream .sx{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;z-index:2}.stream .sx a{font:600 11.5px Inter;color:#fff;text-decoration:none;padding:6px 10px;border-radius:9px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.18)}.stream .sx a:hover{border-color:#a970ff;background:rgba(145,70,255,.35)}.stream .sx a i{font-style:normal;color:#b9a3ff;margin-right:5px;text-transform:uppercase;font-size:10px}.stream.has small{display:none}
 </style><script>(function(){
 const bar=document.querySelector('.lvbar'),tl=document.getElementById('lvtours');
 if(bar&&tl){bar.appendChild(tl);
@@ -55,6 +56,15 @@ if(bell){const p=document.createElement('div');p.className='ib pin';p.title='Fix
  bell.parentNode.insertBefore(p,bell);
  p.onclick=()=>parent.postMessage({type:'7x-pin',on:!p.classList.contains('on')},'*');
  addEventListener('message',e=>{if(e.data&&e.data.type==='7x-pinned'){p.classList.toggle('on',!!e.data.on);p.title=e.data.on?'Fixado no topo · clique para soltar':'Fixar no topo (fica por cima de qualquer janela)'}});}
+const open0=window.openRoom;
+if(open0){window.openRoom=(a,b)=>{const ok=open0(a,b);if(ok)setTimeout(()=>fillStream(a,b),0);return ok};
+ function fillStream(a,b){const r=ROOM.R.find(x=>(x.a==a&&x.b==b)||(x.a==b&&x.b==a)),el=document.querySelector('#lvroom .stream');if(!r||!el)return;
+  const S=(r.streams||[]).slice(0,8);const pl=el.querySelector('.pl');
+  if(!S.length){const sm=el.querySelector('small');if(sm)sm.textContent='Nenhuma transmissão encontrada para esta partida ainda';return}
+  el.classList.add('has');const box=document.createElement('div');box.className='sx';
+  S.forEach(s=>{const x=document.createElement('a');x.href=s.url;x.innerHTML='<i></i>';x.querySelector('i').textContent=s.platform;x.appendChild(document.createTextNode(s.name||s.platform));box.appendChild(x)});
+  el.appendChild(box);el.style.cursor='pointer';if(pl)pl.onclick=()=>parent.postMessage({type:'7x-open',href:S[0].url},'*')}
+ new MutationObserver(()=>{const lv=document.getElementById('v-live'),h=document.querySelector('#lvroom .rhd');if(lv&&lv.classList.contains('room')&&h&&!document.querySelector('#lvroom .stream .sx')){const t=h.querySelectorAll('.t');if(t.length==2){const a=t[0].textContent.replace(/#[0-9]+/,'').trim(),b=t[1].textContent.replace(/#[0-9]+/,'').trim();const r=ROOM.R.find(x=>(x.a==a&&x.b==b)||(x.a==b&&x.b==a));if(r)fillStream(r.a,r.b)}}}).observe(document.getElementById('lvroom')||document.body,{childList:true});}
 })();</script>`;
 
 export function buildDocument(d: Approved) {

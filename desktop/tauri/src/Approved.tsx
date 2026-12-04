@@ -11,7 +11,7 @@ const api = (f: HTMLIFrameElement | null) => (f?.contentWindow as unknown as { _
 const desktop = '__TAURI_INTERNALS__' in window;
 
 async function openExternal(href: string) {
-  if (!/^https:\/\/(polymarket\.com|polygonscan\.com)\//.test(href)) return;
+  if (!/^https:\/\/(polymarket\.com|polygonscan\.com|(www\.)?(twitch\.tv|youtube\.com|youtu\.be|kick\.com))\//.test(href)) return;
   if (desktop) { const { openUrl } = await import('@tauri-apps/plugin-opener'); await openUrl(href); }
   else window.open(href, '_blank', 'noopener');
 }
@@ -20,6 +20,8 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
   data: Snapshot; error: string; account: string; signOut(): void; update: string; installUpdate(): void;
 }) {
   const [detail, setDetail] = useState<Record<string, Row>>({});
+  const [rooms, setRooms] = useState<Record<string, Row>>({});
+  const lastSwap = useRef(0);
   const [docs, setDocs] = useState<[string, string]>(['', '']);
   const [shown, setShown] = useState(0);
   const frames = [useRef<HTMLIFrameElement>(null), useRef<HTMLIFrameElement>(null)];
@@ -28,26 +30,39 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
   const pinned = useRef(false);
   const tellPin = () => frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-pinned', on: pinned.current }, '*'));
 
-  // Detalhe do Fix (sevenx_integrity_decision): ao vivo + maiores scores, renovado a cada minuto.
+  // Detalhe do Fix (sevenx_integrity_decision): ao vivo + maiores scores, renovado a cada minuto. Tudo em paralelo e aplicado de uma vez.
   useEffect(() => {
     if (!desktop) return;
     const ids = (data.fix ?? []).slice().sort((a, b) => (a.status === 'live' ? -1 : 0) - (b.status === 'live' ? -1 : 0) || Number(b.score ?? 0) - Number(a.score ?? 0))
       .map(r => String(r.matchId ?? '')).filter(Boolean).slice(0, 16);
     let alive = true;
     const load = async () => {
-      for (const id of ids) {
-        try { const value = await invoke<Row>('integrity_detail', { id }); if (alive) setDetail(d => ({ ...d, [id]: value })); } catch { /* segue */ }
-      }
+      const got = await Promise.all(ids.map(id => invoke<Row>('integrity_detail', { id }).then(v => [id, v] as const).catch(() => null)));
+      if (alive) setDetail(d => { const n = { ...d }; for (const g of got) if (g) n[g[0]] = g[1]; return n; });
     };
     void load();
     const t = setInterval(load, 60000);
     return () => { alive = false; clearInterval(t); };
   }, [(data.fix ?? []).map(r => r.matchId).join()]);
 
+  // Sala da partida (sevenx_cito_match_room): histórico dos times e transmissões das partidas ao vivo.
+  useEffect(() => {
+    if (!desktop) return;
+    const ids = (data.live ?? []).filter(r => r.status === 'live' && r.id).map(r => String(r.id));
+    let alive = true;
+    const load = async () => {
+      const got = await Promise.all(ids.map(id => invoke<Row>('match_room', { id }).then(v => [id, v] as const).catch(() => null)));
+      if (alive) setRooms(d => { const n = { ...d }; for (const g of got) if (g) n[g[0]] = g[1]; return n; });
+    };
+    void load();
+    const t = setInterval(load, 120000);
+    return () => { alive = false; clearInterval(t); };
+  }, [(data.live ?? []).filter(r => r.status === 'live').map(r => r.id).join()]);
+
   const doc = useMemo(() => {
     if (!Object.keys(data).length) return '';
-    return buildDocument(sanitize(adapt(data, detail)));
-  }, [data, detail]);
+    return buildDocument(sanitize(adapt(data, detail, Date.now(), rooms)));
+  }, [data, detail, rooms]);
 
   // Troca de documento: espera a tela estar "livre" (sem digitação nem sala aberta) para não atrapalhar.
   useEffect(() => {
@@ -55,6 +70,8 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
     const swap = () => {
       const s = api(frames[shown].current)?.state();
       if (s && (s.busy || s.room)) return false;
+      if (last.current && Date.now() - lastSwap.current < 25000) return false;
+      lastSwap.current = Date.now();
       last.current = doc;
       const slot = docs[shown] ? 1 - shown : shown;
       pending.current = { slot, doc };
@@ -62,7 +79,7 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
       return true;
     };
     if (swap()) return;
-    const t = setInterval(() => { if (swap()) clearInterval(t); }, 1500);
+    const t = setInterval(() => { if (swap()) clearInterval(t); }, 1000);
     return () => clearInterval(t);
   }, [doc]);
 

@@ -81,7 +81,7 @@ impl Backend {
             client: Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(6))
-                .timeout(Duration::from_secs(12))
+                .timeout(Duration::from_secs(25))
                 .build()
                 .expect("Cliente HTTPS"),
             session: Mutex::new(None),
@@ -167,8 +167,8 @@ impl Backend {
         snapshot.error.clear();
         type DatasetResult = Option<(String, Result<Value, String>)>;
         let mut ordered: Vec<DatasetResult> = Vec::new();
-        // Bound the number of requests instead of spiking the VPS on initial load.
-        for batch in DATASETS.chunks(4) {
+        // Todas as fontes em paralelo (são 10 consultas leves).
+        for batch in DATASETS.chunks(DATASETS.len()) {
             let mut pending = tokio::task::JoinSet::new();
             for &(name, resource) in batch {
                 let client = self.client.clone();
