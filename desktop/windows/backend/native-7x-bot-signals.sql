@@ -278,7 +278,9 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
       ORDER BY r.mode,r.trained_at DESC,r.id DESC
     ) ready
   ) models ON true
-  WHERE (SELECT auth.jwt()->>'role')='service_role' AND (p_ids IS NULL OR m.id=ANY(p_ids));
+  WHERE (SELECT auth.jwt()->>'role')='service_role'
+    AND m.scheduled_at BETWEEN now()-interval '8 hours' AND now()+interval '3 hours'
+    AND (p_ids IS NULL OR m.id=ANY(p_ids));
 $$;
 REVOKE ALL ON FUNCTION native_7x.bot_signal_input(uuid[]) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION native_7x.bot_signal_input(uuid[]) TO service_role;

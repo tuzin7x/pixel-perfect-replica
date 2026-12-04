@@ -3,12 +3,13 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SEVENX_FEATURE_VERSION, trainSevenXChallenger, type LearningExample, type SportingFeatures } from "../src/lib/engine/sevenx-learning.ts";
 import type { SevenXEvidence, SevenXMode } from "../src/lib/engine/sevenx-signal.ts";
-import { values, type Fixture as SignalFixture } from "./sevenx-bot-signal-runner.ts";
+import { studyForecast, values, type Fixture as SignalFixture } from "./sevenx-bot-signal-runner.ts";
 import { scoutingCandidates } from "../src/lib/engine/sevenx-scout.ts";
 
 type Player = { team_id: string; alive: boolean };
 type Fixture = {
   id: string; status: "upcoming" | "live"; scheduledAt: string; format: string | null;
+  marketVerified?:boolean;
   team1: string; team2: string; team1Name: string; team2Name: string;
   providerTeam1: string | null; providerTeam2: string | null;
   citoSeenAt: string | null; series1: number | null; series2: number | null;
@@ -77,15 +78,22 @@ function build(f: Fixture, enriched?: SignalFixture) {
   if (version && recent(priorAt, 24 * 3600_000)) evidence.push({ source: "model", observedAt: timestamp(priorAt),
     description: `Probabilidade pré-jogo registrada por ${version}.` });
   const kickoff = timestamp(f.scheduledAt);
-  if (!Number.isFinite(kickoff) || !evidence.length) return [];
+  if (!Number.isFinite(kickoff) || (!evidence.length&&!f.marketVerified)) return [];
+  if(!evidence.length)evidence.push({source:"model",observedAt:now,description:"Partida da Polymarket acompanhada. Fontes ainda sem dados para uma previsão."});
   const scouting=upcoming&&now<kickoff&&enriched?
     scoutingCandidates(enriched.scout,[enriched.providerTeam1,enriched.providerTeam2],features.prior,now):null;
+  const watch=enriched?studyForecast(enriched,mode,features,now):null;
+  const context={map:hasRound?f.map:null,round:hasRound?f.round:null,
+    rounds:hasRound?[f.round1,f.round2]:null,series:hasRound?[f.series1,f.series2]:null};
   const row = { match_id: f.id, phase, bucket: Math.floor(now / (upcoming ? 300_000 : 60_000)),
     feature_version: SEVENX_FEATURE_VERSION, team1_id: f.team1, team2_id: f.team2,
-    kickoff_at: f.scheduledAt, features:scouting?{...features,scouting}:features, mode, evidence };
-  if (f.fixLevel !== "alta" || !recent(f.fixAt, 6 * 60_000)) return [row];
-  return [row, { ...row, mode: "fix" as const, evidence: [...evidence,
-    { source: "fix" as const, observedAt: timestamp(f.fixAt), description: `Índice Fix: ${f.fixScore} pontos, suspeita alta.` }] }];
+    kickoff_at: f.scheduledAt, features:{...features,scouting,watch,context}, mode, evidence };
+  const recentFix=recent(f.fixAt,6*60_000)&&f.fixLevel;
+  if(!f.marketVerified&&(recentFix!=="alta"))return [row];
+  return [row, { ...row, mode: "fix" as const,
+    features:{...row.features,fixLevel:recentFix||null,watch:enriched?studyForecast(enriched,"fix",features,now):null},
+    evidence:recentFix?[...evidence,{source:"fix" as const,observedAt:timestamp(f.fixAt),
+      description:`Índice Fix: ${f.fixScore} pontos, nível ${recentFix}.`}]:evidence }];
 }
 
 if (process.argv.includes("--train")) {
@@ -112,5 +120,7 @@ if (process.argv.includes("--train")) {
   const marketById = new Map(marketFixtures.map(fixture => [fixture.id, fixture]));
   const records = input.flatMap(fixture => build(fixture, marketById.get(fixture.id)));
   if (records.length) await rest("sevenx_bot_observations", records);
+  const study=await (await rest("rpc/sevenx_bot_study_refresh",{})).json();
+  console.log(JSON.stringify({study}));
   console.log(JSON.stringify({ fixtures: input.length, observations: records.length, mode: "observacao" }));
 }

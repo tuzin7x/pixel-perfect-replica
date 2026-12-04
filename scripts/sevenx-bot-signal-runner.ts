@@ -230,6 +230,14 @@ function hasLiveAnalysis(live:ReturnType<typeof currentMap>) {
   return !!live&&(live.observingRound||live.performance);
 }
 
+export function studyForecast(f:Fixture,mode:SevenXMode,features:SportingFeatures,now:number) {
+  const prediction=forecast(f,mode,features,now);
+  if(!prediction||prediction.observedAt>now)return null;
+  if(f.status!=="live"&&(!(now<stamp(f.scheduledAt))||
+    now-prediction.observedAt>(prediction.pregameMaxAgeMs??3*3600_000)))return null;
+  return {teamId:prediction.teamId,probability:prediction.probability,version:prediction.version};
+}
+
 function predictionFor(f:Fixture,contract:Contract,now:number) {
   const isLive=f.status==="live";
   const version="7x · projeção por mapas";

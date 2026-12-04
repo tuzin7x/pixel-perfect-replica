@@ -31,10 +31,12 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     'prior',CASE WHEN p.team1_id=m.team1_id THEN p.team1_prob ELSE 1-p.team1_prob END,
     'priorAt',p.created_at,'priorVersion',p.model_version,
     'formA',form_a.won,'formB',form_b.won,'formSampleA',form_a.sample,'formSampleB',form_b.sample,
-    'fixLevel',fs.level,'fixSide',fs.side,'fixScore',fs.score,'fixAt',fs.as_of,'fixReasons',fs.reasons
+    'fixLevel',fs.level,'fixSide',fs.side,'fixScore',fs.score,'fixAt',fs.as_of,'fixReasons',fs.reasons,
+    'marketVerified',scope.match_id IS NOT NULL
   )
   FROM public.matches m
   JOIN public.teams a ON a.id=m.team1_id JOIN public.teams b ON b.id=m.team2_id
+  LEFT JOIN native_7x.cito_polymarket_scope scope ON scope.match_id=m.id
   LEFT JOIN LATERAL (SELECT e.external_id FROM public.external_ids e WHERE e.source_id='cito' AND e.entity_type='team' AND e.entity_id=m.team1_id ORDER BY e.external_id LIMIT 1) ids_a ON true
   LEFT JOIN LATERAL (SELECT e.external_id FROM public.external_ids e WHERE e.source_id='cito' AND e.entity_type='team' AND e.entity_id=m.team2_id ORDER BY e.external_id LIMIT 1) ids_b ON true
   LEFT JOIN native_7x.cito_room_match_facts f ON f.match_id=m.id
@@ -68,9 +70,11 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     ) h
   ) form_b ON true
   WHERE (SELECT auth.jwt()->>'role')='service_role' AND m.source_id='cito'
-    AND m.status IN ('upcoming','live') AND m.scheduled_at BETWEEN now()-interval '8 hours' AND now()+interval '3 hours'
+    AND m.status IN ('upcoming','live')
+    AND ((scope.match_id IS NOT NULL AND m.scheduled_at BETWEEN now()-interval '24 hours' AND now()+interval '12 hours')
+      OR m.scheduled_at BETWEEN now()-interval '8 hours' AND now()+interval '3 hours')
     AND (m.status='live' OR m.scheduled_at>now())
-  ORDER BY (m.status='live') DESC,m.scheduled_at LIMIT 60;
+  ORDER BY (scope.match_id IS NOT NULL) DESC,(m.status='live') DESC,m.scheduled_at;
 $$;
 REVOKE EXECUTE ON FUNCTION native_7x.bot_observation_input() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION native_7x.bot_observation_input() TO service_role;
