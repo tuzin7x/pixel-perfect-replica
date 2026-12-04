@@ -235,7 +235,9 @@ export function studyForecast(f:Fixture,mode:SevenXMode,features:SportingFeature
   if(!prediction||prediction.observedAt>now)return null;
   if(f.status!=="live"&&(!(now<stamp(f.scheduledAt))||
     now-prediction.observedAt>(prediction.pregameMaxAgeMs??3*3600_000)))return null;
-  return {teamId:prediction.teamId,probability:prediction.probability,version:prediction.version};
+  return {teamId:prediction.teamId,probability:prediction.probability,
+    team1Probability:prediction.teamId===f.team1?prediction.probability:1-prediction.probability,
+    version:prediction.version,baseline:false,observedAt:prediction.observedAt};
 }
 
 function predictionFor(f:Fixture,contract:Contract,now:number) {

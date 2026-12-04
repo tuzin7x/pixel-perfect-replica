@@ -20,6 +20,22 @@ CREATE TABLE IF NOT EXISTS native_7x.bot_result_study (
 );
 REVOKE ALL ON native_7x.bot_market_study,native_7x.bot_result_study FROM PUBLIC,anon,authenticated,service_role;
 
+CREATE OR REPLACE VIEW native_7x.bot_study_win_rate AS
+WITH latest AS (
+  SELECT DISTINCT ON (match_id) match_id,first_result_seen,result
+  FROM native_7x.bot_result_study ORDER BY match_id,observed_at DESC,revision
+), forecasts AS (
+  SELECT DISTINCT ON (r.match_id,v->>'mode') r.match_id,v->>'mode' AS mode,v
+  FROM latest r CROSS JOIN LATERAL jsonb_array_elements(r.result->'forecast_review') v
+  ORDER BY r.match_id,v->>'mode',v->>'at'
+)
+SELECT mode,count(*) AS forecasts,count(*) FILTER(WHERE v->>'hit' IS NULL) AS neutral,
+  count(*) FILTER(WHERE v->>'hit'='true') AS wins,
+  count(*) FILTER(WHERE v->>'hit'='false') AS losses,
+  round(count(*) FILTER(WHERE v->>'hit'='true')::numeric / nullif(count(v->>'hit'),0),4) AS win_rate
+FROM forecasts GROUP BY mode;
+REVOKE ALL ON native_7x.bot_study_win_rate FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE OR REPLACE FUNCTION public.sevenx_bot_study_refresh()
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE traces integer;
@@ -81,15 +97,20 @@ BEGIN
    LEFT JOIN public.sevenx_cito_match_memory h ON h.cito_id=s.cito_id AND h.winner IN(h.team_a,h.team_b)
    WHERE m.source_id='cito' AND m.status='finished' AND m.winner_team_id IN(m.team1_id,m.team2_id)
      AND m.scheduled_at BETWEEN now()-interval '36 hours' AND now()
+ ), bank AS MATERIALIZED (
+   SELECT v FROM public.shared_cache c CROSS JOIN LATERAL jsonb_array_elements(c.payload) v
+   WHERE c.key='7x-native:bot-dashboard:v1'
  ), reviews_for_day AS (
    SELECT f.id,coalesce(previous.first_result_seen,greatest(f.ends_at,f.first_seen_at),now()) first_result_seen,
      jsonb_build_object('cito_id',f.cito_id,'winner',f.winner_team_id,
        'series',ARRAY[f.team1_score,f.team2_score],'official_end',f.ends_at,'result_type',f.fact->>'resultType',
        'maps',coalesce(maps.summary,'[]'),'markets',coalesce(markets.summary,'[]'),
        'forecast_review',coalesce(study.predictions,'[]'),'recorded_entry',coalesce(trade.recorded,false),
+       'entries',coalesce(trade.positions,'[]'),
        'score_turn',turn.context,
        'cito_rounds_observed',coalesce(rounds.n,0),
-       'coverage',CASE WHEN study.predictions IS NULL THEN 'sem_previsao_anterior' ELSE 'previsao_conferida' END) report
+       'coverage',CASE WHEN study.predictions IS NULL THEN 'sem_previsao_anterior'
+         WHEN study.directional THEN 'previsao_conferida' ELSE 'referencia_neutra' END) report
    FROM finished f
    LEFT JOIN LATERAL (SELECT min(r.first_result_seen) first_result_seen FROM native_7x.bot_result_study r WHERE r.match_id=f.id) previous ON true
    LEFT JOIN LATERAL (
@@ -109,15 +130,19 @@ BEGIN
      ) t ON true WHERE l.match_id=f.id
    ) markets ON true
    LEFT JOIN LATERAL (
-     SELECT jsonb_agg(jsonb_build_object('mode',z.mode,'at',z.observed_at,'pick',z.team_id,'p',z.probability,
+     SELECT bool_or(z.team_id IS NOT NULL) directional,
+       jsonb_agg(jsonb_build_object('mode',z.mode,'phase',z.phase,'at',z.observed_at,'pick',z.team_id,'p',z.probability,
+       'team1_probability',z.team1_probability,'baseline',z.baseline,
        'model',z.version,'hit',z.team_id=f.winner_team_id::text,'context',z.context,
        'actual_winner',f.winner_team_id,'actual_score',ARRAY[f.team1_score,f.team2_score],
-       'evaluation',CASE WHEN z.team_id=f.winner_team_id::text THEN 'O lado previsto venceu a série.'
+       'evaluation',CASE WHEN z.team_id IS NULL THEN 'Referência neutra: sem favorito.'
+         WHEN z.team_id=f.winner_team_id::text THEN 'O lado previsto venceu a série.'
          ELSE 'O lado previsto perdeu a série.' END,
        'observed_signals',z.features,'evidence',z.evidence) ORDER BY z.observed_at) predictions
      FROM (
-       SELECT DISTINCT ON(o.mode) o.mode,o.observed_at,w.pick->>'teamId' team_id,
+       SELECT DISTINCT ON(o.mode,o.phase) o.mode,o.phase,o.observed_at,w.pick->>'teamId' team_id,
          w.pick->'probability' probability,w.pick->>'version' version,
+         w.pick->'team1Probability' team1_probability,w.pick->'baseline' baseline,
          o.features->'context' context,o.features-'watch'-'context'-'scouting' features,o.evidence
        FROM public.sevenx_bot_observations o
        CROSS JOIN LATERAL (
@@ -128,17 +153,22 @@ BEGIN
            CASE WHEN o.mode='pre_match' AND o.phase='upcoming'
                AND prior.probability BETWEEN .01 AND .99 AND prior.probability<>.5
              THEN jsonb_build_object('teamId',CASE WHEN prior.probability>.5 THEN o.team1_id ELSE o.team2_id END,
-               'probability',greatest(prior.probability,1-prior.probability),'version','Base pré-jogo arquivada') END) pick
+               'probability',greatest(prior.probability,1-prior.probability),'team1Probability',prior.probability,
+               'baseline',true,'version','Base pré-jogo arquivada') END) pick
        ) w
        WHERE o.match_id=f.id
          AND o.observed_at<coalesce(f.ends_at,previous.first_result_seen,now())
-         AND w.pick->>'teamId' IN(f.team1_id::text,f.team2_id::text)
+         AND (w.pick->>'teamId' IN(f.team1_id::text,f.team2_id::text)
+           OR w.pick->'team1Probability'='0.5'::jsonb AND w.pick->'baseline'='true'::jsonb)
          AND (o.phase<>'upcoming' OR o.observed_at<least(o.kickoff_at,f.scheduled_at))
-       ORDER BY o.mode,o.observed_at
+       ORDER BY o.mode,o.phase,(w.pick->>'teamId' IS NULL),o.observed_at
      ) z
    ) study ON true
    LEFT JOIN LATERAL (
-     SELECT EXISTS(SELECT FROM public.sevenx_bot_decisions d WHERE d.match_id=f.id AND d.category='entrada_simulada') recorded
+     SELECT count(*)>0 OR EXISTS(SELECT FROM public.sevenx_bot_decisions d WHERE d.match_id=f.id AND d.category='entrada_simulada') recorded,
+       jsonb_agg(jsonb_build_object('mode',v->'mode','phase',v->'phase','market',v->'market','pick',v->'pick',
+         'entry_odds',v->'odds','opened_at',v->'opened_at','state',v->'state','profit',v->'profit') ORDER BY v->>'opened_at') positions
+     FROM bank WHERE v->>'match_id'=f.id::text
    ) trade ON true
    LEFT JOIN LATERAL (
      SELECT jsonb_build_object('map',q.map_number,'before',q.previous_rounds,'after',ARRAY[q.rounds_a,q.rounds_b],'at',q.captured_at) context

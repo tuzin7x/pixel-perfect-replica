@@ -81,6 +81,8 @@ internal sealed partial class SevenXWindow
         ticket.Invalidate();
     }
 
+    private string dailyBotMode;
+
     private void RenderBotDaily(Panel area, Row[] rows)
     {
         var root = BotStack(area);
@@ -97,8 +99,26 @@ internal sealed partial class SevenXWindow
         AddSized(root, modes);
         var midnight = new DateTimeOffset(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).Date, TimeSpan.FromHours(-3));
         var since = midnight.AddDays(1 - botPeriod);
-        var settled = rows.Where(row => BoardDate(row, "closed_at") >= since).OrderBy(row => BoardDate(row, "closed_at")).ToArray();
-        var shown = rows.Where(row => BoardDate(row, "opened_at") >= since || BoardDate(row, "closed_at") >= since).ToArray();
+        var closed = rows.Where(row => BoardDate(row, "closed_at") >= since).ToArray();
+        var filters = Flow(false);
+        filters.Dock = DockStyle.None;
+        filters.Height = 40;
+        foreach (string mode in new[] { "", "pre_match", "live", "fix" })
+        {
+            var completed = closed.Where(row => mode.Length == 0 || Cell(row,"mode") == mode).ToArray();
+            int wins = completed.Count(row => Cell(row,"state") == "win");
+            int total = wins + completed.Count(row => Cell(row,"state") == "loss");
+            string label = mode.Length == 0 ? "Todos" : BotLabel(mode);
+            string rate = total == 0 ? "—" : ((double)wins / total).ToString("0%", PtBr);
+            var button = Compact(label + " · " + rate + " (" + wins + "/" + total + ")", mode == (dailyBotMode ?? ""));
+            button.Click += delegate { dailyBotMode = mode; RenderBotDaily(area, rows); };
+            filters.Controls.Add(button);
+        }
+        AddSized(root, filters);
+        AddSized(root, Caption("Taxa de acerto das entradas simuladas · vitórias / (vitórias + perdas)", small, Muted));
+        var filtered = rows.Where(row => string.IsNullOrEmpty(dailyBotMode) || Cell(row,"mode") == dailyBotMode).ToArray();
+        var settled = filtered.Where(row => BoardDate(row, "closed_at") >= since).OrderBy(row => BoardDate(row, "closed_at")).ToArray();
+        var shown = filtered.Where(row => BoardDate(row, "opened_at") >= since || BoardDate(row, "closed_at") >= since).ToArray();
         var gains = new List<double> { 0 };
         foreach (Row row in settled) gains.Add(gains[gains.Count - 1] + BotNumber(row, "profit"));
         var chart = new EquityChart { Values = gains.ToArray(), LabelFont = small, ValueFont = metric, Height = settled.Length > 0 ? 186 : 120,
@@ -114,6 +134,7 @@ internal sealed partial class SevenXWindow
             string odds = DecimalOdd(row);
             string phase = BotLabel(Cell(row,"phase"));
             if (phase == "–") phase = BotLabel(Cell(row,"mode"));
+            if (Cell(row,"mode") == "fix") phase = "Fix · " + phase;
             var button = new DailyTicket {
                 Team1 = a, Team2 = b, Pick = Cell(row,"pick"), Meta = phase + " · " + Cell(row,"market"),
                 Odd = odds, Status = state=="win"?"Ganhou":state=="loss"?"Perdeu":state=="sell"?"Vendeu":state=="void"?"Anulada":"Aberta",
@@ -163,7 +184,7 @@ internal sealed partial class SevenXWindow
             Draw(g, Team1, Font, Ink, 36, 8, pickX-46, text);
             Draw(g, Team2, Font, Ink, 36, 35, pickX-46, text);
             Draw(g, Pick, Font, Ink, pickX, 8, stateX-pickX-8, text);
-            Draw(g, "Odd "+Odd+" · "+Meta, SecondaryFont, Muted, pickX, 35, stateX-pickX-8, text);
+            Draw(g, "Odd de entrada "+Odd+" · "+Meta, SecondaryFont, Muted, pickX, 35, stateX-pickX-8, text);
             Draw(g, Status, Font, Tone, stateX, Profit.Length==0?22:8, Width-stateX-21, text|TextFormatFlags.Right);
             Draw(g, Profit, SecondaryFont, Tone, stateX, 35, Width-stateX-21, text|TextFormatFlags.Right);
         }

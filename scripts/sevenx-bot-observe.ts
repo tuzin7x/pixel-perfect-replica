@@ -50,6 +50,24 @@ const recent = (value: string | null, maxAge: number) => {
 const delta = (a: number | null, b: number | null, denominator: number) =>
   a === null || b === null ? null : Math.min(1, Math.max(-1, (a - b) / denominator));
 
+function fallbackForecast(f:Fixture, features:SportingFeatures, now:number) {
+  const prior = recent(f.priorAt,24*3600_000) && f.prior !== null && f.prior > 0 && f.prior < 1 ? f.prior : null;
+  const hasForm = f.formSampleA >= 3 && f.formSampleB >= 3;
+  const form = hasForm ? (f.formA + 2) / (f.formSampleA + 4) - (f.formB + 2) / (f.formSampleB + 4) : 0;
+  const base = prior ?? (.5 + .4 * form);
+  const live = features.roundScore != null;
+  const logit = Math.log(base / (1 - base)) + 2.3 * (features.roundScore ?? 0) +
+    2.4 * (features.seriesScore ?? 0) + .45 * (features.playersAlive ?? 0);
+  const chance = Math.min(.98,Math.max(.02,1/(1+Math.exp(-logit))));
+  const directional = Math.abs(chance-.5)>1e-8;
+  const version = live ? "Base interna · placar Cito" : prior !== null ? "Base interna · pré-jogo arquivado" :
+    hasForm ? "Base interna · forma Cito" : "Referência neutra · dados insuficientes";
+  return { teamId:directional?(chance>.5?f.team1:f.team2):null,
+    trainingPrior:prior!==null||hasForm||live?base:null,
+    probability:directional?Math.max(chance,1-chance):.5,
+    team1Probability:directional?chance:.5,version,baseline:true,observedAt:now };
+}
+
 function build(f: Fixture, enriched?: SignalFixture) {
   const upcoming = f.status === "upcoming";
   const hasRound = !upcoming && recent(f.liveAt, 30_000) && f.round1 !== null && f.round2 !== null;
@@ -82,7 +100,13 @@ function build(f: Fixture, enriched?: SignalFixture) {
   if(!evidence.length)evidence.push({source:"model",observedAt:now,description:"Partida da Polymarket acompanhada. Fontes ainda sem dados para uma previsão."});
   const scouting=upcoming&&now<kickoff&&enriched?
     scoutingCandidates(enriched.scout,[enriched.providerTeam1,enriched.providerTeam2],features.prior,now):null;
-  const watch=enriched?studyForecast(enriched,mode,features,now):null;
+  const baseline=f.marketVerified?fallbackForecast(f,features,now):null;
+  const modelWatch=enriched?studyForecast(enriched,mode,features,now):null;
+  const watch=modelWatch??baseline;
+  if (!modelWatch && baseline && baseline.trainingPrior !== null) {
+    features.prior = baseline.trainingPrior;
+    evidence.push({source:"model",observedAt:now,description:baseline.version});
+  }
   const context={map:hasRound?f.map:null,round:hasRound?f.round:null,
     rounds:hasRound?[f.round1,f.round2]:null,series:hasRound?[f.series1,f.series2]:null};
   const row = { match_id: f.id, phase, bucket: Math.floor(now / (upcoming ? 300_000 : 60_000)),
@@ -91,7 +115,8 @@ function build(f: Fixture, enriched?: SignalFixture) {
   const recentFix=recent(f.fixAt,6*60_000)&&f.fixLevel;
   if(!f.marketVerified&&(recentFix!=="alta"))return [row];
   return [row, { ...row, mode: "fix" as const,
-    features:{...row.features,fixLevel:recentFix||null,watch:enriched?studyForecast(enriched,"fix",features,now):null},
+    features:{...row.features,fixLevel:recentFix||null,
+      watch:(enriched&&recentFix?studyForecast(enriched,"fix",features,now):null)??baseline},
     evidence:recentFix?[...evidence,{source:"fix" as const,observedAt:timestamp(f.fixAt),
       description:`Índice Fix: ${f.fixScore} pontos, nível ${recentFix}.`}]:evidence }];
 }
