@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -104,7 +104,7 @@ internal static class Setup
         if (MessageBox.Show("Desinstalar o 7x Intelligence deste computador?", Name,
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
-        RememberedSignIn.Forget();
+        try { RememberedSignIn.Forget(); } catch (System.ComponentModel.Win32Exception) { }
         File.Delete(ShortcutPath);
         File.Delete(Path.Combine(InstallDir, "site.txt"));
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);

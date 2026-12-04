@@ -1,0 +1,11 @@
+[Unit]
+Description=Agenda CS2 CitoAPI com mercados Polymarket verificados
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+Unit=sevenx-native-job@sync.service
+
+[Install]
+WantedBy=timers.target

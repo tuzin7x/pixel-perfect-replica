@@ -1,0 +1,25 @@
+[Unit]
+Description=7x Intelligence CitoAPI CS2 WebSocket e ranking
+After=network-online.target sevenx-native-events.service
+Wants=network-online.target
+ConditionPathExists=/opt/7x-intelligence/native-platform/cito-key
+
+[Service]
+User=7x-intelligence
+Group=7x-intelligence
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+LoadCredential=cito-key:/opt/7x-intelligence/native-platform/cito-key
+WorkingDirectory=/opt/7x-intelligence/releases/65693ecc/7x-intelligence
+ExecStart=/opt/7x-intelligence/bin/bun scripts/7x-cito-live.ts
+Restart=always
+RestartSec=5
+MemoryMax=160M
+CPUQuota=35%
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/www/7x-team-logos
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

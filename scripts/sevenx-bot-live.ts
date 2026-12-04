@@ -101,6 +101,8 @@ await listener.listen("sevenx_native_change", payload => {
   if (payload.startsWith("live:")) enqueue(payload.slice(5));
 });
 await listener.listen("sevenx_bot_quote", enqueue);
+await listener.listen("sevenx_fix_done", id => {if(uuid.test(id))void signalSoon([id]);});
+await listener.listen("sevenx_fix_wallet_watch", id => {if(uuid.test(id))void signalSoon([id]);});
 changes = await refresh([]);
 console.log(JSON.stringify({ event: "canal_ativo", seeded: changes, cadenceMs: 1000 }));
 setInterval(() => {

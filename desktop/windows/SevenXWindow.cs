@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -409,6 +409,8 @@ internal sealed partial class SevenXWindow : Form
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
         catch (CryptographicException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+        catch (ArgumentException) { return false; }
     }
 
     private static bool TryForget()
@@ -417,6 +419,7 @@ internal sealed partial class SevenXWindow : Form
         try { RememberedSignIn.Forget(); return true; }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
     }
 
     private Control LoginField(string fieldName, bool secret, out TextBox editor)

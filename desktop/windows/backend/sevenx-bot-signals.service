@@ -3,14 +3,15 @@ Description=7x Intelligence simulated pre-match, live, and Fix signals
 After=sevenx-telegram.service docker.service
 
 [Service]
-Type=oneshot
+Type=simple
 User=7x-intelligence
 Group=7x-intelligence
 WorkingDirectory=/opt/7x-intelligence/releases/bot-observer-v1
 LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
 LoadCredential=bank-key:/opt/7x-intelligence/native-platform/telegram-bank-key
-ExecStart=/opt/7x-intelligence/bin/bun scripts/sevenx-bot-signal-runner.ts
-TimeoutStartSec=100s
+ExecStart=/bin/sh -c "while :; do timeout 90 /opt/7x-intelligence/bin/bun scripts/sevenx-bot-signal-runner.ts; sleep ${BOT_PAUSE:-5}; done"
+Restart=always
+RestartSec=3
 MemoryMax=160M
 CPUQuota=30%
 Nice=12
@@ -18,3 +19,6 @@ PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
 NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
