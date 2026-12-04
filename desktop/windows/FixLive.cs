@@ -430,12 +430,12 @@ internal sealed partial class SevenXWindow
 
     private static Color LevelColor(string level)
     {
-        return level == "alta" || level == "suspeita_alta" ? Red : level == "atencao" ? Amber : Green;
+        return level == "alta" || level == "suspeita_alta" ? Red : level == "suspeita" ? Color.FromArgb(244, 128, 74) : level == "atencao" ? Amber : Green;
     }
 
     private static string LevelName(string level)
     {
-        return level == "alta" || level == "suspeita_alta" ? "SUSPEITA ALTA" : level == "atencao" ? "ATENÇÃO" : "NORMAL";
+        return level == "alta" || level == "suspeita_alta" ? "SUSPEITA ALTA" : level == "suspeita" ? "SUSPEITA" : level == "atencao" ? "ATENÇÃO" : "NORMAL";
     }
 
     private static void FillRound(Graphics g, Rectangle box, int radius, Color color)
