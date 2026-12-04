@@ -29,7 +29,7 @@ RETURNS TABLE(kind text,subject text) LANGUAGE sql STABLE SECURITY DEFINER SET s
    WHERE m.scheduled_at BETWEEN now()-interval '36 hours' AND now()+interval '18 hours'
      AND m.status IN ('upcoming','live','finished')
  ), teams AS MATERIALIZED (
-   SELECT id,min(scheduled_at) scheduled_at FROM fixtures
+   SELECT id,coalesce(min(scheduled_at) FILTER(WHERE status='upcoming'),min(scheduled_at)) scheduled_at FROM fixtures
    CROSS JOIN LATERAL (VALUES(team_a),(team_b)) t(id)
    WHERE status IN ('upcoming','live') AND id ~ '^cs2-team-[0-9]+$' GROUP BY id
  ), planned AS (
@@ -55,7 +55,7 @@ RETURNS TABLE(kind text,subject text) LANGUAGE sql STABLE SECURITY DEFINER SET s
    GROUP BY p.kind,p.subject,c.retry_at
  )
  SELECT d.kind,d.subject FROM due d WHERE (SELECT auth.jwt()->>'role')='service_role'
- ORDER BY row_number() OVER (PARTITION BY d.kind ORDER BY d.retry_at NULLS FIRST,
+ ORDER BY row_number() OVER (PARTITION BY d.kind ORDER BY (d.scheduled_at<now()),d.retry_at NULLS FIRST,
      abs(extract(epoch FROM (d.scheduled_at-now()))),d.subject),d.priority,d.kind,d.subject
  LIMIT greatest(0,least(p_limit,24));
 $$;
