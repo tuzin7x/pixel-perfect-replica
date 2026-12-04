@@ -19,8 +19,10 @@ function endpoint(kind:string,id:string): string | undefined {
     match:`matches/${id}`,"match-players":`matches/${id}/player-stats`,
     "team-maps":`teams/${id}/map-stats?days=90`,roster:`teams/${id}/roster-history?limit=15&changesLimit=20`,
     trends:`teams/${id}/trends?limit=12`,"roster-changes":`roster-changes/recent?teamId=${id}&limit=18`,
-    transfers:`transfers/recent?team=${id}&limit=18`,"player-career":`players/${id}/career`,
+    transfers:`transfers?team_id=${id}&limit=25`,"transfers-global":"transfers/recent?limit=120",
+    "player-career":`players/${id}/career`,
     participants:`events/${id}/participants?limit=100`,schedule:`events/${id}/matches?limit=100`,
+    standings:`events/${id}/standings`,bracket:`events/${id}/bracket`,
     "game-stats":`games/${id}/stats`,rounds:`games/${id}/rounds`,
     events:`games/${id}/events?limit=100`,economy:`maps/${id}/economy`,
     "map-pool":"map-pool",pistols:"stats/pistol-rounds?limit=200",
@@ -42,12 +44,23 @@ function compact(kind:string,data:unknown):Row|null {
     }
     case "trends": return {trends:list(x.trends,"periodStart periodEnd matches matchWins maps mapWins winRate mapWinPercent opponentDifficulty",12)};
     case "roster-changes": return {changes:list(x.changes,"changeId playerId playerName changeType teamId fromTeamId toTeamId effectiveAt detectedAt confidence",18)};
-    case "transfers": return {transfers:list(x.transfers,"transferKey playerId playerName fromTeamId fromTeamName toTeamId toTeamName status transferDate detectedAt",18)};
+    case "transfers": case "transfers-global":
+      return {transfers:list(x.transfers,"transferKey playerId playerName fromTeamId fromTeamName toTeamId toTeamName status transferDate detectedAt",120)};
     case "player-career": return {...pick(x,"playerId playerNickname"),
       totals:pick(x.totals,"matches maps kills deaths adr kast rating openingKills openingDeaths openingDuelCoverage"),
       byTeam:list(x.byTeam,"teamId teamName firstMapAt lastMapAt maps rating consistencyScore volatilityScore",12)};
     case "participants": return {teams:list(x.teams,"teamId teamName seed status worldRankAtEvent vrsRankAtEvent",100)};
     case "schedule": return {matches:list(data,"id team1Id team2Id startsAt endsAt stageName status bestOf",100)};
+    case "standings":return {teams:list(x.standings,"teamId teamName seed seedStage placement rank worldRankAtEvent vrsRankAtEvent",120)};
+    case "bracket": {
+      const array=(value:unknown)=>Array.isArray(value)?value:[];
+      const match=(m:Row)=>({...pick(m,"id matchId winnerType loserType"),
+        teams:list(m.teams,"id placeholder",2)});
+      const swiss=row(x.swiss),groups=[...array(x.bracket),...array(x.groupStage),...array(x.playIn),...array(x.otherBrackets)];
+      const matches=groups.flatMap(g=>array(row(g).rounds).flatMap(r=>array(row(r).matches).map(m=>match(row(m)))));
+      const buckets=array(swiss.buckets).map(b=>({record:row(b).record,matches:array(row(b).matches).map(m=>match(row(m)))}));
+      return {matches,swiss:{format:swiss.format,buckets}};
+    }
     case "match-players":
     case "game-stats": return {players:list(data,stats,75)};
     case "rounds": return {rounds:list(x.rounds,"round winnerSide winnerTeamId winReason firstKillTeamId firstKillPlayerId killCount",60)};
@@ -94,7 +107,7 @@ async function collect(task:Task){
     const payload=body?.success===true?compact(task.kind,body.data):null;
     const populated=payload&&Object.values(payload).some(value=>Array.isArray(value)?value.length>0:value!==null&&value!==undefined);
     const history=["rounds","events","economy","game-stats","match-players"].includes(task.kind);
-    const rosterUpdate=["match","schedule","roster-changes","transfers"].includes(task.kind);
+    const rosterUpdate=["match","schedule","roster-changes","transfers","transfers-global","bracket","standings"].includes(task.kind);
     return {...task,payload:populated?payload:null,status:populated?"available":"unavailable",
       retry_hours:populated?(history?720:rosterUpdate?6:24):6};
   }catch{

@@ -37,7 +37,8 @@ RETURNS TABLE(kind text,subject text) LANGUAGE sql STABLE SECURITY DEFINER SET s
    UNION ALL SELECT k.kind,t.id,k.priority,t.scheduled_at FROM teams t
      CROSS JOIN (VALUES ('team-maps',0),('roster',0),('trends',2),('roster-changes',2),('transfers',2)) k(kind,priority)
    UNION ALL SELECT k.kind,f.event_id,2,f.scheduled_at FROM fixtures f
-     CROSS JOIN (VALUES ('participants'),('schedule')) k(kind) WHERE f.event_id ~ '^cs2-event-[0-9]+$' AND f.status<>'finished'
+     CROSS JOIN (VALUES ('participants'),('schedule'),('standings'),('bracket')) k(kind)
+     WHERE f.event_id ~ '^cs2-event-[0-9]+$' AND f.status<>'finished'
    UNION ALL SELECT 'player-career',p->>'playerId',4,t.scheduled_at FROM teams t
      JOIN native_7x.cito_scout_cache roster ON roster.kind='roster' AND roster.subject=t.id AND roster.fetched_at>now()-interval '2 days'
      CROSS JOIN LATERAL jsonb_array_elements(roster.payload->'players') p
@@ -47,7 +48,7 @@ RETURNS TABLE(kind text,subject text) LANGUAGE sql STABLE SECURITY DEFINER SET s
      CROSS JOIN LATERAL jsonb_array_elements(f.maps) map
      CROSS JOIN (VALUES ('game-stats'),('rounds'),('events'),('economy')) k(kind)
      WHERE f.status='finished' AND map->>'slot' ~ '^[1-5]$' AND coalesce(map->>'forfeit','false')='false'
-   UNION ALL SELECT kind,'global',2,now() FROM (VALUES ('map-pool'),('pistols'),('opening'),('clutches'),('utility')) g(kind)
+   UNION ALL SELECT kind,'global',2,now() FROM (VALUES ('map-pool'),('pistols'),('opening'),('clutches'),('utility'),('transfers-global')) g(kind)
  ), due AS (
    SELECT p.kind,p.subject,min(p.priority) priority,min(p.scheduled_at) scheduled_at,c.retry_at
    FROM planned p LEFT JOIN native_7x.cito_scout_cache c ON c.kind=p.kind AND c.subject=p.subject
@@ -70,7 +71,8 @@ RETURNS void LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path='' AS $$
  FROM jsonb_to_recordset(p_rows) r(kind text,subject text,payload jsonb,status text,retry_hours integer)
  WHERE (SELECT auth.jwt()->>'role')='service_role'
    AND r.kind IN ('match','team-maps','roster','trends','roster-changes','transfers','participants','schedule',
-        'player-career','match-players','game-stats','rounds','events','economy','map-pool','pistols','opening','clutches','utility')
+        'standings','bracket','transfers-global','player-career','match-players','game-stats','rounds','events','economy',
+        'map-pool','pistols','opening','clutches','utility')
    AND r.subject ~ '^(global|cs2-(team|event|player|match)-[0-9]+(-map-[1-5])?)$'
    AND (r.payload IS NULL OR octet_length(r.payload::text)<180000)
  ON CONFLICT (kind,subject) DO UPDATE SET payload=coalesce(EXCLUDED.payload,prev.payload),

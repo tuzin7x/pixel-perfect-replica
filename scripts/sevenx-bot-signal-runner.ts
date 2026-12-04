@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { assessSevenXSignal, type SevenXEvidence, type SevenXMode } from "../src/lib/engine/sevenx-signal.ts";
 import { predictSevenXChallenger, type SportingFeatures } from "../src/lib/engine/sevenx-learning.ts";
 import { sevenxLiveMap } from "../src/lib/engine/sevenx-live-map.ts";
-import { rosterUncertainty, scoutedMap, showCitoScout, type CitoScout } from "../src/lib/engine/sevenx-scout.ts";
+import { rosterUncertainty, scoutingCandidates, scoutedMap, showCitoScout, type CitoScout } from "../src/lib/engine/sevenx-scout.ts";
 import { seriesFromMaps } from "../src/lib/engine/live-win-prob.ts";
 import { contractProbability, modelMapPrior, seriesOutcome, siblingMarket, exitValue, type Contract, type Market } from "../src/lib/engine/sevenx-markets.ts";
 import { parseEventMarkets } from "../src/lib/polymarket/event-markets.ts";
@@ -34,6 +34,8 @@ export type Fixture = {
   players:(Parameters<typeof sevenxLiveMap>[0]["players"][number] & {id:string;team_id:string;nickname:string})[]|null;
   roundEvents:(Parameters<typeof sevenxLiveMap>[0]["events"][number] & {extra?:string})[];
   bomb:boolean|null;
+  roundClock?:number|null;roundClockAt?:string|null;
+  bombDetail?:{time:number|null;defusing:boolean|null;defuse_time:number|null}|null;
   flow1:number|null; flow2:number|null; elite1:number|null; elite2:number|null; similar1:number|null; similar2:number|null;
   fixLevel:string|null; fixSide:"A"|"B"|null; fixScore:number|null; fixAt:string|null; fixReasons:unknown;
   trained:Partial<Record<SevenXMode,{model:EnsembleModel;featureVersion:string}>>;
@@ -163,11 +165,18 @@ function currentMap(f:Fixture,now:number) {
   const playerAge=now-stamp(f.playersAt);
   const events=f.roundEvents??[];
   const bombEnded=events.some(e=>e.round_number===f.round&&(e.kind==="defuse"||e.extra==="Bomba explodiu"));
+  const countdown=(value:number|null|undefined,at:number) =>
+    typeof value==="number"&&Number.isFinite(value)&&value>0&&at<=now&&now-at<=4500
+      ? Math.max(0,value-Math.floor((now-at)/1000)):null;
+  const liveAt=stamp(f.liveAt),detail=f.bombDetail;
   const players=playerAge>=0&&playerAge<=15_000?(f.players??[]).map(player=>({
     ...player,team:player.team_id&&player.team_id===f.providerTeam1?f.team1:player.team_id&&player.team_id===f.providerTeam2?f.team2:undefined
   })):[];
   const live=sevenxLiveMap({a:f.round1,b:f.round2,round:f.round,teams:[f.team1,f.team2],
-    players,events,bomb:f.bomb===true&&!bombEnded});
+    players,events,bomb:f.bomb===true&&!bombEnded,
+    clock:f.bomb===false&&!bombEnded?countdown(f.roundClock,stamp(f.roundClockAt??null)):null,
+    bombClock:countdown(detail?.time,liveAt),defusing:detail?.defusing,
+    defuseClock:countdown(detail?.defuse_time,liveAt)});
   const history=activeMapHistory(f,now);
   const edge=history?mapEdge(history):null;
   if(!live||edge===null||live.chance<=0||live.chance>=1)return live;
@@ -285,6 +294,15 @@ function liveFacts(f:Fixture,live:NonNullable<ReturnType<typeof currentMap>>):Se
     `Round atual: ${live.alive.join(" × ")} jogadores vivos e ${live.hp.join(" × ")} HP observado.`+
     (live.equipmentEdge?` As armas dos jogadores vivos favorecem ${live.equipmentEdge>0?f.team1Name:f.team2Name}.`:"")+
     (live.bombUsed?" A bomba plantada entrou no cálculo.":"")});
+  if(live.bankEdge&&live.bank) lines.push({source:"cito",observedAt:playerAt,description:
+    `Caixa observado para o próximo round: ${live.bank.join(" × ")}. Ajuste de poder de compra aplicado.`});
+  if(live.armorEdge)lines.push({source:"cito",observedAt:playerAt,description:
+    `Colete e capacete entre os vivos favorecem ${live.armorEdge>0?f.team1Name:f.team2Name} neste round.`});
+  if(live.clockEdge||live.bombRead)lines.push({source:"cito",observedAt,description:
+    live.bombRead==="short"?"A Cito mostrou menos tempo de bomba do que o mínimo de desarme estimado.":
+    live.bombRead==="defusing"?"A Cito mostrou desarme em andamento com tempo suficiente pelo relógio.":
+    live.bombRead==="window"?"Pelo relógio e kit observado, ainda há tempo mínimo para tentar o desarme.":
+    "O relógio está no fim do round. A pressão do tempo entrou no cálculo."});
   if(live.performance) lines.push({source:"cito",observedAt:playerAt,description:
     live.momentum?`O saldo de abates e mortes neste mapa favorece ${live.momentum>0?f.team1Name:f.team2Name}.`:
       "O saldo de abates e mortes está equilibrado entre os dois times."});
@@ -417,8 +435,10 @@ export async function runSevenXSignals(ids:string[]|null=null) {
       }:null;
       const category=f.status==="live"&&!hasLiveAnalysis(live)?"telemetria_indisponivel":
         gap?"divergencia_mercado":decision.status;
+      const scouting=mode==="pre_match"&&now<stamp(f.scheduledAt)?
+        scoutingCandidates(f.scout,[f.providerTeam1,f.providerTeam2],feat.prior,now):null;
       rows.push({match_id:f.id,mode,bucket:Math.floor(now/60_000),team1_id:f.team1,team2_id:f.team2,category,
-        details:{evidence,phase:f.status,model:prediction?.version??null,comparison,
+        details:{evidence,phase:f.status,model:prediction?.version??null,comparison,scouting,
           prediction:prediction?{teamId:prediction.teamId,probability:prediction.probability}:null,
           pricing:"edge" in decision?{edge:decision.edge,ask:decision.ask,cost:decision.cost,liquidityUsd:decision.liquidityUsd}:null,
           memory:[f.memory1,f.memory2],event:f.event,stage:f.stage,tier:f.tier}});

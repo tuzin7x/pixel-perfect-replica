@@ -34,6 +34,26 @@ FROM paired p CROSS JOIN LATERAL (VALUES
 ) v(model,probability,trade);
 REVOKE ALL ON native_7x.bot_prematch_comparison FROM PUBLIC,anon,authenticated;
 
+CREATE OR REPLACE VIEW native_7x.bot_cito_feature_comparison AS
+WITH paired AS (
+ SELECT DISTINCT ON (d.match_id,v.key) d.match_id,v.key signal,d.observed_at,
+    d.team1_id=m.winner_team_id AS team1_won,
+    (d.details->'scouting'->>'baseline')::double precision baseline,
+    v.value::double precision variant
+ FROM public.sevenx_bot_decisions d JOIN public.matches m ON m.id=d.match_id
+ CROSS JOIN LATERAL jsonb_each_text(d.details->'scouting'->'variants') v
+ WHERE d.mode='pre_match' AND d.observed_at<m.scheduled_at AND m.status='finished'
+   AND m.winner_team_id IN(d.team1_id,d.team2_id)
+ ORDER BY d.match_id,v.key,d.observed_at
+)
+SELECT p.signal,count(*) matches,
+ avg(-ln(greatest(.01,CASE WHEN p.team1_won THEN p.baseline ELSE 1-p.baseline END))) baseline_log_loss,
+ avg(-ln(greatest(.01,CASE WHEN p.team1_won THEN p.variant ELSE 1-p.variant END))) variant_log_loss,
+ avg(power(p.baseline-p.team1_won::integer,2)) baseline_brier,
+ avg(power(p.variant-p.team1_won::integer,2)) variant_brier
+FROM paired p GROUP BY p.signal;
+REVOKE ALL ON native_7x.bot_cito_feature_comparison FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE OR REPLACE FUNCTION native_7x.bot_signal_input(p_ids uuid[])
 RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
   WITH candidate_wallets AS MATERIALIZED (
@@ -53,6 +73,7 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     'eloReference',COALESCE(elo.probability,elo_shadow.probability),
     'mlContext',ml.context,
     'scout',jsonb_build_object('team1',scout.a,'team2',scout.b,'event',scout.event_info,'pool',scout.pool,
+      'transferFeed',scout.transfers,
       'careers1',player_info.a,'careers2',player_info.b,'lastGame1',game_a.data,'lastGame2',game_b.data,
       'advanced',advanced.data),
     'mapHistory',coalesce(map_stats.payload,'[]'::jsonb),
@@ -60,7 +81,8 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     'flow1',flow.a,'flow2',flow.b,'elite1',flow.ea,'elite2',flow.eb,'similar1',flow.sa,'similar2',flow.sb,
     'memory1',mem_a.matches,'memory2',mem_b.matches,
     'archive1',coalesce(memory_a.facts,'[]'::jsonb),'archive2',coalesce(memory_b.facts,'[]'::jsonb),
-    'bomb',live.bomb_planted,'roundEvents',coalesce(round_events.events,'[]'::jsonb),
+    'bomb',live.bomb_planted,'roundClock',live.round_clock,'roundClockAt',live.round_clock_at,
+    'bombDetail',live.bomb_detail,'roundEvents',coalesce(round_events.events,'[]'::jsonb),
     'mapSlot',CASE WHEN (catalog.positions->>native_7x.cito_map_slug(live.map_name))::integer=catalog.started_position
       THEN catalog.started_position END,
     'trained',coalesce(models.m,'{}'::jsonb))
@@ -72,7 +94,13 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     SELECT native_7x.cito_scout_subject(x->>'providerTeam1',least(now(),m.scheduled_at)) a,
       native_7x.cito_scout_subject(x->>'providerTeam2',least(now(),m.scheduled_at)) b,
       native_7x.cito_scout_subject(fact.payload->>'eventId',least(now(),m.scheduled_at)) event_info,
-      (native_7x.cito_scout_subject('global',least(now(),m.scheduled_at))->'map-pool') pool
+      (native_7x.cito_scout_subject('global',least(now(),m.scheduled_at))->'map-pool') pool,
+      (SELECT jsonb_agg(r) FROM native_7x.cito_scout_cache ts
+        CROSS JOIN LATERAL jsonb_array_elements(ts.payload->'transfers') r
+        WHERE ts.kind='transfers-global' AND ts.subject='global'
+          AND ts.fetched_at BETWEEN least(now(),m.scheduled_at)-interval '2 days' AND least(now(),m.scheduled_at)
+          AND (r->>'fromTeamId' IN(x->>'providerTeam1',x->>'providerTeam2') OR
+               r->>'toTeamId' IN(x->>'providerTeam1',x->>'providerTeam2'))) transfers
     FROM (SELECT 1) singleton
     LEFT JOIN native_7x.cito_scout_cache fact ON fact.kind='match' AND fact.subject=s.cito_id
   ) scout ON true

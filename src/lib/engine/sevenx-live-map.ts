@@ -1,10 +1,15 @@
 type Side = "CT" | "TR";
-type Player = { team?: string; side?: string; alive?: boolean; hp?: number; kills?: number; deaths?: number;
-  adr?: number; weapon?: string | null; armor?: number | null; money?: number | null };
+type Player = { team?: string; side?: string; alive?: boolean | null; hp?: number; kills?: number; deaths?: number;
+  adr?: number; weapon?: string | null; armor?: number | null; money?: number | null; helmet?: boolean | null;
+  defuse_kit?: boolean | null };
 type RoundEvent = { kind?: string; official?: boolean; round_number?: number; actor?: string };
 type Input = {
   a: number; b: number; round: number; teams: [string, string];
   players: Player[]; events: RoundEvent[]; bomb: boolean;
+  clock?: number | null;
+  bombClock?: number | null;
+  defusing?: boolean | null;
+  defuseClock?: number | null;
 };
 
 function sideName(value?: string): Side | undefined {
@@ -13,7 +18,7 @@ function sideName(value?: string): Side | undefined {
   if (name === "T" || name === "TR" || name === "TERRORIST") return "TR";
 }
 
-function valueBetween(value: number | undefined, low: number, high: number): value is number {
+function valueBetween(value: number | null | undefined, low: number, high: number): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= low && value <= high;
 }
 
@@ -71,7 +76,7 @@ export function sevenxLiveMap(input: Input) {
   const momentum = performance ? bounded((differential(stats[0]) - differential(stats[1])) / ((played + 6) * 2), -.075, .075) : 0;
   const base = .5 + momentum;
   const rate = (side?: Side) => bounded(base + (side === "CT" ? sideBoost : side === "TR" ? -sideBoost : 0), .15, .85);
-  const living = groups.map(group => group.filter(p => p.alive === true || (p.alive === undefined && valueBetween(p.hp, 1, 100))));
+  const living = groups.map(group => group.filter(p => p.alive === true || (p.alive == null && valueBetween(p.hp, 1, 100))));
   const completeRoster = groups.every(group => group.length >= 4 && group.length <= 5 &&
     group.every(p => typeof p.alive === "boolean" || valueBetween(p.hp, 0, 100)));
   const observingRound = aligned && completeRoster && living.every(group => group.length > 0) &&
@@ -81,9 +86,37 @@ export function sevenxLiveMap(input: Input) {
   const loadout=observingRound&&weapons.every(group=>group.every(value=>value!==null))?
     weapons.map(group=>group.reduce<number>((sum,value)=>sum+(value??0),0)/group.length):null;
   const equipmentEdge=loadout? .055*(loadout[0]-loadout[1]):0;
+  const protection=observingRound&&living.every(group=>group.every(p=>valueBetween(p.armor,0,100)&&typeof p.helmet==="boolean"))?
+    living.map(group=>group.reduce((sum,p)=>sum+p.armor!/100+.25*Number(p.helmet),0)/(group.length*1.25)):null;
+  const armorEdge=protection?.length? .035*(protection[0]-protection[1]):0;
+  const sameSidesNext=!!currentSide&&remainingOnSide>1;
+  const bank=observingRound&&sameSidesNext&&groups.every(group=>group.length===5&&group.every(p=>valueBetween(p.money,0,16000)))?
+    groups.map(group=>group.reduce((sum,p)=>sum+p.money!,0)):null;
+  const bankEdge=bank?.length?bounded((bank[0]-bank[1])/20000,-1,1)*.045:0;
   const roundEdge = observingRound ? .14 * (living[0].length - living[1].length) +
-    .13 * (hpFraction(living[0]) - hpFraction(living[1])) + equipmentEdge : 0;
-  const objectiveEdge = observingRound && bomb && currentSide ? (currentSide === "TR" ? .12 : -.12) : 0;
+    .13 * (hpFraction(living[0]) - hpFraction(living[1])) + equipmentEdge + armorEdge : 0;
+  let bombRead:"short"|"defusing"|"window"|null=null;
+  let objectiveEdge=0,clockEdge=0;
+  if(observingRound&&currentSide){
+    const ct=living[currentSide==="CT"?0:1];
+    const trSign=currentSide==="TR"?1:-1;
+    if(bomb){
+      objectiveEdge=trSign*.12;
+      if(valueBetween(input.bombClock,0,60)){
+        const completion=input.defusing===true&&valueBetween(input.defuseClock,0,15)?input.defuseClock:null;
+        const kit=ct.some(p=>p.defuse_kit===true);
+        const knownKits=kit||ct.every(p=>typeof p.defuse_kit==="boolean");
+        const minimum=completion??(input.defusing!==true&&knownKits?(kit?5:10):null);
+        if(minimum!==null){
+          if(input.bombClock+1<minimum){bombRead="short";objectiveEdge=trSign*.28;}
+          else if(completion!==null&&input.bombClock>=completion+2){bombRead="defusing";objectiveEdge=-trSign*.07;}
+          else if(completion===null&&input.bombClock>=minimum+2){bombRead="window";}
+        }
+      }
+    }else if(living.some(group=>group.length<4)&&valueBetween(input.clock,1,12)){
+      clockEdge=-trSign*(13-input.clock)*.007;
+    }
+  }
 
   // MR12, then MR3 overtime. With no observed side for a future block, use a neutral side adjustment.
   const memo = new Map<string, number>();
@@ -108,13 +141,13 @@ export function sevenxLiveMap(input: Input) {
   const probability = (step: number) => {
     const elapsed = step - (played - 2 * offset);
     const side = !currentSide || elapsed < remainingOnSide || !willSwap ? currentSide : opposite(currentSide);
-    return bounded(rate(side) + (elapsed === 0 ? roundEdge + objectiveEdge : 0), .025, .975);
+    return bounded(rate(side) + (elapsed===0?roundEdge+objectiveEdge+clockEdge:elapsed===1?bankEdge:0),.025,.975);
   };
   const chance = solve(a - offset, b - offset, regulation ? 13 : 4, regulation ? 12 : 3, overtime, probability);
   const nextSide = willSwap && currentSide ? opposite(currentSide) : undefined;
   return { chance, currentSide, nextSide, remainingOnSide, performance, observingRound,
     alive: observingRound ? living.map(group => group.length) : null,
     hp: observingRound ? groups.map(group=>Math.round(hpFraction(group)*500)) : null,
-    equipmentEdge, momentum, bombUsed: objectiveEdge!==0,
+    equipmentEdge, armorEdge, bank, bankEdge, clockEdge, bombRead, momentum, bombUsed: objectiveEdge!==0,
     nextSideEdge: nextSide && sideResults.size >= 3 ? Math.sign(rate(nextSide) - rate(currentSide)) : 0 };
 }
