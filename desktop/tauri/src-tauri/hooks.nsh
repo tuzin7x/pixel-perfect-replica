@@ -1,5 +1,6 @@
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\7x Intelligence"
+  SetOutPath $INSTDIR
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
