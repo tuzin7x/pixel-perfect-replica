@@ -15,7 +15,12 @@ const BRIDGE = `<script>(function(){
 const C=window.__7xCounts||{live:0,upcoming:0};
 const bd=document.querySelector('.nav[data-v="live"] .bd');if(bd){bd.textContent=C.live;bd.style.display=C.live?'':'none'}
 if(typeof go==='function'){const _go=go;go=function(v){_go.apply(this,arguments);parent.postMessage({type:'7x-tab',tab:v},'*')}}
-addEventListener('message',e=>{if(e.data&&e.data.type==='7x-conn'){const b=document.querySelector('.sfoot b');if(b)b.innerHTML='<span class="pulse"></span>'+(e.data.connected?'Tempo real conectado':'Consulta automática à VPS')}});
+addEventListener('message',e=>{
+ if(e.data&&e.data.type==='7x-conn'){const b=document.querySelector('.sfoot b');if(b)b.innerHTML='<span class="pulse"></span>'+(e.data.connected?'Tempo real conectado':'Consulta automática à VPS')}
+ if(e.data&&e.data.type==='7x-fix-live'&&Array.isArray(e.data.FIX)&&typeof FX!=='undefined'){
+  try{const sc=fxc?fxc.scrollTop:0;const sr=fxr?fxr.scrollTop:0;FX.splice(0,FX.length,...e.data.FIX);if(typeof fxList==='function')fxList();if(typeof fxShow==='function')fxShow();if(fxc)fxc.scrollTop=sc;if(fxr)fxr.scrollTop=sr}catch(_){}
+ }
+});
 window.__7x={
  state(){const v=document.querySelector('.nav.on');const av=document.querySelector('.view.on');const lv=document.getElementById('v-live');let fx=null;try{fx=fxSel}catch(e){}
   const q=document.getElementById('lvq');const bt=document.querySelector('.bftabs button.on');
