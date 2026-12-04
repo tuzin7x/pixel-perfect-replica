@@ -92,9 +92,11 @@ export function prioritizeWalletMarkets(candidates: readonly WalletMarketCandida
     if (/odd\/even/i.test(candidate.game.eventTitle ?? "") && !candidate.series) continue;
     const id = conditionKey(candidate.game.marketId);
     const prev = distinct.get(id);
-    if (!prev || (candidate.series && !prev.series) || (candidate.series === prev.series && candidate.volume > prev.volume)) {
-      distinct.set(id, { ...candidate, game: { ...candidate.game, marketId: id } });
-    }
+    // Mesmo mercado repetido: fica a classificação de série (se qualquer cópia for série) e o maior volume visto.
+    const series = candidate.series || !!prev?.series;
+    const volume = Math.max(candidate.volume, prev?.volume ?? 0);
+    const base = !prev || (candidate.series && !prev.series) || (candidate.series === prev.series && candidate.volume > prev.volume) ? candidate : prev;
+    distinct.set(id, { ...base, series, volume, game: { ...base.game, marketId: id } });
   }
   const start = (c: WalletMarketCandidate) => Date.parse(c.game.gameStartTime);
   const active = (c: WalletMarketCandidate) => {

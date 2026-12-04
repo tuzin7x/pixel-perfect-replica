@@ -8,7 +8,8 @@ describe("7x black-neutral theme (owner, 2026-11-23: no purple)", () => {
     const marker = css.lastIndexOf("IMPORTANT: root theme tokens must remain UNLAYERED");
     expect(marker).toBeGreaterThan(0);
     const root = css.slice(marker);
-    expect(root).toContain("--primary: #ededef;");
+    // Vermelho 7x virou a cor principal em 2026-11-26 (commit 7570005b).
+    expect(root).toContain("--primary: #e5173f;");
     expect(root).not.toMatch(/#8b5cf6|#a78bfa|#c4b5fd|139 92 246/);
     expect(root).toContain("--background: #08090c;");
     expect(root).toContain("--pick: #f4f4f5;");

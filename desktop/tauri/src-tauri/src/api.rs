@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 pub const ORIGIN: &str = "https://7x.70-34-199-35.sslip.io/";
+const NO_ACCESS: &str = "Sua conta não tem acesso a esta área.";
+const BAD_SESSION: &str = "Sessão inválida. Entre novamente.";
+fn auth_error(message: &str) -> bool { message == NO_ACCESS || message == BAD_SESSION }
 
 const APPROVAL: &str = "rest/v1/account_approvals?select=status&limit=1";
 const DATASETS: &[(&str, &str)] = &[
@@ -103,8 +106,8 @@ impl Backend {
         let status = response.status();
         if !status.is_success() {
             return Err(match status {
-                StatusCode::UNAUTHORIZED => "Sessão inválida. Entre novamente.".into(),
-                StatusCode::FORBIDDEN => "Sua conta não tem acesso a esta área.".into(),
+                StatusCode::UNAUTHORIZED => BAD_SESSION.into(),
+                StatusCode::FORBIDDEN => NO_ACCESS.into(),
                 StatusCode::BAD_REQUEST if path.contains("grant_type=password") => "Confira o e-mail e a senha da conta 7x.".into(),
                 StatusCode::BAD_REQUEST if path.contains("grant_type=refresh_token") => "A sessão lembrada expirou. Entre com a senha.".into(),
                 _ => format!("O servidor retornou o código {}.", status.as_u16()),
@@ -179,7 +182,7 @@ impl Backend {
                     let path = format!("rest/v1/{resource}");
                     let mut value = session.send(Method::GET, &path, Some(&token), None).await;
                     for _ in 0..2 {
-                        if !matches!(&value, Err(m) if m != "Sua conta não tem acesso a esta área." && m != "Sessão inválida. Entre novamente.") { break; }
+                        if !matches!(&value, Err(m) if !auth_error(m)) { break; }
                         tokio::time::sleep(std::time::Duration::from_millis(700)).await;
                         value = session.send(Method::GET, &path, Some(&token), None).await;
                     }
@@ -194,7 +197,7 @@ impl Backend {
                 Some((key, Ok(Value::Array(data)))) => { snapshot.data.insert(key, data); }
                 Some((key, Ok(v @ Value::Object(_)))) => { snapshot.data.insert(key, vec![v]); }
                 Some((key, Ok(Value::Null))) => { snapshot.data.insert(key, vec![]); }
-                Some((_, Err(message))) if message == "Sua conta não tem acesso a esta área." || message == "Sessão inválida. Entre novamente." => {
+                Some((_, Err(message))) if auth_error(&message) => {
                     crate::vault::clear_cache(cache)?;
                     return Err(message);
                 }
@@ -255,10 +258,13 @@ impl Backend {
                     if let Some(event) = live_event(&kind, &data) { channel.send(event).map_err(|_| "Janela fechada.")?; }
                     kind.clear();
                     data.clear();
-                } else if let Some(value) = text.strip_prefix("event: ") {
-                    kind = value.to_owned();
-                } else if let Some(value) = text.strip_prefix("data: ") {
-                    data = value.to_owned();
+                } else if let Some(value) = text.strip_prefix("event:") {
+                    kind = value.trim_start().to_owned();
+                } else if let Some(value) = text.strip_prefix("data:") {
+                    // SSE: várias linhas data: no mesmo evento são unidas com quebra de linha.
+                    if !data.is_empty() { data.push('\n'); }
+                    if data.len() + value.len() > 32_768 { return Err("Evento ao vivo acima do limite.".into()); }
+                    data.push_str(value.strip_prefix(' ').unwrap_or(value));
                 }
                 line.clear();
             }

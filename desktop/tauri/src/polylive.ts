@@ -13,7 +13,7 @@ async function marketsFor(id: string, a: string, b: string): Promise<{ token: st
   const r = await fetch('https://gamma-api.polymarket.com/public-search?limit_per_type=6&q=' + encodeURIComponent(a + ' ' + b));
   if (!r.ok) return [];
   const j = await r.json() as { events?: Row[] };
-  const ev = (j.events ?? []).find(e => !e.closed && /^Counter-Strike:/.test(String(e.title)) && norm(String(e.title)).includes(norm(a)) && norm(String(e.title)).includes(norm(b)));
+  const ev = (j.events ?? []).find(e => !e.closed && /counter-strike|cs2|cs:go|csgo/i.test(String(e.title) + ' ' + String(e.slug ?? '')) && norm(String(e.title)).includes(norm(a)) && norm(String(e.title)).includes(norm(b)));
   if (!ev) return [];
   const out: { token: string; leg: Leg }[] = [];
   for (const m of (ev.markets as Row[] ?? [])) {

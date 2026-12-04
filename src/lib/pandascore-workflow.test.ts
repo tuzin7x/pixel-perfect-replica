@@ -28,7 +28,7 @@ function execute(response:string){
     GITHUB_EVENT_NAME:"workflow_dispatch",CS2_TEST_RESPONSE:response,
   }});
 }
-describe("PandaScore scheduled workflow response validation",()=>{
+describe.skipIf(process.platform==="win32")("PandaScore scheduled workflow response validation",()=>{
   it.each([
     '{"status":"success"}',
     '{"status":"skipped","reason":"already_running"}',
@@ -55,7 +55,7 @@ describe("PandaScore scheduled workflow response validation",()=>{
   });
 });
 
-describe("manual repeat",()=>{
+describe.skipIf(process.platform==="win32")("manual repeat",()=>{
   it("runs N consecutive calls on workflow_dispatch and caps at 20",()=>{
     const result=spawnSync("bash",["-c",script.replaceAll("sleep 3","true")],{encoding:"utf8",env:{
       PATH:bin+path.delimiter+process.env.PATH,

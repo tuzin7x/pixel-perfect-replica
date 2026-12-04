@@ -67,7 +67,7 @@ Duas consultas públicas Gamma, em lotes bounded de conditionIds. Os 26 retornar
 
 - `docs/audits/wallet-engineering-2026-11-22.md`
 - `docs/audits/wallet-links-2026-11-22.json`
-- `roadmap.md`
+- `docs/roadmap.md`
 - `src/components/pro-terminal/anomaly-radar-view.tsx`
 - `src/components/pro-terminal/dashboard-view.tsx`
 - `src/components/pro-terminal/large-movement-list.tsx`
