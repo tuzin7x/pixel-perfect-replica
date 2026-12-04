@@ -8,6 +8,7 @@ use tokio::sync::Mutex;
 pub const ORIGIN: &str = "https://7x.70-34-199-35.sslip.io/";
 const NO_ACCESS: &str = "Sua conta não tem acesso a esta área.";
 const BAD_SESSION: &str = "Sessão inválida. Entre novamente.";
+const EXPIRED_REFRESH: &str = "A sessão lembrada expirou. Entre com a senha.";
 fn auth_error(message: &str) -> bool { message == NO_ACCESS || message == BAD_SESSION }
 
 const APPROVAL: &str = "rest/v1/account_approvals?select=status&limit=1";
@@ -109,7 +110,7 @@ impl Backend {
                 StatusCode::UNAUTHORIZED => BAD_SESSION.into(),
                 StatusCode::FORBIDDEN => NO_ACCESS.into(),
                 StatusCode::BAD_REQUEST if path.contains("grant_type=password") => "Confira o e-mail e a senha da conta 7x.".into(),
-                StatusCode::BAD_REQUEST if path.contains("grant_type=refresh_token") => "A sessão lembrada expirou. Entre com a senha.".into(),
+                StatusCode::BAD_REQUEST if path.contains("grant_type=refresh_token") => EXPIRED_REFRESH.into(),
                 _ => format!("O servidor retornou o código {}.", status.as_u16()),
             });
         }
@@ -136,7 +137,15 @@ impl Backend {
     pub async fn authenticate(&self, email: String, secret: String, resume: bool, remember: bool) -> Result<String, String> {
         let mut session = self.session.lock().await;
         let payload = if resume { json!({"refresh_token": secret}) } else { json!({"email": email, "password": secret}) };
-        let tokens = self.tokens(resume, payload).await?;
+        let tokens = match self.tokens(resume, payload).await {
+            Ok(tokens) => tokens,
+            Err(err) => {
+                if resume && (err == EXPIRED_REFRESH || auth_error(&err)) {
+                    let _ = crate::vault::forget();
+                }
+                return Err(err);
+            }
+        };
         self.approved(&tokens.access_token).await?;
         if remember {
             crate::vault::store(&email, &tokens.refresh_token)?;
@@ -154,7 +163,16 @@ impl Backend {
         let mut lock = self.session.lock().await;
         let s = lock.as_mut().ok_or_else(|| "Entre com a conta 7x.".to_string())?;
         if Instant::now() >= s.expires {
-            let tokens = self.tokens(true, json!({"refresh_token": s.refresh})).await?;
+            let tokens = match self.tokens(true, json!({"refresh_token": s.refresh})).await {
+                Ok(tokens) => tokens,
+                Err(err) => {
+                    if err == EXPIRED_REFRESH || auth_error(&err) {
+                        if s.remembered { let _ = crate::vault::forget(); }
+                        *lock = None;
+                    }
+                    return Err(err);
+                }
+            };
             self.approved(&tokens.access_token).await?;
             s.access = tokens.access_token;
             s.refresh = tokens.refresh_token;

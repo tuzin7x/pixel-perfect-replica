@@ -16,13 +16,17 @@ function App() {
   const [revision, refresh] = useState(0);
   const [update, setUpdate] = useState('');
   const [connected, setConnected] = useState(false);
+  const connectedRef = useRef(false);
   const password = useRef<HTMLInputElement>(null);
   const desktop = '__TAURI_INTERNALS__' in window;
   useEffect(() => {
     if (!desktop) return;
     void invoke<string | null>('saved_account').then(value => setSaved(value ?? '')).catch(e => setError(String(e)));
     void invoke<{ data: Snapshot } | null>('cached_snapshot').then(v => { if (v?.data) setData(d => Object.keys(d).length ? d : v.data); }).catch(() => {});
-    void invoke<string | null>('check_update').then(value => setUpdate(value ?? '')).catch(() => {});
+    const checkUpd = () => { void invoke<string | null>('check_update').then(value => { if (value) setUpdate(value); }).catch(() => {}); };
+    checkUpd();
+    const updTimer = setInterval(checkUpd, 20 * 60 * 1000);
+    return () => clearInterval(updTimer);
   }, [desktop]);
   useEffect(() => {
     // Só em `npm run dev` fora do Tauri: carrega public/dev-snapshot.json (local, fora do git) para ver o layout com dados.
@@ -43,10 +47,19 @@ function App() {
           setError(fails >= 3 ? value.error : '');
         }
       } catch (e) { if (valid) { fails++; if (fails >= 3) setError(String(e)); } }
-      finally { if (valid) timer = setTimeout(poll, 7000); }
+      finally {
+        if (valid) {
+          const delay = document.hidden ? 45000 : connectedRef.current ? 20000 : 7000;
+          timer = setTimeout(poll, delay);
+        }
+      }
     }
+    const onVisible = () => {
+      if (!document.hidden && valid) { clearTimeout(timer); void poll(); }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     void poll();
-    return () => { valid = false; clearTimeout(timer); };
+    return () => { valid = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [account, desktop, revision]);
 
   useEffect(() => {
@@ -57,7 +70,7 @@ function App() {
     const stream = new Channel<{kind:'ready'|'offline'|'frame'|'quotes'|'change';patch?:Row}>();
     stream.onmessage = event => {
       if (!active) return;
-      if (event.kind === 'ready' || event.kind === 'offline') { setConnected(event.kind === 'ready'); return; }
+      if (event.kind === 'ready' || event.kind === 'offline') { const ok = event.kind === 'ready'; connectedRef.current = ok; setConnected(ok); return; }
       const patch = event.patch;
       if (event.kind === 'frame' && patch) {
         setData(prior => ({...prior,live:(prior.live ?? []).map(row => mergeFrame(row,patch))}));
@@ -79,6 +92,7 @@ function App() {
       clearTimeout(quoteTimer);
       clearTimeout(changeTimer);
       void invoke('stop_events').catch(() => {});
+      connectedRef.current = false;
       setConnected(false);
     };
   }, [account, desktop]);
@@ -93,7 +107,11 @@ function App() {
       const input = { email: String(fields.get('email')).trim(), password: String(fields.get('password')), remember: fields.has('remember') };
       if (password.current) password.current.value = '';
       setAccount(await invoke<string>('sign_in', input));
-    } catch (e) { setError(String(e)); }
+    } catch (e) {
+      const msg = String(e);
+      if (!event && /expirou|inválida/i.test(msg)) setSaved('');
+      setError(msg);
+    }
     finally { setBusy(false); }
   }
 
@@ -104,8 +122,9 @@ function App() {
     } catch (e) { setError(String(e)); }
   }
 
-  if (account || !desktop) return <Approved account={account} data={data} error={error}
-    signOut={() => void signOut()} update={update} installUpdate={() => void invoke('apply_update').catch(e => setError(String(e)))} />;
+  if (account || !desktop) return <Approved account={account} data={data} error={error} connected={connected}
+    reload={() => refresh(r => r + 1)} signOut={() => void signOut()} update={update}
+    installUpdate={() => void invoke('apply_update').catch(e => setError(String(e)))} />;
   return <main className="port-login"><form className="panel" onSubmit={login}><img width="44" src="/brand.png" alt="" />
     <h1>7x Intelligence</h1><p className="sub">Entre com sua conta 7x.</p>
     {saved && <button disabled={busy} type="button" className="ibtn" onClick={() => void login()}>Continuar como {saved}</button>}

@@ -145,21 +145,6 @@ async fn apply_update(app: AppHandle) -> Result<(), String> {
     app.restart();
 }
 
-/// Atualização automática: confere ao abrir e a cada 20 min; achou versão nova assinada,
-/// baixa, instala em modo passivo e reinicia sozinho. Sem .exe manual.
-fn auto_update(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(8)).await;
-        loop {
-            if let Ok(updater) = app.updater() {
-                if let Ok(Some(update)) = updater.check().await {
-                    if update.download_and_install(|_, _| {}, || {}).await.is_ok() { app.restart(); }
-                }
-            }
-            tokio::time::sleep(std::time::Duration::from_secs(10 * 60)).await;
-        }
-    });
-}
 
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
@@ -219,7 +204,6 @@ fn main() {
         .setup(move |app| {
         tray(app)?;
         if !std::env::args().any(|a| a == "--hidden") { show_main(app.handle()); }
-        if signed_channel { auto_update(app.handle().clone()); }
         Ok(())
     });
     app.run(context)

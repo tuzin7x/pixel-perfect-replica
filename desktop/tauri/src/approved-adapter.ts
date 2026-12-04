@@ -101,7 +101,7 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
       .sort((x, y) => ms(y.scheduled_at) - ms(x.scheduled_at));
     const streams = rows(ex.streams).map(x => ({ url: str(x.url, ''), name: str(x.channel, ''), platform: str(x.platform, ''), lang: x.language ?? null }))
       .filter(x => /^https:\/\/(www\.)?(twitch\.tv|youtube\.com|youtu\.be|kick\.com)\//.test(x.url));
-    return { a, b: str(r.team2, ''), tour: str(r.tournament, ''), fmt: 'BO3', s1: number(r.series1), s2: number(r.series2), pl,
+    return { a, b: str(r.team2, ''), tour: str(r.tournament, ''), fmt: str(r.format ?? obj(r.context).format, 'BO3'), s1: number(r.series1), s2: number(r.series2), pl,
       id: str(r.id, ''), odds, done, log, ha: hist(ex.team_a), hb: hist(ex.team_b), streams,
       st: { round1: number(r.round1) ?? 0, round2: number(r.round2) ?? 0, map_name: r.map_name ?? null, bomb_detail: r.bomb_detail ?? null,
         captured_at: r.captured_at, map_seen_at: r.map_seen_at, round_clock: r.round_clock, bomb_planted: !!r.bomb_planted,
@@ -134,7 +134,7 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
       toA: number(w.toA) ?? 0, toB: number(w.toB) ?? 0, holding: w.holding ?? null })).filter(w => w.wallet);
     const elite = rows(d.eliteWallets).map(w => ({ ...w, wallet: str(w.wallet ?? w.address, ''), usd: number(w.usd) ?? 0, holding: w.holding ?? w.side ?? null })).filter(w => w.wallet);
     const sc = obj(d.sideCounts);
-    return { id, a: str(r.teamA, ''), b: str(r.teamB, ''), tour: str(r.tournament, ''), ko: number(r.kickoffMs) ?? 0, st: status(r.status), fmt: 'BO3',
+    return { id, a: str(r.teamA, ''), b: str(r.teamB, ''), tour: str(r.tournament, ''), ko: number(r.kickoffMs) ?? 0, st: status(r.status), fmt: str(r.format, 'BO3'),
       fix: { side: f.side ?? null, level: str(f.level, 'normal'), openA: number(f.openA), score: number(f.score) ?? 0,
         reasons: rows(f.reasons).map(x => ({ key: str(x.key, ''), text: str(x.text, ''), points: number(x.points) ?? 0, evidence: str(x.evidence, '') })) },
       total: number(d.totalUsd ?? r.totalUsd) ?? 0, wc: number(d.walletCount ?? r.wallets) ?? 0, susp: number(d.suspiciousCount ?? r.suspicious) ?? 0,
@@ -181,7 +181,7 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
 
 /** Remove caracteres que poderiam quebrar o HTML/JS do documento (dados vêm de terceiros). */
 export function sanitize<T>(v: T): T {
-  if (typeof v === 'string') return (/^(data:|https:)/.test(v) ? v : v.replace(/[<>"`]/g, '')) as T;
+  if (typeof v === 'string') return (/^(data:image\/|https:\/\/)/.test(v) ? v.replace(/[<>"'\s]/g, '') : v.replace(/[<>"'`]/g, '')) as T;
   if (Array.isArray(v)) return v.map(sanitize) as T;
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sanitize(x)])) as T;
   return v;

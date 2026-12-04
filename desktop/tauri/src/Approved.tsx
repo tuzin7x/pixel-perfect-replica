@@ -17,11 +17,12 @@ async function openExternal(href: string) {
   else window.open(href, '_blank', 'noopener');
 }
 
-export function Approved({ data, error, account, signOut, update, installUpdate }: {
-  data: Snapshot; error: string; account: string; signOut(): void; update: string; installUpdate(): void;
+export function Approved({ data, error, account, connected, reload, signOut, update, installUpdate }: {
+  data: Snapshot; error: string; account: string; connected: boolean; reload(): void; signOut(): void; update: string; installUpdate(): void;
 }) {
   const [detail, setDetail] = useState<Record<string, Row>>({});
   const [rooms, setRooms] = useState<Record<string, Row>>({});
+  const [activeTab, setActiveTab] = useState('live');
   const lastSwap = useRef(0);
   const [docs, setDocs] = useState<[string, string]>(['', '']);
   const [shown, setShown] = useState(0);
@@ -30,6 +31,7 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
   const last = useRef('');
   const pinned = useRef(false);
   const tellPin = () => frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-pinned', on: pinned.current }, '*'));
+  const tellConn = (slot = shown) => frames[slot].current?.contentWindow?.postMessage({ type: '7x-conn', connected }, '*');
 
   // Detalhe do Fix (sevenx_integrity_decision): ao vivo + maiores scores, renovado a cada minuto. Tudo em paralelo e aplicado de uma vez.
   useEffect(() => {
@@ -38,13 +40,14 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
       .map(r => String(r.matchId ?? '')).filter(Boolean).slice(0, 16);
     let alive = true;
     const load = async () => {
+      if (document.hidden) return;
       const got = await Promise.all(ids.map(id => invoke<Row>('integrity_detail', { id }).then(v => [id, v] as const).catch(() => null)));
       if (alive) setDetail(d => { const n = { ...d }; for (const g of got) if (g) n[g[0]] = g[1]; return n; });
     };
-    void load();
-    const t = setInterval(load, 20000);
+    if (activeTab === 'fix' || Object.keys(detail).length === 0) void load();
+    const t = setInterval(() => { if (activeTab === 'fix' && !document.hidden) void load(); }, 20000);
     return () => { alive = false; clearInterval(t); };
-  }, [(data.fix ?? []).map(r => r.matchId).join()]);
+  }, [(data.fix ?? []).map(r => r.matchId).join(), activeTab]);
 
   // Sala da partida (sevenx_cito_match_room): histórico dos times e transmissões das partidas ao vivo.
   useEffect(() => {
@@ -52,6 +55,7 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
     const ids = (data.live ?? []).filter(r => r.status === 'live' && r.id).map(r => String(r.id));
     let alive = true;
     const load = async () => {
+      if (document.hidden) return;
       const got = await Promise.all(ids.map(id => invoke<Row>('match_room', { id }).then(v => [id, v] as const).catch(() => null)));
       if (alive) setRooms(d => { const n = { ...d }; for (const g of got) if (g) n[g[0]] = g[1]; return n; });
     };
@@ -96,22 +100,33 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
     if (slot !== shown) api(frames[slot].current)?.restore(prev);
     pending.current = null;
     setShown(slot);
-    tellPin();
+    if (slot !== shown) {
+      setDocs(prevDocs => {
+        const next = [...prevDocs] as [string, string];
+        next[1 - slot] = '';
+        return next;
+      });
+    }
+    frames[slot].current?.contentWindow?.postMessage({ type: '7x-pinned', on: pinned.current }, '*');
+    tellConn(slot);
   }
+
+  useEffect(() => { tellConn(); }, [connected, shown]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (!frames.some(f => f.current?.contentWindow === e.source)) return;
-      const m = e.data as { type?: string; href?: string };
+      const m = e.data as { type?: string; href?: string; tab?: string };
       if (m?.type === '7x-open' && m.href) void openExternal(m.href);
-      if (m?.type === '7x-refresh') { lastSwap.current = 0; last.current = ''; setDocs(d => [...d] as [string, string]); }
+      if (m?.type === '7x-tab' && typeof m.tab === 'string') setActiveTab(m.tab);
+      if (m?.type === '7x-refresh') { lastSwap.current = 0; last.current = ''; reload(); }
       if (m?.type === '7x-elite' && desktop) {
         const e = m as { op?: string; a?: string; n?: string; src?: string };
         const a = String(e.a ?? '').toLowerCase();
         if (/^0x[0-9a-f]{40}$/.test(a)) {
           const note = ('[' + (e.src === 'bot' ? 'bot' : 'manual') + '] ' + String(e.n ?? '')).slice(0, 120);
           const call = e.op === 'rm' ? invoke('remove_elite', { address: a }) : invoke('add_elite', { address: a, note });
-          void call.then(() => { lastSwap.current = 0; last.current = ''; }).catch(err => console.error('elite', err));
+          void call.then(() => { lastSwap.current = 0; last.current = ''; reload(); }).catch(err => console.error('elite', err));
         }
       }
       if (m?.type === '7x-pin') {

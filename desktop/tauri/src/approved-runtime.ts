@@ -14,13 +14,18 @@ function swap(doc: string, pattern: RegExp, value: string, name: string) {
 const BRIDGE = `<script>(function(){
 const C=window.__7xCounts||{live:0,upcoming:0};
 const bd=document.querySelector('.nav[data-v="live"] .bd');if(bd){bd.textContent=C.live;bd.style.display=C.live?'':'none'}
+if(typeof go==='function'){const _go=go;go=function(v){_go.apply(this,arguments);parent.postMessage({type:'7x-tab',tab:v},'*')}}
+addEventListener('message',e=>{if(e.data&&e.data.type==='7x-conn'){const b=document.querySelector('.sfoot b');if(b)b.innerHTML='<span class="pulse"></span>'+(e.data.connected?'Tempo real conectado':'Consulta automática à VPS')}});
 window.__7x={
- state(){const v=document.querySelector('.nav.on');const lv=document.getElementById('v-live');let fx=null;try{fx=fxSel}catch(e){}
-  const q=document.getElementById('lvq');return{tab:v&&v.dataset.v,room:!!(lv&&lv.classList.contains('room')),fx,q:q?q.value:'',
+ state(){const v=document.querySelector('.nav.on');const av=document.querySelector('.view.on');const lv=document.getElementById('v-live');let fx=null;try{fx=fxSel}catch(e){}
+  const q=document.getElementById('lvq');const bt=document.querySelector('.bftabs button.on');
+  return{tab:v&&v.dataset.v,room:!!(lv&&lv.classList.contains('room')),fx,q:q?q.value:'',scroll:av?av.scrollTop:0,bftab:bt&&bt.dataset.k||'',
   busy:(()=>{const a=document.activeElement;return !!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&(a.value||'').trim()&&Date.now()-(window.__7xKey||0)<8000)})()}},
  restore(s){if(!s)return;try{if(s.tab&&s.tab!=='live')go(s.tab)}catch(e){}
   try{if(s.fx&&FX.some(f=>f.id==s.fx)){fxSel=s.fx;fxList();fxShow()}}catch(e){}
-  const q=document.getElementById('lvq');if(q&&s.q){q.value=s.q;q.dispatchEvent(new Event('input'))}}};
+  const q=document.getElementById('lvq');if(q&&s.q){q.value=s.q;q.dispatchEvent(new Event('input'))}
+  if(s.bftab){const b=document.querySelector('.bftabs button[data-k="'+s.bftab+'"]');if(b)b.click()}
+  if(s.scroll){const av=document.querySelector('.view.on');if(av)av.scrollTop=s.scroll}}};
 document.addEventListener('keydown',()=>{window.__7xKey=Date.now()},true);
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="http"]');if(a){e.preventDefault();parent.postMessage({type:'7x-open',href:a.href},'*')}},true);
 document.addEventListener('click',e=>{const f=e.target.closest&&e.target.closest('.fxi');if(f)parent.postMessage({type:'7x-fix',id:f.dataset.id},'*')});
@@ -117,10 +122,11 @@ try{(function(){const mk={};const old=fxShow;
   if(hs){let n=hs;while(n){const nx=n.nextSibling;n.remove();n=nx}}
   const seen={},labs=x.mtop.map(m=>{seen[m.label]=(seen[m.label]||0)+1;return seen[m.label]>1?m.label+' ('+seen[m.label]+')':m.label});
   let i=mk[x.id]??0;if(i>=x.mtop.length)i=0;const m=x.mtop[i];
-  const side=s=>{const nm=s.side=='A'?x.a:s.side=='B'?x.b:s.name,tot=s.top.reduce((a,h)=>a+h.usd,0);
-   return \`<div class="rkh \${s.side}"><i></i>\${nm}<small>\${us(tot)}</small></div>\`+(s.top.length?s.top.map((h,k)=>\`<div class="rki"><b>\${k+1}</b><span class="w">\${wl(h.wallet)}</span><span class="u \${s.side=='A'?'ca':'cb'}">\${us(h.usd)}</span></div>\`).join(''):'<div class="rkn">ninguém segura este lado</div>')};
+  const escF=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const side=s=>{const nm=escF(s.side=='A'?x.a:s.side=='B'?x.b:s.name),tot=s.top.reduce((a,h)=>a+h.usd,0);
+   return \`<div class="rkh \${escF(s.side)}"><i></i>\${nm}<small>\${us(tot)}</small></div>\`+(s.top.length?s.top.map((h,k)=>\`<div class="rki"><b>\${k+1}</b><span class="w">\${wl(h.wallet)}</span><span class="u \${s.side=='A'?'ca':'cb'}">\${us(h.usd)}</span></div>\`).join(''):'<div class="rkn">ninguém segura este lado</div>')};
   const box=document.createElement('div');
-  box.innerHTML=\`<div class="ph" style="margin-top:8px">Maiores carteiras · top 10</div><div class="sm">\${x.wc} no jogo · posição atual em cada mercado</div><div class="rkf">\${labs.map((l,k)=>\`<button data-k="\${k}" class="\${k==i?'on':''}">\${l}</button>\`).join('')}</div>\`+m.sides.map(side).join('');
+  box.innerHTML=\`<div class="ph" style="margin-top:8px">Maiores carteiras · top 10</div><div class="sm">\${x.wc} no jogo · posição atual em cada mercado</div><div class="rkf">\${labs.map((l,k)=>\`<button data-k="\${k}" class="\${k==i?'on':''}">\${escF(l)}</button>\`).join('')}</div>\`+m.sides.map(side).join('');
   box.querySelectorAll('.rkf button').forEach(b=>b.onclick=()=>{mk[x.id]=+b.dataset.k;draw()});
   fxr.append(...box.childNodes)};
  fxShow=function(){old.apply(this,arguments);draw()};fxShow();})()}catch(e){console.error(e)}
@@ -226,12 +232,13 @@ if(open0){window.openRoom=(a,b)=>{const ok=open0(a,b);if(ok)setTimeout(()=>fillS
 try{(function(){const seen=new Set();let first=true;const o=fxShow;const p2=n=>String(n).padStart(2,'0');
 fxShow=function(){o.apply(this,arguments);try{const x=FX.find(f=>f.id==fxSel);if(!x||!x.ev)return;const L=[...fxr.querySelectorAll('*')].filter(n=>!n.children.length);
 x.ev.forEach(e=>{const want=e.kind+' · '+e.market+' · '+dd(e.ts),n=L.find(q=>q.textContent===want&&!q.dataset.ts);if(!n)return;const T=Date.parse(e.ts);if(!isFinite(T))return;const d=new Date(T);
-n.dataset.ts=T;n.classList.add('fxt');n.innerHTML=String(e.kind).replace(/_/g,' ')+' · '+e.market+' · <b>'+p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())+'</b><em></em>';
+const escE=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+n.dataset.ts=T;n.classList.add('fxt');n.innerHTML=escE(String(e.kind).replace(/_/g,' '))+' · '+escE(e.market)+' · <b>'+p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())+'</b><em></em>';
 const k=x.id+'|'+e.wallet+'|'+e.ts+'|'+e.kind;if(!seen.has(k)){seen.add(k);if(!first){const c=n.closest('div[class]')?.parentElement?.closest('div')||n.parentElement;c&&c.classList.add('fxpop')}}});first=false}catch(_){}};
 setInterval(()=>{const now=Date.now();fxr&&fxr.querySelectorAll('.fxt[data-ts]').forEach(n=>{const s=Math.max(0,(now-+n.dataset.ts)/1000),em=n.querySelector('em');if(!em)return;em.textContent=s<60?'há '+s.toFixed(3).replace('.',',')+' s':s<3600?'há '+Math.floor(s/60)+' min '+p2(Math.floor(s%60))+','+String(Math.floor(s*1000%1000)).padStart(3,'0')+' s':'há '+Math.floor(s/3600)+' h '+p2(Math.floor(s/60%60))+' min'})},47);
 fxShow();})()}catch(e){console.error(e)}
 try{(function(){const curR=()=>{const lv=document.getElementById('v-live'),h=document.querySelector('#lvroom .rhd');if(!lv||!lv.classList.contains('room')||!h)return null;const t=h.querySelectorAll('.t');if(t.length!=2)return null;const a=t[0].textContent,b=t[1].textContent;return ROOM.R.filter(x=>x.a&&x.b&&a.includes(x.a)&&b.includes(x.b)).sort((p,q)=>(q.a+q.b).length-(p.a+p.b).length)[0]||null};
-const patch=()=>{try{const r=curR(),S=r&&r.st&&r.st.map_scores;if(!S)return;const R=r.st.retired_maps||[];document.querySelectorAll('#lvroom .ms:not(.now)').forEach(el=>{const m=el.querySelector('b')?.textContent,x=S[m],sp=el.children[1];if(!x||!sp||sp.dataset.p)return;const d=r.done&&r.done['map_h2h_'+(1+R.indexOf(m))],w=d||(Math.max(x.s1,x.s2)>=13?(x.s1>x.s2?1:2):0);sp.dataset.p=1;sp.innerHTML='<b style="color:#fff">'+x.s1+' : '+x.s2+'</b>'+(Math.max(x.s1,x.s2)<13?' <small style="color:var(--mut)">(último round captado)</small>':'')+(w?'<br>venceu <b style="color:'+(w==1?'var(--cy)':'#ff9f43')+'">'+(w==1?r.a:r.b)+'</b>':'')})}catch(_){}};
+const patch=()=>{try{const r=curR(),S=r&&r.st&&r.st.map_scores;if(!S)return;const R=r.st.retired_maps||[];document.querySelectorAll('#lvroom .ms:not(.now)').forEach(el=>{const m=el.querySelector('b')?.textContent,x=S[m],sp=el.children[1];if(!x||!sp||sp.dataset.p)return;const d=r.done&&r.done['map_h2h_'+(1+R.indexOf(m))],w=d||(Math.max(x.s1,x.s2)>=13?(x.s1>x.s2?1:2):0);sp.dataset.p=1;const escM=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));sp.innerHTML='<b style="color:#fff">'+x.s1+' : '+x.s2+'</b>'+(Math.max(x.s1,x.s2)<13?' <small style="color:var(--mut)">(último round captado)</small>':'')+(w?'<br>venceu <b style="color:'+(w==1?'var(--cy)':'#ff9f43')+'">'+escM(w==1?r.a:r.b)+'</b>':'')})}catch(_){}};
 const pics=()=>{document.querySelectorAll('#lvroom .pn').forEach(pn=>{const tr=pn.closest('tr'),dead=!!pn.querySelector('small');if(tr)tr.classList.toggle('dead',dead);const nm=(pn.querySelector('div')?.firstChild?.textContent||'?').trim(),ini=nm.replace(/[^A-Za-z0-9]/g,'').slice(0,2)||'?';const sp=pn.querySelector('.ni');if(sp&&!sp.textContent)sp.textContent=ini;const im=pn.querySelector('img');if(im&&!im.dataset.f){im.dataset.f=1;im.onerror=()=>{const x=document.createElement('span');x.className='ni';x.textContent=ini;im.replaceWith(x)}}})};
 const lr0=document.getElementById('lvroom');if(lr0)new MutationObserver(pics).observe(lr0,{childList:true,subtree:true});
 const lr=document.getElementById('lvroom');if(lr)new MutationObserver(patch).observe(lr,{childList:true,subtree:true});
@@ -281,7 +288,8 @@ function draw(){try{const pm=[...document.querySelectorAll('#lvroom .panel')].fi
  recolor(pm);const r=curR();const m=r&&model(r);if(!m){if(old)old.remove();return}
  let el=old;if(!el||el.previousElementSibling!==pm){if(el)el.remove();el=document.createElement('div');el.className='panel';el.id='botch';pm.after(el)}
  const BL='#3fd8ff',OR='#ff9f43',cA=m.sA>0?BL:OR,cB=m.sA>0?OR:BL;const pa=m.P,P=Math.round(pa*100),C=2*Math.PI*36,h=new Date(Date.now()-3*3600e3).toISOString().slice(11,19);
- const html='<div class="ph">Chance pelo Bot 7x · ao vivo<small>'+h+'</small></div><div class="chn"><svg class="ring" viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="'+cB+'" stroke-width="7"/><circle cx="42" cy="42" r="36" fill="none" stroke="'+cA+'" stroke-width="7" stroke-dasharray="'+(C*pa)+' '+C+'" transform="rotate(-90 42 42)" stroke-linecap="round"/><text x="42" y="47" text-anchor="middle" fill="#fff" style="font:800 17px JetBrains Mono">'+(P>=50?P:100-P)+'%</text></svg><div><p style="color:'+cA+'">'+r.a+' · '+(m.sA>0?'CT':'TR')+' · '+P+'%</p><p style="color:'+cB+'">'+r.b+' · '+(m.sA>0?'TR':'CT')+' · '+(100-P)+'%</p><ul><li>'+m.why.join('</li><li>')+'</li></ul></div></div>';
+ const escB=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const html='<div class="ph">Estimativa ao vivo · telemetria local<small>'+h+'</small></div><div class="chn"><svg class="ring" viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="'+cB+'" stroke-width="7"/><circle cx="42" cy="42" r="36" fill="none" stroke="'+cA+'" stroke-width="7" stroke-dasharray="'+(C*pa)+' '+C+'" transform="rotate(-90 42 42)" stroke-linecap="round"/><text x="42" y="47" text-anchor="middle" fill="#fff" style="font:800 17px JetBrains Mono">'+(P>=50?P:100-P)+'%</text></svg><div><p style="color:'+cA+'">'+escB(r.a)+' · '+(m.sA>0?'CT':'TR')+' · '+P+'%</p><p style="color:'+cB+'">'+escB(r.b)+' · '+(m.sA>0?'TR':'CT')+' · '+(100-P)+'%</p><ul><li>'+m.why.join('</li><li>')+'</li></ul></div></div>';
  if(el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html}}catch(e){}}
 setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('botch'))draw()}).observe(document.body,{childList:true,subtree:true});
 })()}catch(e){}</script>`;
