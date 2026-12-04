@@ -1,0 +1,17 @@
+[Unit]
+Description=7x Intelligence daily Telegram statement
+After=sevenx-telegram.service
+Requires=sevenx-telegram.service
+
+[Service]
+Type=oneshot
+User=7x-intelligence
+Group=7x-intelligence
+LoadCredential=bank-key:/opt/7x-intelligence/native-platform/telegram-bank-key
+ExecStart=/usr/bin/python3 /opt/7x-intelligence/releases/bot-observer-v1/scripts/sevenx-telegram-daily.py
+TimeoutStartSec=45s
+MemoryMax=80M
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

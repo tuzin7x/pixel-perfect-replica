@@ -57,7 +57,7 @@ describe("fix score v2", () => {
     expect(keys).toEqual(expect.arrayContaining(["elite", "contas_juntas", "contra_placar", "volume_tier", "historico_time"]));
     expect(r.reasons.find((x) => x.key === "elite")!.text).toMatch(/sharp/);
     expect(r.reasons.find((x) => x.key === "elite")!.points).toBeLessThan(0); // v5: proven bettors lower the suspicion
-    expect(r.version).toBe("fix-v9");
+    expect(r.version).toBe("fix-v10");
     // v6: accounts up to 4 months old on the money side are "contas novas", with their ages.
     const nova = r.reasons.find((x) => x.key === "carteiras_novas");
     expect(nova?.points).toBe(20);
@@ -92,6 +92,60 @@ describe("fix score v2", () => {
     expect(top.steps![5]!.text).toMatch(/precisa de 3/);
     const won = fixScore(input(trades), K + 1, { tier: "c", winner: "A" });
     expect(won.reasons.map((x) => x.key)).toContain("jogo_confirmou");
+  });
+  it("fix-v10: tier S/1 needs 2 kinds of evidence for Suspeita (PGL Major G2 x Legacy case)", () => {
+    const day = 86_400_000;
+    const trades = [
+      ...Array.from({ length: 5 }, (_, i) => t({ wallet: "open" + i, price: 0.7, size: 10, ts: K - 6 * 3_600_000 + i })),
+      t({ wallet: "whale", size: 22_000, price: 0.7, txHash: "0xw", ts: K - 1_000_000 }),
+      ...["n1", "n2", "n3", "n4"].map((w, i) => t({ wallet: w, size: 2_000, price: 0.7, txHash: "0x" + w, ts: K - 200_000 + i * 20_000 })),
+      ...Array.from({ length: 6 }, (_, i) => t({ wallet: "o" + i, outcomeIndex: 1, size: 3_000, price: 0.3, txHash: "0xo" + i, ts: K - 2 * 3_600_000 + i })),
+    ];
+    const intel = new Map(["whale", "n1", "n2", "n3", "n4"].map((w, i) => [w, { username: null, pnl: 100, volume: 0, rankPnl: null, trades: 400, joinedAt: K - (40 + i) * day }]));
+    const top = fixScore(input(trades), K + 1, { tier: "s", intel });
+    expect(top.reasons.map((x) => x.key)).toEqual(expect.arrayContaining(["carteiras_novas", "coordenacao"]));
+    expect(top.level).toBe("atencao");
+    expect(top.steps!.at(-1)!.text).toMatch(/"Suspeita" exige 2 tipos/);
+    expect(top.steps![2]!.text).toMatch(/Maior apostador em Alpha: whale.*conta de/);
+    const low = fixScore(input(trades), K + 1, { tier: "c", intel });
+    expect(low.level).toBe("suspeita");
+  });
+  it("fix-v10: tier 2-4 money far above normal plus suspicious wallets, and the bettor profile", () => {
+    const day = 86_400_000;
+    const trades = [
+      ...Array.from({ length: 5 }, (_, i) => t({ wallet: "open" + i, price: 0.5, size: 10, ts: K - 6 * 3_600_000 + i })),
+      t({ wallet: "burner", size: 30_000, price: 0.5, txHash: "0xb", ts: K - 7_200_000 }),
+      t({ wallet: "lucky", size: 6_000, price: 0.5, txHash: "0xl", ts: K - 7_100_000 }),
+      t({ wallet: "other", outcomeIndex: 1, size: 2_000, price: 0.5, txHash: "0xo", ts: K - 7_000_000 }),
+    ];
+    const intel = new Map([
+      ["burner", { username: null, pnl: 0, volume: 0, rankPnl: null, trades: 3, joinedAt: K - 6 * day }],
+      ["lucky", { username: null, pnl: 40_000, volume: 0, rankPnl: null, trades: 15, joinedAt: K - 60 * day }],
+    ]);
+    const r = fixScore(input(trades), K + 1, { tier: "d", intel, baselineUsd: 1_000 });
+    const keys = r.reasons.map((x) => x.key);
+    expect(keys).toEqual(expect.arrayContaining(["perfil_suspeito", "volume_tier", "volume_e_carteiras"]));
+    expect(r.reasons.find((x) => x.key === "perfil_suspeito")!.text).toMatch(/uso único.*lucrou muito/);
+    expect(r.reasons.find((x) => x.key === "volume_tier")!.points).toBe(20);
+    expect(r.level).not.toBe("normal");
+    // Same money from an old, active and profitable bettor lowers the suspicion.
+    const pro = new Map([["burner", { username: "veterano", pnl: 90_000, volume: 5e6, rankPnl: 50, trades: 2_000, joinedAt: K - 800 * day }]]);
+    const p = fixScore(input(trades), K + 1, { tier: "d", intel: pro, baselineUsd: 1_000 });
+    expect(p.reasons.find((x) => x.key === "apostador_antigo")?.points).toBeLessThan(0);
+    expect(p.reasons.map((x) => x.key)).not.toContain("volume_e_carteiras");
+  });
+  it("fix-v10: one big wallet selling and switching sides during the match", () => {
+    const trades = [
+      t({ wallet: "flip", size: 4_000, price: 0.5, txHash: "0x1", ts: K - 600_000 }),
+      t({ wallet: "flip", side: "SELL", size: 4_000, price: 0.4, txHash: "0x2", ts: K + 1_200_000 }),
+      t({ wallet: "flip", outcomeIndex: 1, size: 5_000, price: 0.6, txHash: "0x3", ts: K + 1_300_000 }),
+    ];
+    const r = fixScore(input(trades), K + 2_000_000, { tier: "c", winner: "B" });
+    const v = r.reasons.find((x) => x.key === "virou_no_jogo");
+    expect(v?.points).toBe(20);
+    expect(v?.text).toMatch(/trocaram de lado no meio do jogo.*foi para Beta.*venceu/);
+    const pre = [t({ wallet: "flip", size: 4_000, price: 0.5, txHash: "0x1", ts: K - 900_000 }), t({ wallet: "flip", side: "SELL", size: 4_000, price: 0.5, txHash: "0x2", ts: K - 800_000 }), t({ wallet: "flip", outcomeIndex: 1, size: 5_000, price: 0.5, txHash: "0x3", ts: K - 700_000 })];
+    expect(fixScore(input(pre), K + 1, { tier: "c" }).reasons.map((x) => x.key)).not.toContain("virou_no_jogo");
   });
   it("levels", () => { expect([0, 20, 40, 60].map(fixLevel)).toEqual(["normal", "atencao", "suspeita", "alta"]); });
   it("v7: balanced opening but the pre-match money went one way (MEIA NOITE x RED case), confirmed by the result", () => {

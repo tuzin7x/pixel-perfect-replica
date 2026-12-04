@@ -196,7 +196,7 @@ async function snapshotRow(r: any, m: any, now: number): Promise<{ ok: false; re
 
 /** Re-audit F02 / item 18 (2026-11-14): the run a forecast came from (inference-time history digest,
  * code and GitHub run), stored with every recorded row so it can be tied to the exact data and code. */
-export type MlRunRef = { dataHash: string | null; codeSha: string | null; runId: string | null };
+export type MlRunRef = { dataHash: string | null; codeSha: string | null; runId: string | null; source?: "7x-vps" };
 export function mlRunRef(body: any): MlRunRef {
   return {
     dataHash: typeof body?.dataHash === "string" && /^[0-9a-f]{8,64}$/i.test(body.dataHash) ? body.dataHash.toLowerCase() : null,
@@ -232,7 +232,7 @@ export async function mlRecordPredictions(db: Db, rows: any[], run: MlRunRef = N
       team1_id: m.team1_id, team2_id: m.team2_id, format: m.format.toUpperCase(), scheduled_at: m.scheduled_at,
       data_cutoff_at: r.data_cutoff_at, team1_prob: p, chosen_team_id: p > 0.5 ? m.team1_id : p < 0.5 ? m.team2_id : null,
       feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p, snapshot: sr.snapshot, data: run.dataHash })),
-      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml", snapshot: sr.snapshot, oriented: sr.swapped, run } };
+      coverage: {}, inputs: { features, oddsUsed: false, source: run.source ?? "github-actions-ml", snapshot: sr.snapshot, oriented: sr.swapped, run } };
     const { data, error: insErr } = await db.from("shadow_forecasts").upsert([row], { onConflict: "match_id,model_version", ignoreDuplicates: true }).select("id");
     if (insErr) rejected++; else {
       recorded += (data ?? []).length;
@@ -260,7 +260,8 @@ export async function mlRecordPredictions(db: Db, rows: any[], run: MlRunRef = N
  * family record, the promotion gate and the ML pick (which read only registered versions). Same insert
  * as the ML forecasts (identity and 24 h embargo checks); the trigger refuses a row after kickoff. */
 export { RESEARCH_SHADOW_VERSIONS } from "@/lib/engine/research-shadows";
-const researchSource = (version: string) => (version.startsWith("contextual-critic-v1/") ? "github-actions-ml-contextual" : "github-actions-ml-players");
+const researchSource = (version: string, source: "7x-vps" | "github-actions-ml") =>
+  source + (version.startsWith("contextual-critic-v1/") ? "-contextual" : "-players");
 export async function mlRecordResearchForecasts(db: Db, rows: any[], run: MlRunRef = NO_RUN) {
   if (!Array.isArray(rows)) throw new Error("Previsões inválidas.");
   const ok = rows.slice(0, 400).filter(r => (RESEARCH_SHADOW_VERSIONS as readonly string[]).includes(r?.model_version) && typeof r?.match_id === "string" &&
@@ -282,7 +283,7 @@ export async function mlRecordResearchForecasts(db: Db, rows: any[], run: MlRunR
       team1_id: m.team1_id, team2_id: m.team2_id, format: m.format.toUpperCase(), scheduled_at: m.scheduled_at,
       data_cutoff_at: r.data_cutoff_at, team1_prob: p, chosen_team_id: p > 0.5 ? m.team1_id : p < 0.5 ? m.team2_id : null,
       feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p, snapshot: sr.snapshot, data: run.dataHash })),
-      coverage: {}, inputs: { features, oddsUsed: false, source: researchSource(r.model_version), snapshot: sr.snapshot, oriented: sr.swapped, run } };
+      coverage: {}, inputs: { features, oddsUsed: false, source: researchSource(r.model_version, run.source ?? "github-actions-ml"), snapshot: sr.snapshot, oriented: sr.swapped, run } };
     const { data, error: insErr } = await db.from("shadow_forecasts").upsert([row], { onConflict: "match_id,model_version", ignoreDuplicates: true }).select("id");
     if (insErr) rejected++; else recorded += (data ?? []).length;
   }

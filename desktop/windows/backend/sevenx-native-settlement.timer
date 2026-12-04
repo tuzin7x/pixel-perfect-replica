@@ -1,0 +1,11 @@
+[Unit]
+Description=Agendamento 7x Intelligence (settlement)
+
+[Timer]
+OnActiveSec=4min
+OnUnitInactiveSec=7min
+AccuracySec=30s
+Unit=sevenx-native-job@settlement.service
+
+[Install]
+WantedBy=timers.target

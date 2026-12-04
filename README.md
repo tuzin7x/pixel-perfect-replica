@@ -1,5 +1,21 @@
 # 7x Intelligence
 
+## App para Windows
+
+O aplicativo acompanha partidas de CS2 com mercado confirmado na Polymarket. Ele usa a API do 7x na VPS para login, agenda, histórico, alertas e análises. Consulte o [guia do app para Windows](desktop/windows/README.md) para instalar, atualizar ou compilar.
+
+| Área | O que mostra |
+| --- | --- |
+| **Ao vivo** | Placar da série e do mapa, rounds, jogadores, HP, armas, log e transmissões disponíveis. |
+| **Resultados** | Desempenho da banca simulada, partidas encerradas e mercados da Polymarket. |
+| **Fixers** | Laboratório do 7x com veto, histórico por mapa, evidências e fluxo de carteiras. O índice indica padrões de mercado que merecem investigação. |
+| **Operações** | Carteiras e movimentações com links para a Polymarket. |
+| **7x Predict** | Entradas simuladas, decisões de passar e evidências dos modos Pré-match, Ao vivo e Fix. |
+
+O 7x usa a CitoAPI para dados esportivos e a Polymarket para odds, liquidez e movimentações. A previsão pré-jogo aproveita a regressão logística calibrada, com Elo como alternativa. No modo Ao vivo, o motor exige dados recentes dos jogadores alinhados ao mapa e ao round. A odd, as taxas e a liquidez entram na avaliação do valor esperado. O resultado da banca é simulado.
+
+## Aplicação web legada
+
 Monitor de integridade para partidas de CS2 com mercado na Polymarket. O site acompanha o dinheiro que entra em cada
 partida em tempo real, aponta comportamento suspeito de carteiras (possível manipulação de resultado) e permite operar
 pela conta de cada usuário, sem que o servidor guarde chaves privadas.

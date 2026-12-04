@@ -1,0 +1,11 @@
+[Unit]
+Description=7x Intelligence archival team valve-rankings schedule
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=12h
+RandomizedDelaySec=90s
+Unit=sevenx-valve-rankings.service
+
+[Install]
+WantedBy=timers.target

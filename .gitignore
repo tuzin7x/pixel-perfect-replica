@@ -46,3 +46,8 @@ src/routeTree.gen.ts
 # Python bytecode
 __pycache__/
 *.pyc
+
+# app Windows: binarios gerados e SDK baixado pelo build
+desktop/windows/*.exe
+desktop/windows/.build-webview2/
+desktop/windows/dist/

@@ -23,13 +23,14 @@ export function marketLabel(group: string, question: string): string {
   const g = (group || question || "").trim();
   let m = /^map\s*(\d+)\s*winner/i.exec(g);
   if (m) return `Mapa ${m[1]} · vencedor`;
-  if (/^match winner$/i.test(g) || /\(BO\d\)/i.test(question)) return "Série · vencedor";
+  if (/^match winner$/i.test(g)) return "Série · vencedor";
   m = /O\/U\s*([\d.]+)\s*games/i.exec(g) ?? /games total:\s*O\/U\s*([\d.]+)/i.exec(question);
   if (m) return `Total de mapas ${num(m[1] ?? "")}`;
   m = /map handicap:\s*(.+?)\s*\(([-+][\d.]+)\)/i.exec(g);
   if (m) return `Handicap de mapas · ${(m[1] ?? "").trim()} ${num(m[2] ?? "")}`;
   m = /map\s*(\d+).*?O\/U\s*([\d.]+)\s*rounds/i.exec(g) ?? /map\s*(\d+).*?rounds.*?O\/U\s*([\d.]+)/i.exec(question);
   if (m) return `Mapa ${m[1]} · total de rounds ${num(m[2] ?? "")}`;
+  if (/\(BO\d\)/i.test(question)) return "Série · vencedor";
   return g.replace(/^Counter-Strike:\s*/i, "");
 }
 

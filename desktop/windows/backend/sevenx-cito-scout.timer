@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the Cito CS2 scouting cache
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=10min
+Unit=sevenx-cito-scout.service
+
+[Install]
+WantedBy=timers.target

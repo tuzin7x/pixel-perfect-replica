@@ -391,9 +391,12 @@ export async function sendTelegramAlerts(db: Db, now = Date.now()) {
   // Same filter as the Fixers bell (owner 2026-11-25): elite wallets, matches at "Suspeita alta" and the bot picks, plus
   // the final report of a match where one of them appeared.
   const { bellKind } = await import("./engine/alert-filter");
-  const walletItems = items.filter((i) => bellKind(i) !== null);
-  const matchesWith = new Set(walletItems.map((i) => i.wallet?.matchId ?? i.link?.params?.matchId).filter(Boolean) as string[]);
-  const eligible = items.filter((i) => bellKind(i) !== null || (i.key.startsWith("relatorio:") && matchesWith.has(i.link?.params?.matchId ?? "")));
+  // Telegram only for the v10 integrity engine (fix:) and the 7x bot (palpite: + its final report), owner 2026-12-04.
+  // Elite wallets stay on the bell only.
+  const tgKind = (i: (typeof items)[number]) => { const k = bellKind(i); return k === "partida" || k === "palpite"; };
+  const walletItems = items.filter((i) => bellKind(i) === "palpite");
+  const matchesWith = new Set(walletItems.map((i) => i.key.slice("palpite:".length)).filter(Boolean) as string[]);
+  const eligible = items.filter((i) => tgKind(i) || (i.key.startsWith("relatorio:") && matchesWith.has(i.key.slice("relatorio:".length))));
   if (!eligible.length) return { sent: 0 };
   // Bot picks (owner 2026-11-25, "imagem e informação ao mesmo tempo"): the photo carries the text, so the text alone
   // goes only if the photo did not come in 2 min (pick) or 15 min (final report of a match with a pick).

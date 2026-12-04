@@ -1,0 +1,22 @@
+[Unit]
+Description=Atualizações ao vivo do 7x Intelligence
+After=docker.service
+Wants=docker.service
+
+[Service]
+User=7x-intelligence
+Group=7x-intelligence
+LoadCredential=events-dsn:/opt/7x-intelligence/native-platform/events-dsn
+WorkingDirectory=/opt/7x-intelligence/releases/65693ecc/7x-intelligence
+ExecStart=/opt/7x-intelligence/bin/bun scripts/7x-vps-events.ts
+Restart=on-failure
+RestartSec=5
+MemoryMax=135M
+CPUQuota=35%
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
