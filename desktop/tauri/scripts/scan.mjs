@@ -19,7 +19,7 @@ const patterns = [
   ['JWT', /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{20,}\b/],
   ['Token do Telegram', /\b\d{7,13}:[A-Za-z0-9_-]{32,}\b/],
   ['Chave privada PEM', /-----BEGIN (?:ENCRYPTED |RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/],
-  ['URL com usuário e senha', /\b(?:postgres(?:ql)?|mysql|redis|amqps?|https?):\/\/[^\s:/@"'<>]+:[^\s/@$"'<>]+@[^\s/"'<>]+/i],
+  ['URL com usuário e senha', /\b(?:postgres(?:ql)?|mysql|redis|amqps?|https?):\/\/[^\s:/@"'<>\x00-\x1f\x7f\ufffd]+:[^\s/@$"'<>\x00-\x1f\x7f\ufffd]+@(?:[a-z0-9.-]+|\[[a-f0-9:]+\])/i],
 ];
 let total = 0;
 let failures = 0;

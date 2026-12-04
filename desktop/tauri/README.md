@@ -1,6 +1,8 @@
 # 7x Intelligence — Windows (Tauri 2)
 
-A interface usa React, TypeScript e o CSS do [design aprovado](../design/app7x.html). O Rust autentica o usuário no mesmo backend do 7x e limita as operações aos endpoints usados pelo desktop. O código e o deploy da VPS são independentes deste build.
+A interface usa React, TypeScript e o CSS do [design aprovado](../design/app7x.html). O [demo do Cérebro](../design/brain-demo.html) é a referência dessa aba. O build extrai a geometria e o CSS da demonstração. Os modos, contagens, medidores e evidências no app vêm do feed autenticado. O Rust autentica o usuário no mesmo backend do 7x e limita as operações aos endpoints usados pelo desktop.
+
+A agenda, os encerrados, o Cérebro e o Fixers exibem partidas vinculadas à Polymarket. Cito e Polymarket chegam pelos coletores da VPS e pelo canal autenticado de eventos, com polling de reserva. Os preços exibidos na sala são do livro da Polymarket.
 
 ## Pré-requisitos
 
@@ -39,3 +41,5 @@ node scripts/scan.mjs src-tauri\target\release\bundle\nsis\<instalador.exe>
 ```
 
 Os testes cobrem a normalização de odds, cálculo de acerto e histórico de resultados. O comparativo de interface deve usar o mesmo viewport e os mesmos dados dos dois lados. Valide instalação, login, reabertura com sessão lembrada, logout e desinstalação no Windows antes de remover os arquivos C# ou publicar o updater.
+
+`npm run test:visual` usa o Edge instalado para navegar nas seis abas, gerar comparativos estruturais e verificar, com dados isolados de teste, os selos do Cérebro e a exclusão de round e economia no pré-jogo.

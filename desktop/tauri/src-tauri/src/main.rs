@@ -3,10 +3,20 @@
 mod api;
 mod vault;
 
-use api::{Backend, Snapshot};
+use api::{Backend, LiveEvent, Snapshot};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_updater::UpdaterExt;
+
+#[derive(Default)]
+struct LiveTask(std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>);
+
+impl LiveTask {
+    fn stop(&self) -> Result<(), String> {
+        if let Some(task) = self.0.lock().map_err(|_| "Canal ocupado.")?.take() { task.abort(); }
+        Ok(())
+    }
+}
 
 fn cache(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map(|p| p.join("snapshot.dpapi"))
@@ -59,7 +69,40 @@ async fn add_elite(state: State<'_, Backend>, address: String, note: String) -> 
 
 #[tauri::command]
 async fn sign_out(state: State<'_, Backend>, app: AppHandle) -> Result<(), String> {
+    app.state::<LiveTask>().stop()?;
     state.sign_out(&cache(&app)?).await
+}
+
+#[tauri::command]
+async fn live_board(state: State<'_, Backend>) -> Result<serde_json::Value, String> {
+    state.live_board().await
+}
+
+#[tauri::command]
+async fn integrity_detail(state: State<'_, Backend>, id: String) -> Result<serde_json::Value, String> {
+    let id = uuid::Uuid::parse_str(&id).map_err(|_| "Partida inválida.")?;
+    state.integrity(id).await
+}
+
+#[tauri::command]
+fn start_events(app: AppHandle, channel: tauri::ipc::Channel<LiveEvent>) -> Result<(), String> {
+    let state = app.state::<LiveTask>();
+    let worker = app.clone();
+    let mut slot = state.0.lock().map_err(|_| "Canal ocupado.")?;
+    if let Some(task) = slot.take() { task.abort(); }
+    *slot = Some(tauri::async_runtime::spawn(async move {
+        loop {
+            let state = worker.state::<Backend>();
+            if state.events(&channel).await.is_err() && channel.send(LiveEvent::Offline).is_err() { break; }
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+    }));
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_events(state: State<'_, LiveTask>) -> Result<(), String> {
+    state.stop()
 }
 
 #[tauri::command]
@@ -72,6 +115,9 @@ async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
 
 #[tauri::command]
 async fn apply_update(app: AppHandle) -> Result<(), String> {
+    if !app.config().plugins.0.contains_key("updater") {
+        return Err("Esta build não tem um canal de atualização.".into());
+    }
     let updater = app.updater().map_err(|_| "Atualizador indisponível.")?;
     let update = updater.check().await.map_err(|_| "Não foi possível consultar a atualização.")?
         .ok_or_else(|| "O app está atualizado.".to_string())?;
@@ -81,10 +127,13 @@ async fn apply_update(app: AppHandle) -> Result<(), String> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let signed_channel = context.config().plugins.0.contains_key("updater");
+    let app = tauri::Builder::default()
         .manage(Backend::new())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![saved_account, sign_in, resume, snapshot, match_room, watch_match, room_streams, add_elite, sign_out, check_update, apply_update])
-        .run(tauri::generate_context!())
+        .manage(LiveTask::default())
+        .invoke_handler(tauri::generate_handler![saved_account, sign_in, resume, snapshot, match_room, watch_match, room_streams, add_elite, sign_out, live_board, integrity_detail, start_events, stop_events, check_update, apply_update]);
+    let app = if signed_channel { app.plugin(tauri_plugin_updater::Builder::new().build()) } else { app };
+    app.run(context)
         .expect("Não foi possível abrir o 7x Intelligence");
 }

@@ -2,9 +2,11 @@
 
 ## Implementação Tauri 2
 
-O port em `desktop/tauri` usa React e TypeScript para a interface e Rust para login, autorização, polling e operações permitidas. Os dados chegam pelos endpoints HTTPS já usados pelo WinForms. `design.mjs` extrai do HTML aprovado o CSS, o markup e a animação do Cérebro e gera uma versão isolada da sala a partir do HTML original. A sala recebe apenas dados da partida pelo bridge com a janela React.
+O port em `desktop/tauri` usa React e TypeScript para a interface e Rust para login, autorização, polling e operações permitidas. Os dados chegam pelos endpoints HTTPS já usados pelo WinForms. `design.mjs` extrai o CSS e o markup do HTML aprovado, as rotinas de desenho de `brain-demo.html` e uma versão isolada da sala a partir do HTML original. A sala recebe apenas dados da partida pelo bridge com a janela React. O Cérebro acende as fontes conforme o modo do registro e apresenta as evidências do feed.
 
 No Windows, o `keyring` lê e grava bytes UTF-8 no mesmo alvo `7x Intelligence/session`. O cache usa DPAPI do usuário, vincula a cópia à conta e é limpo no logout. O renderer recebe dados e o e-mail da sessão, enquanto o Rust mantém os tokens. O updater Tauri usa o feed de releases configurado no build assinado. O instalador NSIS é por usuário e embute o bootstrapper do WebView2.
+
+Os WebSockets da Cito e da Polymarket terminam nos coletores existentes da VPS. O cliente recebe o placar via `/events`, atualiza as odds ao receber um evento do livro de ofertas e usa polling como reserva. Agenda e encerrados vêm de consultas com vínculo verificado à Polymarket. O cliente cruza essa mesma lista com os feeds do Bot 7x e do motor de integridade. A análise detalhada do Fix usa o endpoint autenticado já utilizado pelo WinForms.
 
 O código C# e o backend permanecem no repositório enquanto a paridade e o ciclo de instalação, sessão e desinstalação são validados. O [guia do port](../../desktop/tauri/README.md) lista o estado das verificações.
 

@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import parse, { attributesToProps, domToReact, type DOMNode, type Element, type HTMLReactParserOptions } from 'html-react-parser';
 import { markup } from './reference';
-import { logo, mode, money, number, obj, odds, pair, rows, str, time, winRate, type Row, type Snapshot } from './data';
+import { logo, mode, money, number, obj, odds, pair, rows, str, time, verifiedIds, winRate, type Row, type Snapshot } from './data';
 import { EquityChart } from './Chart';
 import { Brain } from './Brain';
 
 type View = 'live' | 'brain' | 'res' | 'fix' | 'ops' | 'cfg';
 const sections: View[] = ['live', 'brain', 'res', 'fix', 'ops', 'cfg'];
 const Empty = ({ children = 'Sem dados disponíveis.' }: { children?: ReactNode }) => <div className="lvempty port-empty">{children}</div>;
-const matchId = (row: Row) => str(row.id ?? row.match_id, '');
+const matchId = (row: Row) => str(row.id ?? row.match_id ?? row.matchId, '');
 const same = (a: Row, b: Row) => matchId(a) !== '' && matchId(a) === matchId(b);
 const sideLogo = (row: Row, side: number, size = 26) => {
   const url = logo(row['logo' + side]);
@@ -26,8 +26,8 @@ function windowStart(period: string) {
   return period === 'ontem' ? [start - 86400000, start] : [start - (Math.max(1, Number(period) || 1) - 1) * 86400000, Date.now() + 1];
 }
 
-export function Board({ data, account, error, reload, signOut, update, installUpdate }:
-  { data: Snapshot; account: string; error: string; reload: () => void; signOut: () => void;
+export function Board({ data, account, error, connected, reload, signOut, update, installUpdate }:
+  { data: Snapshot; account: string; error: string; connected: boolean; reload: () => void; signOut: () => void;
     update: string; installUpdate: () => void }) {
   const [view, navigate] = useState<View>('live');
   const [status, setStatus] = useState('all');
@@ -39,6 +39,7 @@ export function Board({ data, account, error, reload, signOut, update, installUp
   const [filter, setFilter] = useState('all');
   const [chosen, setChosen] = useState<Row>();
   const [fixChosen, setFixChosen] = useState<Row>();
+  const [fixDetail, setFixDetail] = useState<{ id: string; value: Row; error: string }>();
   const [room, setRoom] = useState<Row>();
   const [adding, setAdding] = useState(false);
   const [address, setAddress] = useState('');
@@ -46,12 +47,14 @@ export function Board({ data, account, error, reload, signOut, update, installUp
   const [actionError, setActionError] = useState('');
   const [showNotices, setNotices] = useState(false);
   const [saving, setSaving] = useState(false);
-  const board = data.live ?? [];
-  const finished: Row[] = (data.finished ?? []).map(row => ({ ...row, status: 'finished' }));
+  const linked = new Map((data.markets ?? []).map(row => [matchId(row), row]));
+  const board = (data.live ?? []).map(row => ({...linked.get(matchId(row)),...row}));
+  const finished: Row[] = (data.markets ?? []).filter(row => row.status === 'finished').map(row => ({ ...row, scheduled_at: row.at ?? row.scheduled_at }));
+  const verified = verifiedIds(data);
   const all = [...board.filter(r => r.status !== 'finished'), ...finished];
   const results = data.results ?? [];
-  const mind = data.mind ?? [];
-  const fixes = data.fix ?? [];
+  const mind = (data.mind ?? []).filter(row => verified.has(matchId(row)));
+  const fixes = (data.fix ?? []).filter(row => verified.has(matchId(row)));
   const elite = data.elite ?? [];
   const ranks = data.ranks ?? [];
   const [after, before] = windowStart(period);
@@ -67,8 +70,9 @@ export function Board({ data, account, error, reload, signOut, update, installUp
   const matches = all.filter(row => (status === 'all' || row.status === status) &&
     (!tour || row.tournament === tour) && (!top || [1, 2].some(side => (rank(row, side, ranks) ?? Infinity) <= 30)) &&
     (!query || [...pair(row), str(row.tournament)].join(' ').toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR'))));
-  const decisions = chosen ? mind.filter(row => same(row, chosen)) : [];
   const selectedFix = fixes.find(row => fixChosen && same(row, fixChosen)) ?? fixes[0];
+  const fixId = selectedFix ? matchId(selectedFix) : '';
+  const detail = fixDetail?.id === fixId ? fixDetail?.value ?? {} : {};
   const fixRows = fixes.filter(row => filter === 'all' || (filter === 'live' ? row.status === 'live' : (number(obj(row.fix ?? row.integrity).score ?? row.score) ?? 0) >= 35));
   const tours = [...new Set(all.map(row => str(row.tournament, '')).filter(Boolean))];
   const watch = (row: Row) => {
@@ -93,6 +97,24 @@ export function Board({ data, account, error, reload, signOut, update, installUp
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+
+  useEffect(() => {
+    if (view !== 'fix' || !fixId || !account) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const value = await invoke<Row>('integrity_detail', { id: fixId });
+        if (active) setFixDetail({ id: fixId, value, error: '' });
+      } catch (e) {
+        if (active) setFixDetail(previous => ({ id: fixId, value: previous?.id === fixId ? previous.value : {}, error: String(e) }));
+      } finally {
+        if (active) timer = setTimeout(load, 7000);
+      }
+    }
+    void load();
+    return () => { active = false; clearTimeout(timer); };
+  }, [view, fixId, account]);
 
   async function add(value = address) {
     const normalized = value.trim();
@@ -152,15 +174,6 @@ export function Board({ data, account, error, reload, signOut, update, installUp
     lvfin: cards(byStatus('finished').slice(0, 10), 'finished'),
     lvfn: byStatus('finished').length,
     bnow: mind.length ? <><b>{pair(mind[0]).join(' × ')}</b><div className="sub">{str(mind[0].category)}</div></> : <Empty />,
-    hcount: mind.length,
-    fun: [...new Set(mind.map(row => str(row.category)))].map(key => <div className="fr" key={key}><span>{key.replaceAll('_', ' ')}</span> <b>{mind.filter(row => row.category === key).length}</b></div>),
-    feed: mind.length ? [...new Map(mind.map(row => [matchId(row), row])).values()].map(row =>
-      <button key={matchId(row)} className="port-match" onClick={() => setChosen(row)}>{pair(row).join(' × ')} <small>{group(row.mode)}</small></button>) : <Empty />,
-    hmode: decisions.length ? group(decisions[0].mode) : 'observando',
-    mhead: chosen ? <div className="mh">{sideLogo(chosen, 1)}<b>{pair(chosen).join(' × ')}</b>{sideLogo(chosen, 2)}</div> : null,
-    pick: decisions.map((row, i) => <span key={i} className="chip">{group(row.mode)}</span>),
-    term: decisions.length ? decisions.map((row, i) => <p key={i}>{str(row.reason ?? obj(row.details).reason)}</p>) : <Empty>Selecione uma partida para ver as evidências.</Empty>,
-    stamp: null,
     rpnl: money.format(pnl),
     rst: <><span>{settled.length} fechados</span><span>Acerto <b>{stats.rate === null ? '—' : Math.round(stats.rate * 100) + '%'}</b> · {stats.wins}/{stats.total}</span></>,
     rnote: 'Resultados das entradas do 7x em modo papel.',
@@ -168,9 +181,28 @@ export function Board({ data, account, error, reload, signOut, update, installUp
       <tr><td colSpan={5}><Empty>Nenhum palpite neste período.</Empty></td></tr>,
     fxn: fixRows.length + ' partidas',
     fxlist: fixRows.length ? fixRows.map(row => <button className="port-match" key={matchId(row)} onClick={() => setFixChosen(row)}>{pair(row).join(' × ')}<small>{str(row.status)} · {strScore(obj(row.fix).score ?? row.score)}</small></button>) : <Empty />,
-    fxc: selectedFix ? <><div className="ph">{pair(selectedFix).join(' × ')}</div><div className="rnote">{str(obj(selectedFix.fix).level ?? selectedFix.level)} · {strScore(obj(selectedFix.fix).score ?? selectedFix.score)}</div>
-      {rows(selectedFix.markets).map((market, index) => <div className="iw" key={index}>{str(market.market_name ?? market.name)} · {odds(market.odds1)} × {odds(market.odds2)}</div>)}</> : <Empty />,
-    fxr: selectedFix ? <><div className="ph">Carteiras</div>{rows(selectedFix.wallets).map((w, i) => <div className="iw" key={i}>{str(w.address)} · {str(w.outcome)} · {number(w.value_usd) === null ? '—' : money.format(number(w.value_usd)!)}</div>)}</> : <Empty />,
+    fxc: selectedFix ? <>
+      <div className="ph">{sideLogo(selectedFix,1)} {pair(selectedFix).join(' × ')} {sideLogo(selectedFix,2)}</div>
+      <div className="rnote">{str(obj(selectedFix.fix).level ?? selectedFix.level)} · {strScore(obj(selectedFix.fix).score ?? selectedFix.score)} pts</div>
+      <div className="ph">Resumo do 7x</div>
+      {rows(obj(selectedFix.fix).reasons).map((item,i) => <div className="sm" key={i}><b>{strScore(item.points)}</b> {str(item.text)}</div>)}
+      <div className="ph">Dinheiro por mercado</div>
+      {rows(detail.byMarket).map((market,index) => {
+        const a=number(market.A), b=number(market.B);
+        const share=a !== null && b !== null && a+b > 0 ? 100*a/(a+b) : null;
+        return <div className="sm" key={index}>{str(market.label)}<div>{a===null?'—':money.format(a)} × {b===null?'—':money.format(b)}</div>
+          {share!==null && <div className="bar"><i style={{display:'block',width:share+'%',height:4,background:'var(--cy)'}} /></div>}</div>;
+      })}
+      {rows(detail.steps).length > 0 && <><div className="ph">Como o 7x pensou</div>
+        {rows(detail.steps).map((step,i) => <div className="sm" key={i}><b>{str(step.title)}</b><p>{str(step.text)}</p></div>)}</>}
+      {!fixDetail && account && <Empty>Carregando análise…</Empty>}
+      {fixDetail?.id === fixId && fixDetail.error && <Empty>{fixDetail.error}</Empty>}
+    </> : <Empty />,
+    fxr: selectedFix ? <>
+      <FixWallets title="Comprando agora" wallets={rows(detail.lastEvents)}/>
+      <FixWallets title="Carteiras elite" wallets={rows(detail.eliteWallets)}/>
+      <FixWallets title="Maiores carteiras" wallets={rows(detail.topWallets)}/>
+    </> : <Empty />,
     ecount: elite.length + ' monitoradas',
     elist: elite.length ? elite.map(row => <div className="iw" key={str(row.address)}><div className="av" /> <div><b>{str(row.note, 'Carteira')}</b><div className="sub">{str(row.address)}</div></div></div>) : <Empty />,
     slist: (data.similar ?? []).length ? data.similar.map(row => <div key={str(row.address)} className="iw"><div className="av" /><div><b>{str(row.alias, 'Carteira')}</b><div className="sub">{str(row.address)}</div></div><button className="ibtn" disabled={saving} onClick={() => void add(str(row.address, ''))}>Adicionar</button></div>) : <Empty />,
@@ -185,6 +217,8 @@ export function Board({ data, account, error, reload, signOut, update, installUp
     const children = () => domToReact(element.children as DOMNode[], options);
     if (element.name === 'section' && a.id?.startsWith('v-')) {
       const target = a.id.slice(2);
+      if (target === 'brain') return <section className={'view brain-view' + (view === 'brain' ? ' on' : '')} id={a.id}>
+        {view === 'brain' && <Brain decisions={mind} board={board} selection={chosen}/>}</section>;
       return <section className={'view' + (view === target ? ' on' : '')} id={a.id}>{view === target ? children() : null}</section>;
     }
     if (a['data-v'] && sections.includes(a['data-v'] as View)) {
@@ -193,7 +227,7 @@ export function Board({ data, account, error, reload, signOut, update, installUp
         onClick={() => { setRoom(undefined); navigate(target); }} onKeyDown={e => { if (e.key === 'Enter') { setRoom(undefined); navigate(target); } }}>{children()}</div>;
     }
     if (a.class === 'bd' && element.parent && 'attribs' in element.parent && (element.parent as Element).attribs['data-v'] === 'live') return <span className="bd">{liveCount}</span>;
-    if (a.class === 'sfoot') return <div className="sfoot"><b><span className="pulse" />{!account ? 'Prévia' : error ? 'Dados em cache' : data.live ? '7x conectado' : 'Conectando…'}</b><small>modo papel</small></div>;
+    if (a.class === 'sfoot') return <div className="sfoot"><b><span className="pulse" />{!account ? 'Prévia' : error ? 'Dados em cache' : connected ? 'Tempo real conectado' : data.live ? 'Consulta automática à VPS' : 'Conectando…'}</b><small>modo papel</small></div>;
     if (a.class === 'me') return <button className="me" onClick={() => navigate('cfg')} title={account}><b>7x</b>Conta</button>;
     if (a.class === 'ib') {
       const notice = element.children.some(child => child.type === 'tag' && child.name === 'i');
@@ -208,7 +242,6 @@ export function Board({ data, account, error, reload, signOut, update, installUp
     if (a.id === 'rtabs') return <div {...attributesToProps(a)}>{children()}<select aria-label="Modo" value={resultMode} onChange={e => setResultMode(e.target.value)}>
       <option value="all">Todos</option><option value="pre_match">Pré-match</option><option value="live">Ao vivo</option><option value="fix">Fix</option></select></div>;
     if (a.id === 'rsvg') return <EquityChart data={settled} />;
-    if (a.id === 'brain') return <Brain decisions={decisions} />;
     if (a.id === 'addBtn' || a.id === 'icancel') return <button {...attributesToProps(a)} onClick={() => { setAdding(!adding); setActionError(''); }}>{children()}</button>;
     if (a.id === 'iok') return <button {...attributesToProps(a)} disabled={saving} onClick={() => void add()}>{children()}</button>;
     if (a.id === 'iaddr' || a.id === 'iname') return <input {...attributesToProps(a)} value={a.id === 'iaddr' ? address : note} onChange={e => (a.id === 'iaddr' ? setAddress : setNote)(e.currentTarget.value)} />;
@@ -227,6 +260,17 @@ export function Board({ data, account, error, reload, signOut, update, installUp
 }
 
 function strScore(value: unknown) { return number(value)?.toString() ?? '—'; }
+
+function FixWallets({title, wallets}:{ title: string; wallets: Row[] }) {
+  return <><div className="ph">{title}</div>{wallets.length ? wallets.map((wallet,i) => {
+    const address=str(wallet.address ?? wallet.wallet);
+    const amount=number(wallet.usd);
+    return <div className="ew" key={i}><div className="r">
+      {/^0x[0-9a-f]{40}$/i.test(address) ?
+        <a href={'https://polymarket.com/profile/'+address} target="_blank" rel="noreferrer">{str(wallet.alias,address.slice(0,8)+'…'+address.slice(-4))}</a> : <span>{str(wallet.alias,address)}</span>}
+      <b>{amount===null?'—':money.format(amount)}</b></div><div className="s">{[wallet.kind,wallet.market,wallet.side??wallet.holding].filter(Boolean).join(' · ')}</div></div>;
+  }) : <Empty />}</>;
+}
 
 function Room({ initial, close }: { initial: Row; close: () => void }) {
   const id = matchId(initial);

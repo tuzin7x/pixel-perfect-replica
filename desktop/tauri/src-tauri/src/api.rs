@@ -10,7 +10,7 @@ pub const ORIGIN: &str = "https://7x.70-34-199-35.sslip.io/";
 const APPROVAL: &str = "rest/v1/account_approvals?select=status&limit=1";
 const DATASETS: &[(&str, &str)] = &[
     ("live", "rpc/sevenx_cito_match_board"),
-    ("finished", "rpc/sevenx_cito_recent_results"),
+    ("markets", "rpc/sevenx_bot_result_matches?p_market=true"),
     ("mind", "rpc/sevenx_bot_app_feed"),
     ("fix", "rpc/sevenx_integrity_board"),
     ("results", "rpc/sevenx_bot_dashboard"),
@@ -46,6 +46,33 @@ pub struct Backend {
     client: Client,
     session: Mutex<Option<Session>>,
     snapshot_lock: Mutex<()>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LiveEvent {
+    Ready,
+    Offline,
+    Quotes,
+    Change,
+    Frame { patch: Value },
+}
+
+fn live_event(kind: &str, data: &str) -> Option<LiveEvent> {
+    match (kind, data) {
+        ("ready", _) => Some(LiveEvent::Ready),
+        ("change", "cito_live_odds") => Some(LiveEvent::Quotes),
+        ("change", "matches" | "cito_polymarket_scope" | "fix_snapshots" | "sevenx_bot_decisions" | "wallet_trades" | "elite_wallets" | "shared_cache") => Some(LiveEvent::Change),
+        ("match", data) if data.len() <= 16_000 => {
+            let payload: Value = serde_json::from_str(data).ok()?;
+            uuid::Uuid::parse_str(payload["id"].as_str()?).ok()?;
+            let keys = ["id", "status", "map_name", "current_round", "round1", "round2", "bomb_planted",
+                "captured_at", "map_seen_at", "round_clock", "round_clock_at", "bomb_detail", "players_at", "players"];
+            let patch = keys.into_iter().filter_map(|key| payload.get(key).map(|value| (key.to_string(), value.clone()))).collect();
+            Some(LiveEvent::Frame { patch: Value::Object(patch) })
+        }
+        _ => None,
+    }
 }
 
 impl Backend {
@@ -184,6 +211,52 @@ impl Backend {
         Ok(detail)
     }
 
+    pub async fn live_board(&self) -> Result<Value, String> {
+        let (_, token) = self.active().await?;
+        self.send(Method::GET, "rest/v1/rpc/sevenx_cito_match_board", Some(&token), None).await
+    }
+
+    pub async fn integrity(&self, id: uuid::Uuid) -> Result<Value, String> {
+        let (_, token) = self.active().await?;
+        let result = self.send(Method::GET, &format!("rest/v1/rpc/sevenx_integrity_decision?p_match={id}"), Some(&token), None).await?;
+        Ok(result.get(0).cloned().unwrap_or_else(|| json!({})))
+    }
+
+    pub async fn events(&self, channel: &tauri::ipc::Channel<LiveEvent>) -> Result<(), String> {
+        let (_, token) = self.active().await?;
+        let mut stream = self.client.get(format!("{ORIGIN}events")).bearer_auth(token)
+            .header(reqwest::header::ACCEPT, "text/event-stream")
+            .timeout(Duration::from_secs(200)).send().await.map_err(|_| "Canal ao vivo indisponível.")?;
+        let mime = stream.headers().get(reqwest::header::CONTENT_TYPE).and_then(|value| value.to_str().ok());
+        if !stream.status().is_success() || !mime.is_some_and(|mime| mime.starts_with("text/event-stream")) {
+            return Err("Canal ao vivo indisponível.".into());
+        }
+        let mut line = Vec::new();
+        let mut kind = String::new();
+        let mut data = String::new();
+        while let Some(chunk) = stream.chunk().await.map_err(|_| "Canal ao vivo interrompido.")? {
+            for &byte in chunk.iter() {
+                if byte != b'\n' {
+                    if line.len() == 32_768 { return Err("Evento ao vivo acima do limite.".into()); }
+                    line.push(byte);
+                    continue;
+                }
+                let text = std::str::from_utf8(&line).unwrap_or_default().trim_end_matches('\r');
+                if text.is_empty() {
+                    if let Some(event) = live_event(&kind, &data) { channel.send(event).map_err(|_| "Janela fechada.")?; }
+                    kind.clear();
+                    data.clear();
+                } else if let Some(value) = text.strip_prefix("event: ") {
+                    kind = value.to_owned();
+                } else if let Some(value) = text.strip_prefix("data: ") {
+                    data = value.to_owned();
+                }
+                line.clear();
+            }
+        }
+        Ok(())
+    }
+
     pub async fn watch(&self, id: uuid::Uuid) -> Result<(), String> {
         let (_, token) = self.active().await?;
         self.send(Method::POST, "rest/v1/rpc/sevenx_cito_watch_fixture", Some(&token), Some(json!({"fixture": id.to_string()}))).await?;
@@ -219,5 +292,20 @@ impl Backend {
             let _ = self.send(Method::POST, "auth/v1/logout?scope=local", Some(&s.access), None).await;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{live_event, LiveEvent};
+
+    #[test]
+    fn live_channel_ignores_unknown_datasets_and_fields() {
+        assert_eq!(live_event("change", "sevenx_bot_calls"), None);
+        assert_eq!(live_event("change", "cito_live_odds"), Some(LiveEvent::Quotes));
+        let event = live_event("match", r#"{"id":"cdae307b-2975-4fdc-9216-66bc29ffcd8b","round1":7,"private_field":"ignored"}"#);
+        let Some(LiveEvent::Frame { patch }) = event else { panic!("Delta inválido") };
+        assert_eq!(patch["round1"], 7);
+        assert!(patch.get("private_field").is_none());
     }
 }

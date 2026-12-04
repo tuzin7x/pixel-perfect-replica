@@ -9,4 +9,5 @@ src-tauri/gen/
 src/approved.css
 src/approved-markup.html
 src/approved-canvas.js
+src/approved-brain.css
 public/room/
