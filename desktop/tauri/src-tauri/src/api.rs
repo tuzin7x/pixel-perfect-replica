@@ -186,6 +186,7 @@ impl Backend {
         for item in ordered {
             match item {
                 Some((key, Ok(Value::Array(data)))) => { snapshot.data.insert(key, data); }
+                Some((key, Ok(v @ Value::Object(_)))) => { snapshot.data.insert(key, vec![v]); }
                 Some((_, Err(message))) if message == "Sua conta não tem acesso a esta área." || message == "Sessão inválida. Entre novamente." => {
                     crate::vault::clear_cache(cache)?;
                     return Err(message);

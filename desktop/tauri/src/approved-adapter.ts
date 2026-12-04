@@ -135,7 +135,7 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
         top: rows(sd.top).map(h => ({ wallet: str(h.wallet, ''), alias: h.alias ?? null, usd: number(h.usd) ?? 0 })).filter(h => h.wallet).slice(0, 10) })) })).filter(m => m.sides.length),
       steps: rows(d.steps).map(s => ({ n: number(s.n) ?? 0, title: str(s.title, ''), text: str(s.text, ''), verdict: str(s.verdict, 'normal') })),
       ser: [], mv: [], po: number(d.priceOpenA ?? f.openA) ?? 0.5, pn: number(d.priceNowA) ?? number(d.priceOpenA ?? f.openA) ?? 0.5 };
-  }).filter(x => x.id && x.a && x.b);
+  }).filter(x => x.id && x.a && x.b).sort((x, y) => (Number((y.fix as Row)?.score) || 0) - (Number((x.fix as Row)?.score) || 0));
 
   // ---- Resultados (papel): fechadas e abertas.
   const closed = results.filter(r => r.state !== 'open' && number(r.profit) !== null && ms(r.closed_at));
@@ -147,12 +147,13 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
   const BOT0 = opened.length ? new Date(Math.min(...opened)).toISOString() : null;
 
   // ---- Insiders: elite e sugestões (se o snapshot trouxer).
-  const simv = (data.similar && !Array.isArray(data.similar) ? data.similar : {}) as Row;
+  const sim0 = Array.isArray(data.similar) && data.similar.length === 1 && (data.similar[0] as Row)?.rows ? data.similar[0] : data.similar;
+  const simv = (sim0 && !Array.isArray(sim0) ? sim0 : {}) as Row;
   const est = (simv.elites ?? {}) as Record<string, Row>;
   const ELITE = rows(data.elite).map(w => { const a = str(w.address ?? w.wallet, '').toLowerCase(); const e = est[a] ?? {};
-    return { a, n: str(w.alias ?? w.note ?? w.name, 'Carteira anônima').split(' (')[0], tr: number(e.n ?? w.trades) ?? 0, vol: number(e.vol) ?? 0,
+    return { a, n: str(w.alias ?? w.note ?? w.name, 'Carteira anônima').split(' (')[0], tr: number(e.n ?? w.trades) ?? 0, vol: number(e.vol) ?? 0, n7: number(e.n7) ?? 0, vol7: number(e.vol7) ?? 0, days7: rows(e.days7).map(d => String(d)), w: number(e.w) ?? 0, l: number(e.l) ?? 0,
       last: iso(e.last ?? w.last_trade_at ?? w.created_at) || null }; }).filter(w => /^0x[0-9a-f]{40}$/.test(w.a));
-  const SUG = rows(simv.rows ?? (Array.isArray(data.similar) ? data.similar : [])).map(s => ({ address: str(s.address, '').toLowerCase(), alias: s.alias ?? null,
+  const SUG = rows(simv.rows ?? (Array.isArray(sim0) ? sim0 : [])).map(s => ({ address: str(s.address, '').toLowerCase(), alias: s.alias ?? null,
     score: number(s.score) ?? 0, elite: str(s.elite, '—'), n: number(s.n) ?? 0, vol: number(s.vol) ?? 0, avg: number(s.avg) ?? 0, eavg: number(s.eavg) ?? 0,
     wr: number(s.wr), ewr: number(s.ewr), res: number(s.res) ?? 0, vs: number(s.vs) ?? 0, ws: number(s.ws), ts: number(s.ts) ?? 0, shared: number(s.shared) ?? 0,
     tours: str(s.tours, ''), last: iso(s.last) || null, who: str(s.elite, '—'), toks: 1, lag: 0, usd: number(s.vol) ?? 0 })).filter(s => /^0x[0-9a-f]{40}$/.test(s.address) && s.score >= 65)

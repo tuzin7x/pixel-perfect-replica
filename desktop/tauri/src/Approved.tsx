@@ -59,10 +59,15 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
     return () => { alive = false; clearInterval(t); };
   }, [(data.live ?? []).filter(r => r.status === 'live').map(r => r.id).join()]);
 
-  const doc = useMemo(() => {
-    if (!Object.keys(data).length) return '';
-    return buildDocument(sanitize(adapt(data, detail, Date.now(), rooms)));
-  }, [data, detail, rooms]);
+  const model = useMemo(() => Object.keys(data).length ? sanitize(adapt(data, detail, Date.now(), rooms)) : null, [data, detail, rooms]);
+  const doc = useMemo(() => model ? buildDocument(model) : '', [model]);
+
+  // Sala aberta bloqueia a troca de documento: manda só os dados da sala para o frame atual (log, relógio, placar ao vivo).
+  useEffect(() => {
+    const m = model as unknown as { ROOM?: { R?: unknown[] }; C?: unknown[] } | null;
+    if (!m?.ROOM) return;
+    frames[shown].current?.contentWindow?.postMessage({ type: '7x-room', R: m.ROOM.R ?? [], C: m.C ?? [] }, '*');
+  }, [model, shown]);
 
   // Troca de documento: espera a tela estar "livre" (sem digitação nem sala aberta) para não atrapalhar.
   useEffect(() => {
