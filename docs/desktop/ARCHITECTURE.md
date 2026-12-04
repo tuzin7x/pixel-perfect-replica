@@ -1,6 +1,14 @@
 # Arquitetura do app Windows 7x Intelligence
 
-## O que o app usa hoje (preservado)
+## Implementação Tauri 2
+
+O port em `desktop/tauri` usa React e TypeScript para a interface e Rust para login, autorização, polling e operações permitidas. Os dados chegam pelos endpoints HTTPS já usados pelo WinForms. `design.mjs` extrai do HTML aprovado o CSS, o markup e a animação do Cérebro e gera uma versão isolada da sala a partir do HTML original. A sala recebe apenas dados da partida pelo bridge com a janela React.
+
+No Windows, o `keyring` lê e grava bytes UTF-8 no mesmo alvo `7x Intelligence/session`. O cache usa DPAPI do usuário, vincula a cópia à conta e é limpo no logout. O renderer recebe dados e o e-mail da sessão, enquanto o Rust mantém os tokens. O updater Tauri usa o feed de releases configurado no build assinado. O instalador NSIS é por usuário e embute o bootstrapper do WebView2.
+
+O código C# e o backend permanecem no repositório enquanto a paridade e o ciclo de instalação, sessão e desinstalação são validados. O [guia do port](../../desktop/tauri/README.md) lista o estado das verificações.
+
+## Implementação C#
 
 | Camada | Tecnologia | Onde |
 |---|---|---|

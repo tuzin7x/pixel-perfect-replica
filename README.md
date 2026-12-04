@@ -2,6 +2,8 @@
 
 ## App para Windows
 
+O port para Tauri 2 está em [`desktop/tauri`](desktop/tauri/README.md). O [design aprovado](desktop/design/app7x.html) é a referência da interface. A migração do instalador e da sessão ainda precisa passar na validação Windows antes da retirada do C#.
+
 O aplicativo acompanha partidas de CS2 com mercado confirmado na Polymarket. Ele usa a API do 7x na VPS para login, agenda, histórico, alertas e análises. Consulte o [guia do app para Windows](desktop/windows/README.md) para instalar, atualizar ou compilar.
 
 | Área | O que mostra |
