@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contractProbability, exitValue, modelMapPrior, siblingMarket } from "./sevenx-markets";
+import { contractProbability, deathByScore, exitValue, modelMapPrior, siblingMarket } from "./sevenx-markets";
 import { parseEventMarkets } from "../polymarket/event-markets";
 
 describe("7x position management", () => {
@@ -24,13 +24,20 @@ describe("7x position management", () => {
     expect(contractProbability({kind:"series"},{...board,bestOf:5,map1})).toBeCloseTo(.7,4);
   });
   it("only sells a position on the verge of death, never to lock profit", () => {
-    const row={odds:2,bid:.18,depth:100,probability:.05,stakeCents:2000};
+    const row={odds:2,bid:.09,depth:200,probability:.01,stakeCents:2000};
     expect(exitValue(row)!.gain).toBeLessThan(0);
     expect(exitValue({...row,bid:.7,probability:.45})).toBeNull();
-    expect(exitValue({...row,bid:.36,probability:.15})).toBeNull();
-    expect(exitValue({...row,bid:.25,probability:.05})).toBeNull();
-    expect(exitValue({...row,bid:.18,probability:.12})).toBeNull();
+    expect(exitValue({...row,bid:.15,probability:.01})).toBeNull();
+    expect(exitValue({...row,probability:.08})).toBeNull();
     expect(exitValue({...row,depth:4})).toBeNull();
-    expect(exitValue({...row,bid:.08,probability:.07})).toBeNull();
+    const s={contract:{kind:"series"} as const,bestOf:3,slot:1 as const,series1:0,series2:1,round1:4,round2:12};
+    expect(deathByScore(s)).toBe(true);
+    expect(deathByScore({...s,round1:6})).toBe(false);
+    expect(deathByScore({...s,round2:11,round1:2})).toBe(false);
+    expect(deathByScore({...s,series2:0})).toBe(false);
+    expect(deathByScore({...s,slot:2,round1:12,round2:4,series1:1,series2:0})).toBe(true);
+    expect(deathByScore({...s,contract:{kind:"map",slot:2}})).toBe(true);
+    expect(deathByScore({...s,contract:{kind:"map",slot:3}})).toBe(false);
+    expect(deathByScore({...s,contract:{kind:"total",line:2.5}})).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ import { assessSevenXSignal, type SevenXEvidence, type SevenXMode } from "../src
 import { predictSevenXChallenger, type SportingFeatures } from "../src/lib/engine/sevenx-learning.ts";
 import { sevenxLiveMap } from "../src/lib/engine/sevenx-live-map.ts";
 import { seriesFromMaps } from "../src/lib/engine/live-win-prob.ts";
-import { contractProbability, modelMapPrior, seriesOutcome, siblingMarket, exitValue, type Contract, type Market } from "../src/lib/engine/sevenx-markets.ts";
+import { contractProbability, modelMapPrior, seriesOutcome, siblingMarket, exitValue, deathByScore, type Contract, type Market } from "../src/lib/engine/sevenx-markets.ts";
 import { parseEventMarkets } from "../src/lib/polymarket/event-markets.ts";
 import type { EnsembleModel } from "../src/lib/engine/ensemble.ts";
 import { marketFair1, MAX_DIVERGENCE, netAsk } from "../src/lib/engine/value-ledger.ts";
@@ -482,12 +482,15 @@ export async function runSevenXSignals(ids:string[]|null=null) {
       if(first===undefined||first===null)continue;
       const probability=p.teamSlot===1?first:1-first;
       const depth=confirmed!.bids.filter(row=>Number(row.price)===best.bid&&Number(row.size)>0).reduce((sum,row)=>sum+Number(row.size),0);
+      // Só vende com morte CERTA pelo placar ao vivo; odd alta sozinha nunca dispara venda.
+      const bestOf=Number(f.format?.toUpperCase().replace(/^BO/,""));
+      if(f.status!=="live"||!deathByScore({contract,bestOf,slot:p.teamSlot,series1:f.series1??NaN,series2:f.series2??NaN,round1:f.round1??NaN,round2:f.round2??NaN}))continue;
       const exit=exitValue({odds:p.odds,bid:best.bid,depth,probability,stakeCents:2000});
       if(!exit||1/best.bid>1000)continue;
       const current=await gamma(p.conditionId,true).catch(()=>null);
       if(!current||current.closed||current.acceptingOrders===false||Date.now()-pricedAt>20_000)continue;
       const evidence=[
-        `${p.market} → ${p.pick}. Aposta na beira da morte: venda para salvar parte da banca.`,
+        `${p.market} → ${p.pick}. Morte certa pelo placar (rival em match point com 7+ rounds de vantagem no mapa decisivo): venda para salvar parte da banca.`,
         `Venda líquida US$ ${(exit.proceeds/100).toFixed(2)}; manter tinha valor estimado de US$ ${(exit.hold/100).toFixed(2)} após reavaliar a chance em ${(probability*100).toFixed(1)}%.`,
         `Polymarket: compra a ${(best.bid*100).toFixed(1)}¢ com liquidez para toda a posição. ${f.status==="live"?`CitoAPI: ${f.map??"mapa atual"}, ${f.round1}–${f.round2}, round ${f.round}.`:"Antes do início da partida."}`];
       const sell:Closure={id:p.id,kind:"sell",recordedAt:Date.now(),exitOdds:1/best.bid,netReturnCents:exit.proceeds,evidence};

@@ -83,8 +83,20 @@ export function contractProbability(contract:Contract, board:Board):number|null 
 }
 
 /** Prefer a supported execution only when its net price exceeds the modeled value of holding. */
-export const DEATH_PROBABILITY=.10;
-export const DEATH_BID=.20;
+export const DEATH_PROBABILITY=.05;
+export const DEATH_BID=.10;
+/** Morte certa pelo PLACAR (não pela odd): o mapa atual decide a aposta, o rival está em match point
+ *  (12+ rounds) e a gente precisa de pelo menos 7 rounds seguidos só para ir à prorrogação. */
+export function deathByScore(input:{contract:Contract;bestOf:number;slot:1|2;series1:number;series2:number;round1:number;round2:number}){
+  const {contract,bestOf,slot,series1,series2,round1,round2}=input;
+  if(![bestOf,series1,series2,round1,round2].every(Number.isInteger))return false;
+  const [ourMaps,theirMaps]=slot===1?[series1,series2]:[series2,series1];
+  const [ours,theirs]=slot===1?[round1,round2]:[round2,round1];
+  const need=(bestOf+1)/2;
+  const deciding=contract.kind==="series"?theirMaps===need-1&&ourMaps<need:
+    contract.kind==="map"?contract.slot===series1+series2+1:false;
+  return deciding&&theirs>=12&&theirs-ours>=7;
+}
 export function exitValue(input:{odds:number;bid:number;depth:number;probability:number;stakeCents:number}) {
   const {odds,bid,depth,probability,stakeCents}=input;
   if(![odds,bid,depth,probability,stakeCents].every(Number.isFinite)||odds<=1||bid<=0||bid>=1||
