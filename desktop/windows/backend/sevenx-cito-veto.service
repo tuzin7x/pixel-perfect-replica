@@ -1,0 +1,22 @@
+[Unit]
+Description=7x Intelligence map and veto collection
+After=docker.service
+
+[Service]
+Type=oneshot
+User=7x-intelligence
+Group=7x-intelligence
+WorkingDirectory=/opt/7x-intelligence/releases/bot-observer-v1
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+LoadCredential=cito-key:/opt/7x-intelligence/native-platform/cito-key
+StateDirectory=sevenx-cito-veto
+StateDirectoryMode=0700
+ExecStart=/opt/7x-intelligence/bin/bun scripts/sevenx-cito-veto.ts
+TimeoutStartSec=150s
+MemoryMax=96M
+CPUQuota=20%
+Nice=14
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

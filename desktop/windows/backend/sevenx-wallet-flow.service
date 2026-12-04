@@ -1,0 +1,19 @@
+[Unit]
+Description=7x Intelligence Polymarket wallet collection
+After=docker.service
+
+[Service]
+Type=oneshot
+User=7x-intelligence
+Group=7x-intelligence
+WorkingDirectory=/opt/7x-intelligence/releases/65693ecc/7x-intelligence
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+ExecStart=/opt/7x-intelligence/bin/bun scripts/7x-vps-jobs.ts wallet
+TimeoutStartSec=45s
+MemoryMax=220M
+CPUQuota=33%
+Nice=12
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

@@ -1,0 +1,8 @@
+{
+  "identifier": "main",
+  "description": "Janela local principal. A API autenticada só é chamada pelos comandos restritos do aplicativo.",
+  "windows": [
+    "main"
+  ],
+  "permissions": []
+}

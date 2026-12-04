@@ -1,0 +1,10 @@
+[Unit]
+Description=7x Intelligence Polymarket wallet collection schedule
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=35s
+Unit=sevenx-wallet-flow.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=7x Intelligence simulated entry and settlement schedule
+
+[Timer]
+OnBootSec=55s
+OnUnitInactiveSec=60s
+AccuracySec=1s
+Unit=sevenx-bot-signals.service
+
+[Install]
+WantedBy=timers.target

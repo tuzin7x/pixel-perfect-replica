@@ -1,0 +1,28 @@
+[Unit]
+Description=7x Intelligence Telegram webhook
+After=network-online.target
+
+[Service]
+Type=simple
+User=7x-intelligence
+Group=7x-intelligence
+LoadCredential=telegram-token:/opt/7x-intelligence/native-platform/telegram-bot-token
+LoadCredential=pair-code:/opt/7x-intelligence/native-platform/telegram-pair-code
+LoadCredential=legacy-url:/opt/7x-intelligence/native-platform/telegram-legacy-webhook
+LoadCredential=bank-key:/opt/7x-intelligence/native-platform/telegram-bank-key
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+Environment=SEVENX_RESVG_PATH=/opt/7x-charts/node_modules/@resvg/resvg-js/index.js
+StateDirectory=sevenx-telegram
+StateDirectoryMode=0700
+ExecStart=/opt/7x-intelligence/bin/bun /opt/7x-intelligence/releases/bot-observer-v1/scripts/sevenx-telegram.ts
+Restart=on-failure
+RestartSec=5s
+MemoryMax=96M
+CPUQuota=20%
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+[Unit]
+Description=7x Intelligence train and score model challengers
+After=docker.service
+
+[Service]
+Type=oneshot
+User=7x-intelligence
+Group=7x-intelligence
+WorkingDirectory=/opt/7x-intelligence/releases/bot-observer-v1
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+ExecStart=/opt/7x-intelligence/bin/bun scripts/sevenx-bot-observe.ts --train
+TimeoutStartSec=120s
+MemoryMax=192M
+CPUQuota=35%
+Nice=15
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

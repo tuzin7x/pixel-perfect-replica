@@ -1,0 +1,11 @@
+[Unit]
+Description=7x Intelligence daily challenger evaluation
+
+[Timer]
+OnCalendar=*-*-* 06:35:00 UTC
+Persistent=true
+RandomizedDelaySec=3m
+Unit=sevenx-bot-train.service
+
+[Install]
+WantedBy=timers.target

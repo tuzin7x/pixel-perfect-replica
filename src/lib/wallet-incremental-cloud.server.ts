@@ -394,6 +394,7 @@ export function collectorLatencyByLane(traces: Trace[]) {
 export async function runWalletIncrementalCloud(
   baseDb: SupabaseClient<Database>,
   conditions: string[],
+  options: { nativeScope?: boolean } = {},
 ) {
   const db = baseDb as unknown as CloudDb;
   const started = Date.now();
@@ -431,7 +432,7 @@ export async function runWalletIncrementalCloud(
     const previous =
       raw == null ? null : validateWalletIncrementalCheckpoint(raw, scope, checkpointConfig);
     const newConditions = conditions.filter((id) => !previous?.markets[id]);
-    if (newConditions.length) {
+    if (newConditions.length && !options.nativeScope) {
       const { games, errors } = await loadActiveCs2Markets(7, started + budgetMs);
       if (errors.length || newConditions.some((id) => !games.some((game) => game.marketId === id)))
         throw new Error("incremental_unverified_cs2_conditions");
@@ -443,7 +444,8 @@ export async function runWalletIncrementalCloud(
     const controller = new WalletIncrementalController({
       scopeId: scope,
       conditionIds: [...new Set([...pending, ...conditions])],
-      config: { ...checkpointConfig, maxRoundMs: Math.max(1, started + budgetMs - Date.now()) },
+      config: { ...checkpointConfig, maxRequestsPerRound: options.nativeScope?16:checkpointConfig.maxRequestsPerRound,
+        maxRoundMs: Math.max(1, started + budgetMs - Date.now()) },
       store,
       sink: createSink(db, leaseId, trace, crossPageIssues),
       shouldFetch: (conditionId) => conditions.includes(conditionId),

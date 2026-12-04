@@ -1,0 +1,11 @@
+[Unit]
+Description=Agendamento 7x Intelligence (ml)
+
+[Timer]
+OnActiveSec=10min
+OnUnitInactiveSec=45min
+AccuracySec=30s
+Unit=sevenx-native-job@ml.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Agendamento 7x Intelligence (fix)
+
+[Timer]
+OnActiveSec=3min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Unit=sevenx-native-job@fix.service
+
+[Install]
+WantedBy=timers.target

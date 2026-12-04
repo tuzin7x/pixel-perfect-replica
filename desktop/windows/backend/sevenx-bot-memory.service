@@ -1,0 +1,7 @@
+[Unit]
+Description=7x bot memoria privada (todos mercados CS2) + palpites por jogo
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/7x-intelligence/sevenx_bot_memory.py
+ExecStartPost=/usr/bin/docker exec 7x-platform-db psql -X -At -U supabase_admin -d sevenx -c "select native_7x.refresh_bot_calls()"
+TimeoutStartSec=240

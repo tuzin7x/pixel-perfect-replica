@@ -14,6 +14,84 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_approvals: {
+        Row: {
+          decided_at: string | null
+          decided_by: string | null
+          email: string | null
+          fetched_at: string
+          requested_at: string
+          source_id: string
+          source_url: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          decided_at?: string | null
+          decided_by?: string | null
+          email?: string | null
+          fetched_at?: string
+          requested_at?: string
+          source_id?: string
+          source_url?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          decided_at?: string | null
+          decided_by?: string | null
+          email?: string | null
+          fetched_at?: string
+          requested_at?: string
+          source_id?: string
+          source_url?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      alert_deliveries: {
+        Row: {
+          alert_key: string
+          channel: string
+          detail: string | null
+          ok: boolean
+          sent_at: string
+        }
+        Insert: {
+          alert_key: string
+          channel: string
+          detail?: string | null
+          ok: boolean
+          sent_at?: string
+        }
+        Update: {
+          alert_key?: string
+          channel?: string
+          detail?: string | null
+          ok?: boolean
+          sent_at?: string
+        }
+        Relationships: []
+      }
+      alert_reads: {
+        Row: {
+          alert_key: string
+          read_at: string
+          user_id: string
+        }
+        Insert: {
+          alert_key: string
+          read_at?: string
+          user_id: string
+        }
+        Update: {
+          alert_key?: string
+          read_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       arena_coin_claims: {
         Row: {
           amount: number
@@ -1121,6 +1199,27 @@ export type Database = {
           },
         ]
       }
+      copytrade_settings: {
+        Row: {
+          polymarket_address: string | null
+          rules: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          polymarket_address?: string | null
+          rules?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          polymarket_address?: string | null
+          rules?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       data_sources: {
         Row: {
           base_url: string | null
@@ -1221,6 +1320,80 @@ export type Database = {
             columns: ["source_id"]
             isOneToOne: false
             referencedRelation: "data_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      elite_entries: {
+        Row: {
+          condition_id: string
+          created_at: string
+          entered_at: string
+          entry_key: string
+          fetched_at: string
+          id: string
+          market: string | null
+          match_id: string
+          outcome: string | null
+          pnl: number | null
+          price: number
+          rank_pnl: number | null
+          side: string | null
+          source_id: string
+          source_url: string
+          team: string | null
+          usd: number
+          username: string | null
+          wallet: string
+        }
+        Insert: {
+          condition_id: string
+          created_at?: string
+          entered_at: string
+          entry_key: string
+          fetched_at?: string
+          id?: string
+          market?: string | null
+          match_id: string
+          outcome?: string | null
+          pnl?: number | null
+          price: number
+          rank_pnl?: number | null
+          side?: string | null
+          source_id?: string
+          source_url: string
+          team?: string | null
+          usd: number
+          username?: string | null
+          wallet: string
+        }
+        Update: {
+          condition_id?: string
+          created_at?: string
+          entered_at?: string
+          entry_key?: string
+          fetched_at?: string
+          id?: string
+          market?: string | null
+          match_id?: string
+          outcome?: string | null
+          pnl?: number | null
+          price?: number
+          rank_pnl?: number | null
+          side?: string | null
+          source_id?: string
+          source_url?: string
+          team?: string | null
+          usd?: number
+          username?: string | null
+          wallet?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "elite_entries_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
             referencedColumns: ["id"]
           },
         ]
@@ -1684,6 +1857,160 @@ export type Database = {
           },
         ]
       }
+      feature_flags: {
+        Row: {
+          enabled: boolean
+          key: string
+          note: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enabled: boolean
+          key: string
+          note?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          key?: string
+          note?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      fix_paper_entries: {
+        Row: {
+          condition_id: string
+          created_at: string
+          entered_at: string
+          fee_usd: number
+          fetched_at: string
+          id: string
+          market_label: string
+          match_id: string
+          price: number
+          score: number
+          side: string
+          source_id: string
+          source_url: string
+          stage: string
+          stake_usd: number
+          team: string
+          version: string
+        }
+        Insert: {
+          condition_id: string
+          created_at?: string
+          entered_at: string
+          fee_usd?: number
+          fetched_at?: string
+          id?: string
+          market_label: string
+          match_id: string
+          price: number
+          score: number
+          side: string
+          source_id?: string
+          source_url?: string
+          stage: string
+          stake_usd: number
+          team: string
+          version: string
+        }
+        Update: {
+          condition_id?: string
+          created_at?: string
+          entered_at?: string
+          fee_usd?: number
+          fetched_at?: string
+          id?: string
+          market_label?: string
+          match_id?: string
+          price?: number
+          score?: number
+          side?: string
+          source_id?: string
+          source_url?: string
+          stage?: string
+          stake_usd?: number
+          team?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fix_paper_entries_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fix_snapshots: {
+        Row: {
+          as_of: string
+          created_at: string
+          fetched_at: string
+          id: string
+          level: string
+          match_id: string
+          model_version: string
+          open_price_a: number | null
+          reasons: Json
+          score: number
+          side: string | null
+          source_id: string
+          source_url: string
+          stage: string
+          total_usd: number
+        }
+        Insert: {
+          as_of: string
+          created_at?: string
+          fetched_at?: string
+          id?: string
+          level: string
+          match_id: string
+          model_version: string
+          open_price_a?: number | null
+          reasons?: Json
+          score: number
+          side?: string | null
+          source_id?: string
+          source_url?: string
+          stage: string
+          total_usd?: number
+        }
+        Update: {
+          as_of?: string
+          created_at?: string
+          fetched_at?: string
+          id?: string
+          level?: string
+          match_id?: string
+          model_version?: string
+          open_price_a?: number | null
+          reasons?: Json
+          score?: number
+          side?: string | null
+          source_id?: string
+          source_url?: string
+          stage?: string
+          total_usd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fix_snapshots_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fixture_schedule_changes: {
         Row: {
           fetched_at: string | null
@@ -1727,6 +2054,151 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "fixture_schedule_changes_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      integrity_paper_entries: {
+        Row: {
+          close_price: number | null
+          condition_id: string
+          entered_at: string
+          fetched_at: string
+          id: string
+          market_label: string
+          match_id: string
+          price: number
+          profit_usd: number | null
+          recorded_at: string
+          result: string
+          score: number
+          settled_at: string | null
+          side: string
+          source_id: string
+          source_url: string
+          stage: string
+          stake_usd: number
+          team: string
+          version: string
+        }
+        Insert: {
+          close_price?: number | null
+          condition_id: string
+          entered_at: string
+          fetched_at: string
+          id?: string
+          market_label: string
+          match_id: string
+          price: number
+          profit_usd?: number | null
+          recorded_at?: string
+          result?: string
+          score: number
+          settled_at?: string | null
+          side: string
+          source_id?: string
+          source_url?: string
+          stage: string
+          stake_usd: number
+          team: string
+          version: string
+        }
+        Update: {
+          close_price?: number | null
+          condition_id?: string
+          entered_at?: string
+          fetched_at?: string
+          id?: string
+          market_label?: string
+          match_id?: string
+          price?: number
+          profit_usd?: number | null
+          recorded_at?: string
+          result?: string
+          score?: number
+          settled_at?: string | null
+          side?: string
+          source_id?: string
+          source_url?: string
+          stage?: string
+          stake_usd?: number
+          team?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "integrity_paper_entries_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      integrity_snapshots: {
+        Row: {
+          as_of: string
+          coverage: number | null
+          fetched_at: string
+          focus: string | null
+          id: string
+          match_id: string
+          model_version: string
+          recorded_at: string
+          score: number
+          sections: Json
+          signals: Json
+          source_id: string
+          source_url: string
+          stage: string
+          total_usd: number
+          trades_used: number
+          verdict: string
+        }
+        Insert: {
+          as_of: string
+          coverage?: number | null
+          fetched_at: string
+          focus?: string | null
+          id?: string
+          match_id: string
+          model_version: string
+          recorded_at?: string
+          score: number
+          sections?: Json
+          signals?: Json
+          source_id?: string
+          source_url?: string
+          stage: string
+          total_usd?: number
+          trades_used?: number
+          verdict: string
+        }
+        Update: {
+          as_of?: string
+          coverage?: number | null
+          fetched_at?: string
+          focus?: string | null
+          id?: string
+          match_id?: string
+          model_version?: string
+          recorded_at?: string
+          score?: number
+          sections?: Json
+          signals?: Json
+          source_id?: string
+          source_url?: string
+          stage?: string
+          total_usd?: number
+          trades_used?: number
+          verdict?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "integrity_snapshots_match_id_fkey"
             columns: ["match_id"]
             isOneToOne: false
             referencedRelation: "matches"
@@ -2378,6 +2850,86 @@ export type Database = {
           tier?: string | null
         }
         Relationships: []
+      }
+      live_fills: {
+        Row: {
+          block_number: number
+          block_time: string | null
+          condition_id: string
+          exchange: string
+          fee_usd: number
+          fetched_at: string
+          id: string
+          log_index: number
+          match_id: string | null
+          outcome: string | null
+          outcome_index: number
+          price: number
+          received_at: string
+          side: string
+          size: number
+          source_id: string
+          source_url: string
+          token_id: string
+          tx_hash: string
+          usd: number
+          wallet: string
+        }
+        Insert: {
+          block_number: number
+          block_time?: string | null
+          condition_id: string
+          exchange: string
+          fee_usd?: number
+          fetched_at?: string
+          id?: string
+          log_index: number
+          match_id?: string | null
+          outcome?: string | null
+          outcome_index: number
+          price: number
+          received_at?: string
+          side: string
+          size: number
+          source_id?: string
+          source_url: string
+          token_id: string
+          tx_hash: string
+          usd: number
+          wallet: string
+        }
+        Update: {
+          block_number?: number
+          block_time?: string | null
+          condition_id?: string
+          exchange?: string
+          fee_usd?: number
+          fetched_at?: string
+          id?: string
+          log_index?: number
+          match_id?: string | null
+          outcome?: string | null
+          outcome_index?: number
+          price?: number
+          received_at?: string
+          side?: string
+          size?: number
+          source_id?: string
+          source_url?: string
+          token_id?: string
+          tx_hash?: string
+          usd?: number
+          wallet?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_fills_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       map_pool_periods: {
         Row: {
@@ -3173,6 +3725,30 @@ export type Database = {
           },
         ]
       }
+      operations_audit_log: {
+        Row: {
+          action: string
+          at: string
+          details: Json
+          id: string
+          user_id: string
+        }
+        Insert: {
+          action: string
+          at?: string
+          details?: Json
+          id?: string
+          user_id: string
+        }
+        Update: {
+          action?: string
+          at?: string
+          details?: Json
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       pandascore_roster_observations: {
         Row: {
           fetched_at: string | null
@@ -3739,6 +4315,119 @@ export type Database = {
         }
         Relationships: []
       }
+      real_order_events: {
+        Row: {
+          at: string
+          detail: Json
+          id: string
+          order_id: string
+          status: string
+        }
+        Insert: {
+          at?: string
+          detail?: Json
+          id?: string
+          order_id: string
+          status: string
+        }
+        Update: {
+          at?: string
+          detail?: Json
+          id?: string
+          order_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "real_order_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "real_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      real_orders: {
+        Row: {
+          amount_cents: number
+          avg_price: number | null
+          clob_order_id: string | null
+          condition_id: string | null
+          created_at: string
+          detected_at: string | null
+          executor: string
+          filled_size: number | null
+          geoblock: Json | null
+          id: string
+          idempotency_key: string
+          limit_price: number
+          market_slug: string | null
+          outcome: string | null
+          reason: string | null
+          requested_by: string | null
+          response: Json | null
+          sent_at: string | null
+          side: string
+          source: string
+          source_ref: string | null
+          status: string
+          token_id: string
+          updated_at: string
+        }
+        Insert: {
+          amount_cents: number
+          avg_price?: number | null
+          clob_order_id?: string | null
+          condition_id?: string | null
+          created_at?: string
+          detected_at?: string | null
+          executor?: string
+          filled_size?: number | null
+          geoblock?: Json | null
+          id?: string
+          idempotency_key: string
+          limit_price: number
+          market_slug?: string | null
+          outcome?: string | null
+          reason?: string | null
+          requested_by?: string | null
+          response?: Json | null
+          sent_at?: string | null
+          side: string
+          source: string
+          source_ref?: string | null
+          status: string
+          token_id: string
+          updated_at?: string
+        }
+        Update: {
+          amount_cents?: number
+          avg_price?: number | null
+          clob_order_id?: string | null
+          condition_id?: string | null
+          created_at?: string
+          detected_at?: string | null
+          executor?: string
+          filled_size?: number | null
+          geoblock?: Json | null
+          id?: string
+          idempotency_key?: string
+          limit_price?: number
+          market_slug?: string | null
+          outcome?: string | null
+          reason?: string | null
+          requested_by?: string | null
+          response?: Json | null
+          sent_at?: string | null
+          side?: string
+          source?: string
+          source_ref?: string | null
+          status?: string
+          token_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       rosters: {
         Row: {
           confirmed: boolean
@@ -3926,6 +4615,27 @@ export type Database = {
           computed_at?: string
           key?: string
           payload?: Json
+        }
+        Relationships: []
+      }
+      suspicious_wallets: {
+        Row: {
+          address: string
+          created_at: string
+          marked_by: string | null
+          note: string
+        }
+        Insert: {
+          address: string
+          created_at?: string
+          marked_by?: string | null
+          note?: string
+        }
+        Update: {
+          address?: string
+          created_at?: string
+          marked_by?: string | null
+          note?: string
         }
         Relationships: []
       }
@@ -4330,6 +5040,87 @@ export type Database = {
           },
         ]
       }
+      trading_settings: {
+        Row: {
+          copy_markets: string[]
+          copy_min_source_usd: number
+          executor: string
+          id: boolean
+          max_day_cents: number
+          max_order_cents: number
+          max_price: number
+          max_price_drift: number
+          max_signal_age_s: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          copy_markets?: string[]
+          copy_min_source_usd?: number
+          executor?: string
+          id?: boolean
+          max_day_cents?: number
+          max_order_cents?: number
+          max_price?: number
+          max_price_drift?: number
+          max_signal_age_s?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          copy_markets?: string[]
+          copy_min_source_usd?: number
+          executor?: string
+          id?: boolean
+          max_day_cents?: number
+          max_order_cents?: number
+          max_price?: number
+          max_price_drift?: number
+          max_signal_age_s?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      user_copy_settings: {
+        Row: {
+          enabled: boolean
+          follows: string[]
+          max_day_cents: number
+          max_drift: number
+          max_order_cents: number
+          max_price: number
+          max_signal_age_s: number
+          min_source_usd: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          enabled?: boolean
+          follows?: string[]
+          max_day_cents?: number
+          max_drift?: number
+          max_order_cents?: number
+          max_price?: number
+          max_signal_age_s?: number
+          min_source_usd?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          enabled?: boolean
+          follows?: string[]
+          max_day_cents?: number
+          max_drift?: number
+          max_order_cents?: number
+          max_price?: number
+          max_signal_age_s?: number
+          min_source_usd?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_presence: {
         Row: {
           last_seen_at: string
@@ -4353,6 +5144,69 @@ export type Database = {
           },
         ]
       }
+      user_real_orders: {
+        Row: {
+          amount_cents: number
+          clob_order_id: string | null
+          condition_id: string | null
+          created_at: string
+          geoblock: Json | null
+          id: string
+          idempotency_key: string
+          limit_price: number
+          outcome: string | null
+          reason: string | null
+          response: Json | null
+          side: string
+          source: string
+          source_ref: string | null
+          status: string
+          token_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          amount_cents: number
+          clob_order_id?: string | null
+          condition_id?: string | null
+          created_at?: string
+          geoblock?: Json | null
+          id?: string
+          idempotency_key: string
+          limit_price: number
+          outcome?: string | null
+          reason?: string | null
+          response?: Json | null
+          side: string
+          source: string
+          source_ref?: string | null
+          status: string
+          token_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          amount_cents?: number
+          clob_order_id?: string | null
+          condition_id?: string | null
+          created_at?: string
+          geoblock?: Json | null
+          id?: string
+          idempotency_key?: string
+          limit_price?: number
+          outcome?: string | null
+          reason?: string | null
+          response?: Json | null
+          side?: string
+          source?: string
+          source_ref?: string | null
+          status?: string
+          token_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -4370,6 +5224,45 @@ export type Database = {
           created_at?: string
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_wallet_vaults: {
+        Row: {
+          ciphertext: string
+          created_at: string
+          funder_address: string
+          iterations: number
+          iv: string
+          salt: string
+          signature_type: number
+          signer_address: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          ciphertext: string
+          created_at?: string
+          funder_address: string
+          iterations: number
+          iv: string
+          salt: string
+          signature_type?: number
+          signer_address: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          ciphertext?: string
+          created_at?: string
+          funder_address?: string
+          iterations?: number
+          iv?: string
+          salt?: string
+          signature_type?: number
+          signer_address?: string
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
@@ -4722,6 +5615,59 @@ export type Database = {
         }
         Relationships: []
       }
+      wallet_match_events: {
+        Row: {
+          detected_at: string
+          event_at: string
+          event_key: string
+          id: string
+          kind: string
+          market: string | null
+          match_id: string
+          reasons: string[]
+          side: string
+          team: string | null
+          usd: number
+          wallet: string
+        }
+        Insert: {
+          detected_at?: string
+          event_at: string
+          event_key: string
+          id?: string
+          kind: string
+          market?: string | null
+          match_id: string
+          reasons?: string[]
+          side: string
+          team?: string | null
+          usd: number
+          wallet: string
+        }
+        Update: {
+          detected_at?: string
+          event_at?: string
+          event_key?: string
+          id?: string
+          kind?: string
+          market?: string | null
+          match_id?: string
+          reasons?: string[]
+          side?: string
+          team?: string | null
+          usd?: number
+          wallet?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_match_events_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wallet_positions: {
         Row: {
           avg_price: number | null
@@ -4990,6 +5936,14 @@ export type Database = {
           p_verified_by: string
         }
         Returns: boolean
+      }
+      ops_table_usage: {
+        Args: never
+        Returns: {
+          est_rows: number
+          table_name: string
+          total_bytes: number
+        }[]
       }
       release_liquipedia_request: {
         Args: { p_backoff_seconds?: number; p_token: string }

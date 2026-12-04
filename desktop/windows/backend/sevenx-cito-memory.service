@@ -1,0 +1,20 @@
+[Unit]
+Description=7x Intelligence Cito CS2 team memory
+After=docker.service
+
+[Service]
+Type=oneshot
+User=7x-intelligence
+Group=7x-intelligence
+WorkingDirectory=/opt/7x-intelligence/releases/bot-observer-v1
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+LoadCredential=cito-key:/opt/7x-intelligence/native-platform/cito-key
+ExecStart=/opt/7x-intelligence/bin/bun scripts/sevenx-cito-memory.ts
+TimeoutStartSec=180s
+MemoryMax=160M
+CPUQuota=25%
+Nice=15
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

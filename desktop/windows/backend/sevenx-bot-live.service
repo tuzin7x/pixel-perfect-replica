@@ -1,0 +1,27 @@
+[Unit]
+Description=7x Intelligence live Cito and Polymarket feed
+After=docker.service
+
+[Service]
+Type=simple
+User=7x-intelligence
+Group=7x-intelligence
+WorkingDirectory=/opt/7x-intelligence/releases/bot-observer-v1
+LoadCredential=events-dsn:/opt/7x-intelligence/native-platform/events-dsn
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+LoadCredential=bank-key:/opt/7x-intelligence/native-platform/telegram-bank-key
+ExecStart=/opt/7x-intelligence/bin/bun scripts/sevenx-bot-live.ts
+Restart=on-failure
+RestartSec=5s
+MemoryAccounting=yes
+CPUAccounting=yes
+MemoryMax=128M
+CPUQuota=25%
+Nice=12
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

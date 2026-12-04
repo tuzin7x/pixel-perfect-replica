@@ -11,7 +11,7 @@ export function strongPickNotice(p: StrongPick) {
 }
 
 export async function notifyStrongPicks(db: Db, picks: StrongPick[]): Promise<void> {
-  if (!picks.length) return;
+  if (!picks.length || process.env.SEVENX_NATIVE_PUBLISH_LEGACY_NOTICES === "0") return;
   try {
     const { data: users } = await db.from("profiles").select("id").limit(500);
     const rows = (users ?? []).flatMap((u: any) => picks.map(p => ({ user_id: u.id, ...strongPickNotice(p) })));
