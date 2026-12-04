@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const job = process.argv[2];
-if (!["fix", "settlement", "ml", "sync", "wallet", "wallet-live"].includes(job ?? "")) throw new Error("Job do 7x desconhecido.");
+if (!["fix", "settlement", "ml", "sync", "wallet", "wallet-live", "integrity"].includes(job ?? "")) throw new Error("Job do 7x desconhecido.");
 const credential = process.env.CREDENTIALS_DIRECTORY;
 if (!credential) throw new Error("Credencial do banco não configurada.");
 const signingKey = (await readFile(join(credential, "jwt"), "utf-8")).trim();
@@ -51,6 +51,29 @@ try {
   if (job === "wallet-live") {
     const {runNativeWalletLive}=await import("./sevenx-wallet-live.ts");
     await runNativeWalletLive(db);
+  }
+  if (job === "integrity") {
+    // Fixers ao vivo do app Windows: quadro de integridade + decisão de cada partida aberta, já calculados.
+    const mon = await import("../src/lib/integrity-monitor.server");
+    const now = Date.now();
+    const board = await mon.readIntegrityBoard(db, now);
+    const stamp = new Date().toISOString();
+    const rows = board.rows.map((r: any) => { const { radar, entry, ...rest } = r; return rest; });
+    const { error } = await db.from("shared_cache").upsert({
+      key: "7x-native:integrity-board:v1", payload: { version: board.version, at: now, rows }, computed_at: stamp,
+    }, { onConflict: "key" });
+    if (error) throw new Error("Quadro de integridade não publicado: " + error.message);
+    const open = rows.filter((r: any) => r.status !== "finished").slice(0, 16);
+    let decisions = 0;
+    await mon.mapLimit(open, 3, async (r: any) => {
+      const d = await mon.readMatchDecision(db, r.matchId, now).catch(() => null);
+      if (!d) return;
+      const { error: e } = await db.from("shared_cache").upsert({
+        key: "7x-native:integrity-decision:v1:" + r.matchId, payload: { at: now, ...d }, computed_at: stamp,
+      }, { onConflict: "key" });
+      if (!e) decisions++;
+    });
+    console.log(JSON.stringify({ rows: rows.length, open: open.length, decisions, ms: Date.now() - now }));
   }
   if (job === "settlement") {
     const { runScheduledSettlement } = await import("../src/lib/scheduled-settlement.server");

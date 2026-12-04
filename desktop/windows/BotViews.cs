@@ -12,6 +12,7 @@ using Row = System.Collections.Generic.Dictionary<string, object>;
 internal sealed partial class SevenXWindow
 {
     private int botPeriod = 1;
+    private readonly Font heroMono = SiteFonts.Mono(21F);
     private string botWalletSearch = "";
     private int walletVisiblePage;
     private const int WalletCardsPerPage = 15;
@@ -84,27 +85,42 @@ internal sealed partial class SevenXWindow
     private void RenderBotDaily(Panel area, Row[] rows)
     {
         var root = BotStack(area);
-        var modes = Flow(false);
-        modes.Dock = DockStyle.None;
-        modes.Height = 40;
-        foreach (int period in new[] { 1, 7, 30 })
-        {
-            int selected = period;
-            Button choice = Compact(period == 1 ? "Hoje" : period + " dias", period == botPeriod);
-            choice.Click += delegate { botPeriod = selected; RenderBotDaily(area, rows); };
-            modes.Controls.Add(choice);
-        }
-        AddSized(root, modes);
         var midnight = new DateTimeOffset(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).Date, TimeSpan.FromHours(-3));
         var since = midnight.AddDays(1 - botPeriod);
         var settled = rows.Where(row => BoardDate(row, "closed_at") >= since).OrderBy(row => BoardDate(row, "closed_at")).ToArray();
         var shown = rows.Where(row => BoardDate(row, "opened_at") >= since || BoardDate(row, "closed_at") >= since).ToArray();
         var gains = new List<double> { 0 };
         foreach (Row row in settled) gains.Add(gains[gains.Count - 1] + BotNumber(row, "profit"));
-        var chart = new EquityChart { Values = gains.ToArray(), LabelFont = small, ValueFont = metric, Height = settled.Length > 0 ? 186 : 120,
-            Caption = string.Format(PtBr, "{0} vitórias  ·  {1} perdas  ·  {2} vendas  ·  {3} em aberto", settled.Count(r=>Cell(r,"state")=="win"),
-              settled.Count(r=>Cell(r,"state")=="loss"),settled.Count(r=>Cell(r,"state")=="sell"),shown.Count(r=>Cell(r,"state")=="open")) };
+        double staked = settled.Where(r => Cell(r,"state") != "void").Sum(r => BotNumber(r, "stake"));
+        int wins = settled.Count(r => Cell(r,"state") == "win"), decided = settled.Count(r => Cell(r,"state") == "win" || Cell(r,"state") == "loss");
+        var chart = new EquityChart { Values = gains.ToArray(), LabelFont = tag, ValueFont = heroMono, MetricFont = strong, Height = 286,
+            Metrics = new[] {
+                new[] { "ROI", staked > 0 ? (gains.Last() / staked).ToString("+0%;-0%;0%", PtBr) : "–" },
+                new[] { "ACERTOS", decided > 0 ? wins + "/" + decided : "–" },
+                new[] { "PALPITES", shown.Length.ToString(PtBr) },
+                new[] { "EM JOGO", shown.Count(r => Cell(r,"state") == "open").ToString(PtBr) } } };
+        var modes = new List<Button>();
+        foreach (int period in new[] { 1, 7, 30 })
+        {
+            int selected = period;
+            Button choice = Compact(period == 1 ? "Hoje" : period + " dias", period == botPeriod);
+            choice.Height = 26;
+            choice.Margin = new Padding(0);
+            if (period == botPeriod) { choice.BackColor = Accent; choice.ForeColor = Color.White; choice.FlatAppearance.BorderSize = 0; }
+            choice.Click += delegate { botPeriod = selected; RenderBotDaily(area, rows); };
+            modes.Add(choice);
+            chart.Controls.Add(choice);
+        }
+        EventHandler place = delegate
+        {
+            int x = chart.Width - 18;
+            for (int i = modes.Count - 1; i >= 0; i--) { x -= modes[i].Width; modes[i].Location = new Point(x, 18); x -= 4; }
+        };
+        chart.Resize += place;
         AddSized(root, chart);
+        place(null, EventArgs.Empty);
+        Label day = Caption((botPeriod == 1 ? "HOJE" : "ÚLTIMOS " + botPeriod + " DIAS") + " · " + midnight.ToString("dd/MM", PtBr), mono, Muted);
+        AddSized(root, day);
         foreach (Row row in shown.OrderByDescending(r=>BoardDate(r,"opened_at")))
         {
             string state = Cell(row,"state"), a = Cell(row,"team1"), b = Cell(row,"team2");
@@ -176,8 +192,8 @@ internal sealed partial class SevenXWindow
     private sealed class EquityChart : Control
     {
         internal double[] Values;
-        internal Font LabelFont, ValueFont;
-        internal string Caption;
+        internal Font LabelFont, ValueFont, MetricFont;
+        internal string[][] Metrics = new string[0][];
         internal EquityChart() { DoubleBuffered = true; }
         protected override void OnPaint(PaintEventArgs args)
         {
@@ -186,29 +202,56 @@ internal sealed partial class SevenXWindow
             g.Clear(Canvas);
             LabSurface(g,ClientRectangle,Blend(Card,Accent,.10),Card,CardBorder);
             double net = Values.Last();
-            Color color = net < 0 ? Red : Green;
-            using (Pen axis = new Pen(Line)) using(Pen path = new Pen(color, 2.5f))
+            Color color = net < 0 ? Red : net > 0 ? Green : Ink;
+            Color line = net < 0 ? Accent : Green;
+            TextRenderer.DrawText(g,"•  TRAJETÓRIA · BOT 7X",LabelFont,new Point(20,18),Glow);
+            TextRenderer.DrawText(g,(net < 0 ? "-" : net > 0 ? "+" : "") + "US$ " + Math.Abs(net).ToString("N2",PtBr),ValueFont,new Point(18,36),color);
+            int top = 88, cell = Math.Max(1, (Width - 2) / Math.Max(1, Metrics.Length));
+            using (var rule = new Pen(CardBorder))
             {
-                var bounds = new Rectangle(20, 108, Math.Max(1, Width - 40), Math.Max(1, Height - 128));
-                if (Values.Length>=2)
+                g.DrawLine(rule, 1, top, Width - 2, top);
+                g.DrawLine(rule, 1, top + 50, Width - 2, top + 50);
+                for (int i = 0; i < Metrics.Length; i++)
                 {
-                    for (int i=0; i<=4; i++) g.DrawLine(axis,bounds.Left,bounds.Top+i*bounds.Height/4,bounds.Right,bounds.Top+i*bounds.Height/4);
-                    double low = Math.Min(-1, Values.Min()), high = Math.Max(1, Values.Max());
-                    var points = new List<PointF>();
-                    for (int i=0;i<Values.Length;i++)
-                    {
-                        float x = bounds.Left + i * bounds.Width/(float)(Values.Length-1);
-                        float y = bounds.Bottom-(float)((Values[i]-low)/(high-low))*bounds.Height;
-                        if (i>0) points.Add(new PointF(x,points[points.Count-1].Y));
-                        points.Add(new PointF(x,y));
-                    }
-                    g.DrawLines(path,points.ToArray());
-                    using(var last = new SolidBrush(color)) g.FillEllipse(last,points.Last().X-4,points.Last().Y-4,8,8);
+                    if (i > 0) g.DrawLine(rule, 1 + i * cell, top, 1 + i * cell, top + 50);
+                    TextRenderer.DrawText(g, Metrics[i][0], LabelFont, new Point(14 + i * cell, top + 8), Muted);
+                    TextRenderer.DrawText(g, Metrics[i][1], MetricFont, new Point(13 + i * cell, top + 24), Ink);
                 }
             }
-            TextRenderer.DrawText(g,"RESULTADO REALIZADO · BANCA SIMULADA",LabelFont,new Point(22,14),Violet);
-            TextRenderer.DrawText(g,net.ToString("+0.00;-0.00;0.00",PtBr)+" USD",ValueFont,new Point(20,36),color);
-            TextRenderer.DrawText(g,Caption,LabelFont,new Point(22,82),Muted);
+            var bounds = new Rectangle(18, top + 66, Math.Max(1, Width - 46), Math.Max(1, Height - top - 82));
+            using (Pen axis = new Pen(Color.FromArgb(28, 31, 38)))
+                for (int i=0; i<=3; i++) g.DrawLine(axis,bounds.Left,bounds.Top+i*bounds.Height/3,bounds.Right,bounds.Top+i*bounds.Height/3);
+            if (Values.Length < 2)
+            {
+                TextRenderer.DrawText(g,"Nenhuma entrada encerrada neste período.",LabelFont,bounds,Muted,
+                    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+                return;
+            }
+            double low = Math.Min(0, Values.Min()), high = Math.Max(0, Values.Max());
+            if (high - low < 1) { high += .5; low -= .5; }
+            Func<double,float> y = v => bounds.Bottom - (float)((v - low) / (high - low)) * bounds.Height;
+            var points = new List<PointF>();
+            for (int i=0;i<Values.Length;i++)
+            {
+                float x = bounds.Left + i * bounds.Width/(float)(Values.Length-1);
+                if (i>0) points.Add(new PointF(x,points[points.Count-1].Y));
+                points.Add(new PointF(x,y(Values[i])));
+            }
+            float zero = y(0);
+            using (var dash = new Pen(Color.FromArgb(70, Muted)) { DashStyle = DashStyle.Dash })
+                g.DrawLine(dash, bounds.Left, zero, bounds.Right, zero);
+            TextRenderer.DrawText(g,"0",LabelFont,new Point(bounds.Right+6,(int)zero-6),Muted);
+            using (var area = new GraphicsPath())
+            {
+                area.AddLines(points.ToArray());
+                area.AddLine(points.Last().X, points.Last().Y, points.Last().X, zero);
+                area.AddLine(points.Last().X, zero, points[0].X, zero);
+                area.CloseFigure();
+                using (var fill = new SolidBrush(Color.FromArgb(46, line))) g.FillPath(fill, area);
+            }
+            using (var glow = new Pen(Color.FromArgb(60, line), 6f)) g.DrawLines(glow, points.ToArray());
+            using (var path = new Pen(line, 2f)) g.DrawLines(path, points.ToArray());
+            using (var last = new SolidBrush(line)) g.FillEllipse(last, points.Last().X-4, points.Last().Y-4, 8, 8);
         }
     }
 
@@ -250,6 +293,12 @@ internal sealed partial class SevenXWindow
 
     private void RenderSectionCards(Panel area, Section section, Page page, Row[] rows, SevenXApi session, int version, int offset)
     {
+        if(rows.Length==0&&offset==0)
+        {
+            string empty=page==Pages.Alerts?"Nenhuma notificação":page==Pages.Positions?"Nenhuma posição registrada":page==Pages.Movements?"Nenhuma movimentação registrada":"Nenhum registro disponível";
+            ShowMessage(area,empty,page.Detail);
+            return;
+        }
         var root=BotStack(area);
         var tools=Flow(false); tools.Height=34; tools.Dock=DockStyle.None;
         var find=new TextBox { Width=216,BorderStyle=BorderStyle.FixedSingle,BackColor=Raised,ForeColor=Ink,
@@ -385,12 +434,12 @@ internal sealed partial class SevenXWindow
         filter.TextChanged+=delegate{botWalletSearch=filter.Text;walletVisiblePage=0;draw();};
         previous.Click+=async delegate{
             if(walletVisiblePage>0){walletVisiblePage--;draw();}
-            else if(offset>0){walletVisiblePage=0;await Navigate(Operations,Pages.Wallets,Math.Max(0,offset-Pages.PageSize));}
+            else if(offset>0){walletVisiblePage=0;await Navigate(Fixers,Pages.Wallets,Math.Max(0,offset-Pages.PageSize));}
         };
         next.Click+=async delegate{
             int current=walletVisiblePage;
             walletVisiblePage++;draw();
-            if(walletVisiblePage==current&&more){walletVisiblePage=0;await Navigate(Operations,Pages.Wallets,offset+Pages.PageSize);}
+            if(walletVisiblePage==current&&more){walletVisiblePage=0;await Navigate(Fixers,Pages.Wallets,offset+Pages.PageSize);}
         };
         draw();
         root.ResumeLayout(true);

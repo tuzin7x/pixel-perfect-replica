@@ -9,9 +9,9 @@ internal static class Pages
     internal static readonly Page Bot = new Page("Palpites do 7x", "rpc/sevenx_bot_app_feed",
         "Entradas, saídas e partidas em análise.", "observed_at", "Atualizado em",
         "mode", "Modo", "team1", "Time 1", "team2", "Time 2", "category", "Decisão");
-    internal static readonly Page BotFix = new Page("Análise do Bot 7x", "rpc/sevenx_bot_app_feed?p_mode=fix",
-        "Sinais de integridade e fluxo analisados pelo 7x Intelligence.", "observed_at", "Atualizado em",
-        "team1", "Time 1", "team2", "Time 2", "category", "Decisão");
+    internal static readonly Page BotFix = new Page("Fixers ao vivo", "rpc/sevenx_integrity_board",
+        "Índice de fix, dinheiro por lado e carteiras de cada partida · recalculado pelo 7x a cada 90 s.", "teamA", "Time 1",
+        "teamB", "Time 2", "score", "Índice");
     internal static readonly Page BotLab = new Page("Laboratório do 7x", "rpc/sevenx_bot_lab_board",
         "Pré-match e ao vivo · evidências do bot, veto, jogadores e fluxo da Polymarket.", "team1", "Time 1", "team2", "Time 2");
     internal static readonly Page BotDaily = new Page("Resultados do dia", "rpc/sevenx_bot_dashboard",

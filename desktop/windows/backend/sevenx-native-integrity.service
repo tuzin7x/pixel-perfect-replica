@@ -1,0 +1,22 @@
+[Unit]
+Description=7x Intelligence job (integrity, app Windows)
+After=docker.service
+
+[Service]
+Type=oneshot
+User=7x-intelligence
+Group=7x-intelligence
+WorkingDirectory=/opt/7x-intelligence/releases/65693ecc/7x-intelligence
+LoadCredential=jwt:/opt/7x-intelligence/native-platform/jwt
+EnvironmentFile=-/etc/7x-native-provider.env
+ExecStart=/usr/bin/flock -n -E 75 /run/7x-native-integrity/run.lock /opt/7x-intelligence/bin/bun scripts/7x-vps-jobs.ts integrity
+SuccessExitStatus=75
+RuntimeDirectory=7x-native-integrity
+CPUQuota=50%
+MemoryMax=700M
+TimeoutStartSec=4min
+Nice=12
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

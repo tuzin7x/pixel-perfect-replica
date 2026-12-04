@@ -30,7 +30,7 @@ foreach ($architecture in @('x64', 'x86', 'arm64')) {
 }
 $references = @("/reference:$core", "/reference:$winForms", '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
     '/reference:System.Net.Http.dll', '/reference:System.Web.Extensions.dll', '/reference:System.Security.dll')
-$sources = @('Setup.cs', 'AppUpdate.cs', 'NativeClient.cs', 'SevenXWindow.cs', 'LiveBoard.cs', 'MatchRoom.cs', 'Pages.cs', 'RememberedSignIn.cs', 'BotViews.cs', 'BotLab.cs', 'BotPredict.cs', 'SiteFonts.cs', 'LoginIntro.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+$sources = @('Setup.cs', 'AppUpdate.cs', 'NativeClient.cs', 'SevenXWindow.cs', 'LiveBoard.cs', 'MatchRoom.cs', 'Pages.cs', 'RememberedSignIn.cs', 'BotViews.cs', 'BotLab.cs', 'BotPredict.cs', 'SiteFonts.cs', 'LoginIntro.cs', 'AppCache.cs', 'LiveLobby.cs', 'FixLive.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
 $brandMark = Join-Path $PSScriptRoot 'brand-mark-red.png'
 & $compiler /nologo /target:winexe /platform:anycpu /optimize+ /warnaserror+ /codepage:65001 @references @assets "/win32icon:$IconPath" "/resource:$brandMark,SevenX.Brand.png" "/resource:$(Join-Path $PSScriptRoot 'fonts\IBMPlexSans-Regular.ttf'),SevenX.Font.Sans.ttf" "/resource:$(Join-Path $PSScriptRoot 'fonts\IBMPlexSans-SemiBold.ttf'),SevenX.Font.SansStrong.ttf" "/resource:$(Join-Path $PSScriptRoot 'fonts\JetBrainsMono-Medium.ttf'),SevenX.Font.Mono.ttf" "/out:$OutputPath" @sources
 if ($LASTEXITCODE -ne 0) {

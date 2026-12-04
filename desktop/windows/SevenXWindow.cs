@@ -62,6 +62,7 @@ internal sealed partial class SevenXWindow : Form
     private Panel body;
     private Label connection;
     private ToolbarIcon alertsIcon;
+    private readonly Font tag = SiteFonts.Mono(7F);
     private readonly ToolTip toolbarTips = new ToolTip();
     private Section active;
     private Page current;
@@ -92,15 +93,24 @@ internal sealed partial class SevenXWindow : Form
     }
 
     private static readonly Section Home = new Section("Ao vivo", "Partidas de CS2 com mercado na Polymarket.", "●");
-    private static readonly Section Games = new Section("Resultados", "Banca do 7x, partidas encerradas e mercados analisados.", "▤",
+    private static readonly Section Games = new Section("Resultados", "Palpites do bot, partidas encerradas e mercados analisados.", "▤",
         Pages.BotDaily, Pages.BotFinished, Pages.BotMarkets);
-    private static readonly Section Predict = new Section("7x Predict", "Análises do 7x Intelligence.", "↗", Pages.Bot);
-    private static readonly Section Fixers = new Section("Fixers", "Sinais por partida, entradas simuladas e carteiras acompanhadas.", "◈",
-        Pages.BotLab, Pages.Elite, Pages.SimilarWallets);
-    private static readonly Section Operations = new Section("Operações", "Acompanhe carteiras e movimentações do terminal.", "▣", Pages.Wallets, Pages.Movements, Pages.Positions);
-    private static readonly Section Alerts = new Section("Notificações", "Alertas vinculados à sua conta.", "◉", Pages.Alerts);
-    private static readonly Section Settings = new Section("Ajustes", "Fontes, histórico de importação e aprovação de contas.", "⚙", Pages.DataStatus, Pages.Admin);
-    private static readonly Section[] Sections = { Home, Games, Fixers, Operations, Predict, Alerts, Settings };
+    private static readonly Section Fixers = new Section("Fixers", "Jogos, leitura do dinheiro, alertas e carteiras numa tela só.", "◈",
+        Pages.BotFix, Pages.Alerts, Pages.Simulation, Pages.Fix, Pages.Wallets, Pages.Elite, Pages.Movements, Pages.BotLab);
+    private static readonly Section Operations = new Section("Operações", "Posições acompanhadas e análise de copytrade.", "▣",
+        Pages.Positions, Pages.SimilarWallets);
+    // Como no site, o 7x Predict saiu do menu: abre pelo selo do Bot 7x no topo.
+    private static readonly Section Predict = new Section("7x Predict", "Análises do Bot 7x.", "↗", Pages.Bot, Pages.ML);
+    private static readonly Section Settings = new Section("Ajustes", "Fontes, coleta e aprovação de contas.", "⚙", Pages.DataStatus, Pages.Admin);
+    private static readonly Section Alerts = Fixers;
+    private static readonly Section[] Sections = { Home, Games, Fixers, Operations, Predict, Settings };
+    private static readonly Dictionary<Page, string> TabNames = new Dictionary<Page, string> {
+        { Pages.BotFix, "Ao vivo" }, { Pages.Alerts, "Alertas" }, { Pages.Simulation, "Resultados" }, { Pages.Fix, "Radar" },
+        { Pages.Wallets, "Carteiras" }, { Pages.Elite, "Carteira elite" }, { Pages.Movements, "Fluxo do dinheiro" }, { Pages.BotLab, "Sinais" },
+        { Pages.Positions, "Posições" }, { Pages.SimilarWallets, "Copytrade (análise)" },
+        { Pages.Bot, "Previsões" }, { Pages.ML, "Histórico e testes" },
+        { Pages.DataStatus, "Terminal e coleta" }, { Pages.Admin, "Administração" } };
+    private static string TabName(Page page) { string name; return TabNames.TryGetValue(page, out name) ? name : page.Title; }
 
     internal SevenXWindow(Uri address, Func<SevenXApi> openSession = null, bool updatesEnabled = false)
     {
@@ -170,8 +180,21 @@ internal sealed partial class SevenXWindow : Form
 
     private static FlowLayoutPanel Flow(bool vertical)
     {
-        return new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0),
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0),
             FlowDirection = vertical ? FlowDirection.TopDown : FlowDirection.LeftToRight };
+        if (vertical) DarkScrollbars(flow);
+        return flow;
+    }
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr window, string application, string idList);
+
+    // Barras de rolagem escuras do próprio Windows (mesmo tema do Explorador no modo escuro).
+    private static void DarkScrollbars(Control control)
+    {
+        EventHandler apply = delegate { try { SetWindowTheme(control.Handle, "DarkMode_Explorer", null); } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { } };
+        if (control.IsHandleCreated) apply(control, EventArgs.Empty);
+        control.HandleCreated += apply;
     }
 
     private static void Clear(Control parent)
@@ -390,6 +413,7 @@ internal sealed partial class SevenXWindow : Form
 
     private static bool TryForget()
     {
+        ForgetCache();
         try { RememberedSignIn.Forget(); return true; }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
@@ -427,28 +451,41 @@ internal sealed partial class SevenXWindow : Form
         recentResults = new Row[0];
         currentRanks.Clear();
         rankingChecked = recentChecked = DateTime.MinValue;
-        upcomingOffset = liveOffset = 0;
         selectedMatch = selectedTournament = boardQuery = "";
         unavailableMatch = null;
+        RestoreCache(account);
         TableLayoutPanel shell = CreateLayout(2, 1);
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 216));
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         TableLayoutPanel sidebar = CreateLayout(1, 3);
         sidebar.BackColor = Rail;
-        sidebar.Padding = new Padding(14, 20, 14, 12);
-        sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        sidebar.Padding = new Padding(12, 14, 12, 12);
+        sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
         sidebar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         FlowLayoutPanel branding = Flow(false);
-        branding.Controls.Add(BrandIcon(36));
-        Control name = BrandName();
-        name.Margin = new Padding(0, 8, 0, 0);
-        branding.Controls.Add(name);
+        branding.Paint += delegate(object sender, PaintEventArgs args)
+        { using (var rule = new Pen(CardBorder)) args.Graphics.DrawLine(rule, 0, branding.Height - 1, branding.Width, branding.Height - 1); };
+        branding.Controls.Add(BrandIcon(34));
+        FlowLayoutPanel brandText = Flow(true);
+        brandText.Dock = DockStyle.None;
+        brandText.AutoSize = true;
+        brandText.BackColor = Color.Transparent;
+        brandText.Margin = new Padding(0, 0, 0, 0);
+        brandText.Controls.Add(BrandName());
+        Label tagline = Caption("MARKET INTELLIGENCE", tag, Muted);
+        tagline.Margin = new Padding(1, 1, 0, 0);
+        brandText.Controls.Add(tagline);
+        branding.Controls.Add(brandText);
         sidebar.Controls.Add(branding, 0, 0);
         FlowLayoutPanel nav = Flow(true);
         nav.AutoScroll = true;
+        nav.Padding = new Padding(0, 12, 0, 0);
         foreach (Section section in Sections)
         {
+            if (section == Predict) continue;
+            if (section == Settings)
+                nav.Controls.Add(new Panel { Size = new Size(190, 1), BackColor = CardBorder, Margin = new Padding(0, 8, 0, 12) });
             Button link = Action(section.Symbol + "   " + section.Name, false);
             link.BackColor = Rail;
             link.ForeColor = SidebarInk;
@@ -457,22 +494,30 @@ internal sealed partial class SevenXWindow : Form
             link.AccessibleName = section.Name;
             link.TextAlign = ContentAlignment.MiddleLeft;
             link.AutoSize = false;
-            link.Size = new Size(186, 41);
-            link.Margin = new Padding(0, 0, 0, 5);
+            link.Size = new Size(190, 36);
+            link.Margin = new Padding(0, 0, 0, 4);
             link.Click += async delegate { await Navigate(section, section.Tabs.FirstOrDefault()); };
             links.Add(section, link);
             nav.Controls.Add(link);
         }
         sidebar.Controls.Add(nav, 0, 1);
-        FlowLayoutPanel profile = Flow(true);
-        Label email = Caption(account, small, Muted);
-        email.AutoSize = false;
-        email.AutoEllipsis = true;
-        email.Size = new Size(186, 21);
-        Button signOut = Action("Sair da conta", false);
-        signOut.Click += async delegate
+        var status = new RoundPanel(10) { Dock = DockStyle.Fill, Surface = Card, Outline = CardBorder,
+            Padding = new Padding(10, 8, 8, 0), Margin = new Padding(0) };
+        connection = Caption("●  Conectado à VPS", small, Green);
+        connection.AutoSize = false;
+        connection.AutoEllipsis = true;
+        connection.Dock = DockStyle.Fill;
+        connection.BackColor = Card;
+        // Sem selo fixo de "conectado": o quadro só aparece quando há um aviso de falha.
+        status.Visible = false;
+        connection.TextChanged += delegate
         {
-            signOut.Enabled = false;
+            toolbarTips.SetToolTip(connection, connection.Text);
+            status.Visible = !connection.Text.StartsWith("●", StringComparison.Ordinal);
+        };
+        status.Controls.Add(connection);
+        Func<Task> signOut = async delegate
+        {
             poll.Stop();
             try { await api.SignOut(); }
             catch (HttpRequestException) { }
@@ -487,15 +532,13 @@ internal sealed partial class SevenXWindow : Form
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
-        profile.Controls.AddRange(new Control[] { email, signOut });
-        sidebar.Controls.Add(profile, 0, 2);
+        sidebar.Controls.Add(status, 0, 2);
         sidebar.Margin = new Padding(0, 0, 1, 0);
         shell.Controls.Add(sidebar, 0, 0);
-        TableLayoutPanel main = CreateLayout(1, 3);
-        main.Padding = new Padding(26, 16, 26, 10);
-        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
+        TableLayoutPanel main = CreateLayout(1, 2);
+        main.Padding = new Padding(22, 12, 22, 10);
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         main.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         FlowLayoutPanel bar = Flow(false);
         bar.FlowDirection = FlowDirection.RightToLeft;
         bar.BackColor = Color.Transparent;
@@ -522,12 +565,28 @@ internal sealed partial class SevenXWindow : Form
             toolbarTips.SetToolTip(pin, pin.AccessibleName);
             pin.Invalidate();
         };
-        bar.Controls.AddRange(new Control[] { reload, alertsIcon, pin });
+        string person = account.Split('@')[0];
+        var profileChip = new StatusChip { Label = "", Value = person.Length == 0 ? "Conta" : person, Avatar = true,
+            ValueFont = strong, LabelFont = tag, AccessibleName = "Conta · " + account };
+        var menu = new ContextMenuStrip { ShowImageMargin = false, BackColor = Card, ForeColor = Ink, Font = small,
+            RenderMode = ToolStripRenderMode.System };
+        menu.Items.Add(new ToolStripLabel(account) { ForeColor = Muted });
+        var pinItem = new ToolStripMenuItem("Manter janela sempre no topo") { CheckOnClick = true, Checked = TopMost, ForeColor = Ink };
+        pinItem.CheckedChanged += delegate { TopMost = pinItem.Checked; };
+        menu.Items.Add(pinItem);
+        var leave = new ToolStripMenuItem("Sair da conta") { ForeColor = Glow };
+        leave.Click += async delegate { profileChip.Enabled = false; await signOut(); };
+        menu.Items.Add(leave);
+        profileChip.Click += delegate { menu.Show(profileChip, new Point(profileChip.Width - menu.PreferredSize.Width, profileChip.Height + 4)); };
+        profileChip.Disposed += delegate { menu.Dispose(); };
+        profileChip.Fit();
+        pin.Visible = false;
+        bar.Controls.AddRange(new Control[] { profileChip, alertsIcon, reload });
         AddUpdateButton(bar, true);
         var header = CreateLayout(2, 1);
         header.Paint += delegate(object sender, PaintEventArgs args) { PaintRedRule(args.Graphics, header.Width, header.Height - 1); };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 47));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 53));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62));
         var searchFrame = new RoundPanel(13) { Dock = DockStyle.Top, Height = 36, Surface = Card,
             Outline = CardBorder, Padding = new Padding(13, 8, 13, 5), Margin = new Padding(0, 0, 15, 0) };
         dashboardSearch = new TextBox { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, BackColor = Card,
@@ -546,9 +605,6 @@ internal sealed partial class SevenXWindow : Form
         main.Controls.Add(header, 0, 0);
         body = new SurfacePanel { Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = Canvas };
         main.Controls.Add(body, 0, 1);
-        connection = Caption("●  Conectado à VPS", mono, Green);
-        connection.Margin = new Padding(0, 4, 0, 0);
-        main.Controls.Add(connection, 0, 2);
         shell.Controls.Add(main, 1, 0);
         Controls.Add(shell);
         if (!stored)
@@ -563,11 +619,10 @@ internal sealed partial class SevenXWindow : Form
         Page[] destinations = Sections.SelectMany(section => section.Tabs.Take(1))
             .Concat(Sections.SelectMany(section => section.Tabs.Skip(1)))
             .Where(page => page != Pages.Admin).Distinct().ToArray();
-        for (int index = 0; index < destinations.Length && session == api && !IsDisposed; index += 2)
+        for (int index = 0; index < destinations.Length && session == api && !IsDisposed; index += 4)
         {
-            await Task.Delay(175);
             if (session != api || IsDisposed) return;
-            try { await Task.WhenAll(destinations.Skip(index).Take(2).Select(page => ReadPage(session, page, 0))); }
+            try { await Task.WhenAll(destinations.Skip(index).Take(4).Select(page => ReadPage(session, page, 0))); }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) { }
             catch (InvalidOperationException) { }
@@ -593,6 +648,9 @@ internal sealed partial class SevenXWindow : Form
             {
                 if (pageCache.Count >= 48 && !pageCache.ContainsKey(query)) pageCache.Remove(pageCache.Keys.First());
                 pageCache[query] = rows;
+                QueueCacheSave();
+                if (page == Pages.BotDaily && active == Home && visibleArea != null && !visibleArea.IsDisposed &&
+                    !IsShowingMatch(visibleArea)) RefreshLobbyView(visibleArea);
             }
             return rows;
         }
@@ -646,50 +704,58 @@ internal sealed partial class SevenXWindow : Form
         int version = ++requestVersion;
         SevenXApi session = api;
         Panel host = body;
-        TableLayoutPanel view = CreateLayout(1, section.Tabs.Length > 1 ? 3 : 2);
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 71 : section == Predict ? 84 : 108));
-        if (section.Tabs.Length > 1) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
+        bool tabbed = section.Tabs.Length > 1, headed = section != Games && section != Home;
+        TableLayoutPanel view = CreateLayout(1, (tabbed ? 1 : 0) + (headed ? 1 : 0) + 1);
+        if (tabbed) view.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        if (headed) view.RowStyles.Add(new RowStyle(SizeType.Absolute, section == Home ? 71 : section == Predict ? 84 : 112));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        TableLayoutPanel heading = CreateLayout(1, 1);
-        heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        Panel headingFrame = section == Predict
-            ? new Panel { Dock=DockStyle.Fill, BackColor=Canvas, Margin=new Padding(0,0,0,7) }
-            : new SectionHeader { Dock=DockStyle.Fill, Hue=hue, Margin=new Padding(0,0,0,7) };
-        FlowLayoutPanel copy = Flow(true);
-        copy.BackColor=Color.Transparent;
-        copy.Padding=new Padding(16,section==Home?11:10,9,6);
-        Label label = Caption(section.Name, title, Ink);
-        label.Margin = new Padding(0, 0, 0, 9);
-        if (section != Home && section != Predict)
-        {
-            Label eyebrow = Caption("// " + section.Name.ToUpper(PtBr), mono, Glow);
-            eyebrow.Margin = new Padding(0, 0, 0, 5);
-            copy.Controls.Add(eyebrow);
-            label.Text = page.Title;
-        }
-        if(section==Predict) label.Text=page.Title;
-        copy.Controls.Add(label);
-        if (section != Home) copy.Controls.Add(Caption(page.Detail, small, Muted));
-        headingFrame.Controls.Add(copy);
-        heading.Controls.Add(headingFrame,0,0);
-        view.Controls.Add(heading, 0, 0);
-        if (section.Tabs.Length > 1)
+        int slot = 0;
+        if (tabbed)
         {
             FlowLayoutPanel tabs = Flow(false);
+            tabs.Padding = new Padding(0, 2, 0, 0);
             foreach (Page tab in section.Tabs)
             {
-                Button item = Compact(tab.Title, tab == page);
-                if(tab==page) {
-                    item.BackColor=Blend(Card,Accent,.14); item.ForeColor=Color.White;
-                    item.FlatAppearance.MouseOverBackColor=Blend(Card,Accent,.22);
-                    item.FlatAppearance.BorderColor=Blend(Card,Accent,.45);
-                    item.FlatAppearance.BorderSize=1;
-                }
-                item.AccessibleName = tab.Title;
+                Button item = Compact(TabName(tab), tab == page);
+                item.Height = 32;
+                item.Padding = new Padding(12, 0, 12, 0);
+                item.BackColor = tab == page ? Blend(Card, Accent, .16) : Card;
+                item.ForeColor = tab == page ? Color.White : SidebarInk;
+                item.Font = tab == page ? strong : small;
+                item.FlatAppearance.BorderSize = 1;
+                item.FlatAppearance.BorderColor = tab == page ? Blend(Card, Accent, .62) : CardBorder;
+                item.FlatAppearance.MouseOverBackColor = tab == page ? Blend(Card, Accent, .22) : Raised;
+                item.AccessibleName = TabName(tab);
                 item.Click += async delegate { await Navigate(section, tab); };
                 tabs.Controls.Add(item);
             }
-            view.Controls.Add(tabs, 0, 1);
+            view.Controls.Add(tabs, 0, slot++);
+        }
+        if (headed)
+        {
+            TableLayoutPanel heading = CreateLayout(1, 1);
+            heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            Panel headingFrame = section == Predict
+                ? new Panel { Dock=DockStyle.Fill, BackColor=Canvas, Margin=new Padding(0,0,0,7) }
+                : new SectionHeader { Dock=DockStyle.Fill, Hue=hue, Margin=new Padding(0,0,0,7) };
+            FlowLayoutPanel copy = Flow(true);
+            copy.BackColor=Color.Transparent;
+            copy.Padding=new Padding(18,section==Home?11:12,9,6);
+            Label label = Caption(section.Name, title, Ink);
+            label.Margin = new Padding(0, 0, 0, 8);
+            if (section != Home && section != Predict)
+            {
+                Label eyebrow = Caption(section.Symbol + "  " + section.Name.ToUpper(PtBr), mono, Glow);
+                eyebrow.Margin = new Padding(0, 0, 0, 5);
+                copy.Controls.Add(eyebrow);
+                label.Text = page.Title;
+            }
+            if(section==Predict) label.Text=page.Title;
+            copy.Controls.Add(label);
+            if (section != Home) copy.Controls.Add(Caption(page.Detail, small, Muted));
+            headingFrame.Controls.Add(copy);
+            heading.Controls.Add(headingFrame,0,0);
+            view.Controls.Add(heading, 0, slot++);
         }
         Panel area = section == Home
             ? new Panel { BackColor = Canvas }
@@ -768,6 +834,7 @@ internal sealed partial class SevenXWindow : Form
         {
             if (page == Pages.BotLab) { RenderBotLab(area, session, rows); return; }
             if (page == Pages.BotDaily) { RenderBotDaily(area, rows); return; }
+            if (page == Pages.BotFix) { RenderFixLive(area, rows); return; }
             if (page == Pages.BotFinished || page == Pages.BotMarkets) { RenderBotMatches(area, rows, page == Pages.BotMarkets); return; }
             if (page == Pages.Wallets) { RenderBotWallets(area, rows.Take(Pages.PageSize).ToArray(), offset, rows.Length > Pages.PageSize); return; }
             if (page == Pages.Bot) { RenderPredict(area,rows); return; }
@@ -905,9 +972,10 @@ internal sealed partial class SevenXWindow : Form
         if (active == Predict)
             return dataset == "predictions" || dataset == "pregame_opinions" || dataset == "matches" ||
                 dataset == "ml_model_versions" || dataset == "shadow_forecasts" || dataset == "shared_cache";
-        if (active == Fixers) return dataset == "matches" || dataset == "fix_snapshots" || dataset == "wallet_trades" || dataset == "cito_live_odds";
+        if (active == Fixers) return dataset == "matches" || dataset == "fix_snapshots" || dataset == "wallet_trades" || dataset == "cito_live_odds" ||
+            dataset == "wallet_addresses" || dataset == "notifications";
         if (active == Operations)
-            return dataset == "wallet_addresses" || dataset == "wallet_positions" || dataset == "wallet_trades";
+            return dataset == "wallet_positions" || dataset == "elite_wallets";
         return active == Settings && current == Pages.DataStatus;
     }
 
@@ -1246,6 +1314,7 @@ internal sealed partial class SevenXWindow : Form
             finally { args.Graphics.Restore(old); }
             args.Handled = true;
         };
+        foreach (Control bar in grid.Controls) DarkScrollbars(bar);
         return grid;
     }
 
@@ -1536,6 +1605,69 @@ internal sealed partial class SevenXWindow : Form
             Size = new Size(39, 37), Margin = new Padding(5, 0, 0, 0), FlatStyle = FlatStyle.Flat };
         toolbarTips.SetToolTip(button, label);
         return button;
+    }
+
+    private sealed class StatusChip : Button
+    {
+        internal string Label = "", Value = "";
+        internal Color Dot = Color.Empty, Tone = Ink;
+        internal Font LabelFont, ValueFont;
+        internal bool Avatar;
+        internal StatusChip()
+        {
+            FlatStyle = FlatStyle.Flat; Cursor = Cursors.Hand; Height = 37; Margin = new Padding(6, 0, 0, 0);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+        }
+        internal void Fit()
+        {
+            int width = 24 + TextRenderer.MeasureText(Value, ValueFont, Size.Empty, TextFormatFlags.NoPadding).Width;
+            if (Label.Length > 0) width += 8 + TextRenderer.MeasureText(Label, LabelFont, Size.Empty, TextFormatFlags.NoPadding).Width;
+            if (Dot != Color.Empty) width += 14;
+            if (Avatar) width += 30;
+            Width = width;
+            Invalidate();
+        }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Invalidate(); }
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            Graphics g = args.Graphics;
+            g.Clear(Canvas);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            bool hover = ClientRectangle.Contains(PointToClient(Cursor.Position));
+            using (var path = Rounded(new Rectangle(0, 0, Width - 1, Height - 1), Height / 2))
+            using (var fill = new SolidBrush(hover ? Raised : Card))
+            using (var border = new Pen(Focused ? Accent : Dot == Glow ? Blend(Line, Accent, .45) : Line))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(border, path);
+            }
+            int x = 12;
+            if (Avatar)
+            {
+                var circle = new Rectangle(5, 5, Height - 10, Height - 10);
+                using (var ring = new LinearGradientBrush(circle, Accent, Color.FromArgb(70, 10, 22), 45f)) g.FillEllipse(ring, circle);
+                using (var edge = new Pen(Glow, 1.2f)) g.DrawEllipse(edge, circle);
+                string initial = Value.Length > 0 ? Value.Substring(0, 1).ToUpperInvariant() : "?";
+                TextRenderer.DrawText(g, initial, ValueFont, circle, Color.White,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                x = circle.Right + 8;
+            }
+            if (Dot != Color.Empty)
+            {
+                using (var halo = new SolidBrush(Color.FromArgb(60, Dot))) g.FillEllipse(halo, x - 2, Height / 2 - 5, 10, 10);
+                using (var dot = new SolidBrush(Dot)) g.FillEllipse(dot, x, Height / 2 - 3, 6, 6);
+                x += 14;
+            }
+            const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+            if (Label.Length > 0)
+            {
+                int labelWidth = TextRenderer.MeasureText(Label, LabelFont, Size.Empty, TextFormatFlags.NoPadding).Width;
+                TextRenderer.DrawText(g, Label, LabelFont, new Rectangle(x, 0, labelWidth + 2, Height), Glow, flags);
+                x += labelWidth + 8;
+            }
+            TextRenderer.DrawText(g, Value, ValueFont, new Rectangle(x, 0, Width - x, Height), Enabled ? Tone : Muted, flags);
+        }
     }
 
     private sealed class ToolbarIcon : Button
