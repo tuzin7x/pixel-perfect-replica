@@ -42,7 +42,7 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     CROSS JOIN LATERAL jsonb_array_elements(coalesce(k.payload->'candidates','[]'::jsonb)) c
     WHERE c->>'address' ~* '^0x[0-9a-f]{40}$' AND c->>'score' ~ '^[0-9]{1,3}$' AND (c->>'score')::integer>=70
   )
-  SELECT x || jsonb_build_object('condition',market.b->>'condition',
+  SELECT x || jsonb_build_object('condition',market.b->>'condition','citoId',s.cito_id,
     'token1',market.b->>CASE WHEN s.provider_swapped THEN 'token2' ELSE 'token1' END,
     'token2',market.b->>CASE WHEN s.provider_swapped THEN 'token1' ELSE 'token2' END,
     'quoteEventAt',latest.source_at,'quoteOpen',latest.market_status='open',
@@ -52,6 +52,9 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
     'priorVersion',COALESCE(ml.model_version,x->>'priorVersion',CASE WHEN elo.probability IS NOT NULL THEN 'elo-series · estimativa da VPS' END),
     'eloReference',COALESCE(elo.probability,elo_shadow.probability),
     'mlContext',ml.context,
+    'scout',jsonb_build_object('team1',scout.a,'team2',scout.b,'event',scout.event_info,'pool',scout.pool,
+      'careers1',player_info.a,'careers2',player_info.b,'lastGame1',game_a.data,'lastGame2',game_b.data,
+      'advanced',advanced.data),
     'mapHistory',coalesce(map_stats.payload,'[]'::jsonb),
     'fixWallets',coalesce(wallet_events.payload,'[]'::jsonb),
     'flow1',flow.a,'flow2',flow.b,'elite1',flow.ea,'elite2',flow.eb,'similar1',flow.sa,'similar2',flow.sb,
@@ -65,6 +68,58 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
   JOIN public.matches m ON m.id=(x->>'id')::uuid
   JOIN native_7x.cito_polymarket_scope s ON s.match_id=m.id AND s.verified_at>now()-interval '20 minutes'
   LEFT JOIN public.tournaments t ON t.id=m.tournament_id
+  LEFT JOIN LATERAL (
+    SELECT native_7x.cito_scout_subject(x->>'providerTeam1',least(now(),m.scheduled_at)) a,
+      native_7x.cito_scout_subject(x->>'providerTeam2',least(now(),m.scheduled_at)) b,
+      native_7x.cito_scout_subject(fact.payload->>'eventId',least(now(),m.scheduled_at)) event_info,
+      (native_7x.cito_scout_subject('global',least(now(),m.scheduled_at))->'map-pool') pool
+    FROM (SELECT 1) singleton
+    LEFT JOIN native_7x.cito_scout_cache fact ON fact.kind='match' AND fact.subject=s.cito_id
+  ) scout ON true
+  LEFT JOIN LATERAL (
+    SELECT jsonb_agg(p.payload) FILTER(WHERE t.side=1) a,jsonb_agg(p.payload) FILTER(WHERE t.side=2) b
+    FROM (VALUES(1,scout.a),(2,scout.b)) t(side,data)
+    CROSS JOIN LATERAL jsonb_array_elements(coalesce(t.data->'roster'->'data'->'players','[]'::jsonb)) member
+    JOIN native_7x.cito_scout_cache p ON p.kind='player-career' AND p.subject=member->>'playerId'
+      AND p.fetched_at BETWEEN least(now(),m.scheduled_at)-interval '7 days' AND least(now(),m.scheduled_at)
+  ) player_info ON true
+  LEFT JOIN LATERAL (
+    SELECT jsonb_object_agg(list.kind,list.payload) data FROM (
+      SELECT c.kind,jsonb_agg(z) payload FROM native_7x.cito_scout_cache c
+      CROSS JOIN LATERAL jsonb_array_elements(c.payload->'leaders') z
+      WHERE c.kind IN ('pistols','opening','clutches','utility') AND c.subject='global'
+        AND c.fetched_at BETWEEN least(now(),m.scheduled_at)-interval '2 days' AND least(now(),m.scheduled_at)
+        AND z->>'teamId' IN (x->>'providerTeam1',x->>'providerTeam2') GROUP BY c.kind
+    ) list
+  ) advanced ON true
+  LEFT JOIN LATERAL (
+    SELECT jsonb_build_object('map',latest.map,'rounds',r.payload->'rounds','events',e.payload->'events',
+      'economy',eco.payload->'players','players',coalesce(g.payload->'players',p.payload->'players')) data
+    FROM (SELECT h.cito_id,h.cito_id||'-map-'||(q->>'slot') map_id,q->>'map' map
+      FROM public.sevenx_cito_match_memory h CROSS JOIN LATERAL jsonb_array_elements(h.maps) q
+      WHERE x->>'providerTeam1' IN(h.team_a,h.team_b) AND h.ends_at<least(now(),m.scheduled_at)
+        AND h.fetched_at<=least(now(),m.scheduled_at) AND q->>'slot' ~ '^[1-5]$'
+      ORDER BY h.ends_at DESC,(q->>'slot')::integer DESC LIMIT 1) latest
+    LEFT JOIN native_7x.cito_scout_cache r ON r.subject=latest.map_id AND r.kind='rounds' AND r.fetched_at<=least(now(),m.scheduled_at)
+    LEFT JOIN native_7x.cito_scout_cache e ON e.subject=latest.map_id AND e.kind='events' AND e.fetched_at<=least(now(),m.scheduled_at)
+    LEFT JOIN native_7x.cito_scout_cache eco ON eco.subject=latest.map_id AND eco.kind='economy' AND eco.fetched_at<=least(now(),m.scheduled_at)
+    LEFT JOIN native_7x.cito_scout_cache g ON g.subject=latest.map_id AND g.kind='game-stats' AND g.fetched_at<=least(now(),m.scheduled_at)
+    LEFT JOIN native_7x.cito_scout_cache p ON p.subject=latest.cito_id AND p.kind='match-players' AND p.fetched_at<=least(now(),m.scheduled_at)
+  ) game_a ON true
+  LEFT JOIN LATERAL (
+    SELECT jsonb_build_object('map',latest.map,'rounds',r.payload->'rounds','events',e.payload->'events',
+      'economy',eco.payload->'players','players',coalesce(g.payload->'players',p.payload->'players')) data
+    FROM (SELECT h.cito_id,h.cito_id||'-map-'||(q->>'slot') map_id,q->>'map' map
+      FROM public.sevenx_cito_match_memory h CROSS JOIN LATERAL jsonb_array_elements(h.maps) q
+      WHERE x->>'providerTeam2' IN(h.team_a,h.team_b) AND h.ends_at<least(now(),m.scheduled_at)
+        AND h.fetched_at<=least(now(),m.scheduled_at) AND q->>'slot' ~ '^[1-5]$'
+      ORDER BY h.ends_at DESC,(q->>'slot')::integer DESC LIMIT 1) latest
+    LEFT JOIN native_7x.cito_scout_cache r ON r.subject=latest.map_id AND r.kind='rounds' AND r.fetched_at<=least(now(),m.scheduled_at)
+    LEFT JOIN native_7x.cito_scout_cache e ON e.subject=latest.map_id AND e.kind='events' AND e.fetched_at<=least(now(),m.scheduled_at)
+    LEFT JOIN native_7x.cito_scout_cache eco ON eco.subject=latest.map_id AND eco.kind='economy' AND eco.fetched_at<=least(now(),m.scheduled_at)
+    LEFT JOIN native_7x.cito_scout_cache g ON g.subject=latest.map_id AND g.kind='game-stats' AND g.fetched_at<=least(now(),m.scheduled_at)
+    LEFT JOIN native_7x.cito_scout_cache p ON p.subject=latest.cito_id AND p.kind='match-players' AND p.fetched_at<=least(now(),m.scheduled_at)
+  ) game_b ON true
   LEFT JOIN LATERAL (
     SELECT CASE WHEN p.team1_id=m.team1_id THEN p.team1_prob ELSE 1-p.team1_prob END probability,
       p.created_at,p.model_version,
@@ -98,8 +153,8 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
       AND ((v->>1=m.team1_id::text AND v->>2=m.team2_id::text) OR (v->>2=m.team1_id::text AND v->>1=m.team2_id::text))
     LIMIT 1
   ) elo ON true
-  JOIN LATERAL (SELECT b FROM jsonb_array_elements(s.poly_books) b WHERE b->>'market'='h2h'
-    AND b->>'condition'=lower(s.condition_id) LIMIT 1) market ON true
+  JOIN LATERAL (SELECT book.value AS b FROM jsonb_array_elements(s.poly_books) book(value) WHERE book.value->>'market'='h2h'
+    AND book.value->>'condition'=lower(s.condition_id) LIMIT 1) market ON true
   LEFT JOIN native_7x.cito_live_odds latest ON latest.match_id=m.id AND latest.provider='polymarket'
     AND latest.market='h2h' AND latest.condition_id=market.b->>'condition'
   LEFT JOIN native_7x.cito_live_state live ON live.match_id=m.id

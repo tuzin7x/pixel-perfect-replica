@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { assessSevenXSignal, type SevenXEvidence, type SevenXMode } from "../src/lib/engine/sevenx-signal.ts";
 import { predictSevenXChallenger, type SportingFeatures } from "../src/lib/engine/sevenx-learning.ts";
 import { sevenxLiveMap } from "../src/lib/engine/sevenx-live-map.ts";
+import { rosterUncertainty, scoutedMap, showCitoScout, type CitoScout } from "../src/lib/engine/sevenx-scout.ts";
 import { seriesFromMaps } from "../src/lib/engine/live-win-prob.ts";
 import { contractProbability, modelMapPrior, seriesOutcome, siblingMarket, exitValue, type Contract, type Market } from "../src/lib/engine/sevenx-markets.ts";
 import { parseEventMarkets } from "../src/lib/polymarket/event-markets.ts";
@@ -19,6 +20,8 @@ export type Fixture = {
   stage:string|null; event:string|null; tier:string|null; format:string|null;
   citoSeenAt:string|null; prior:number|null; priorAt:string|null; priorVersion:string|null;
   eloReference:number|null;
+  citoId?:string;
+  scout?:CitoScout;
   mlContext:{rest1:number|null;rest2:number|null;rankKnown:number;rank1:number|null;rank2:number|null}|null;
   mapHistory:MapHistory[];
   fixWallets:{at:string;wallet:string;team:string|null;kind:string;usd:number;market:string|null;reasons:string[]}[];
@@ -115,20 +118,38 @@ const mapKey=(value:string)=>value.toLowerCase().replace(/^de_/,"").replace(/[^a
 const mapEdge=(map:MapHistory)=>map.games1>=3&&map.games2>=3
   ? (map.wins1+3)/(map.games1+6)-(map.wins2+3)/(map.games2+6) : null;
 
-function activeMapHistory(f:Fixture) {
+function scoutingCutoff(f:Fixture,now:number) {
+  const kickoff=stamp(f.scheduledAt);
+  return Number.isFinite(kickoff)?Math.min(kickoff,now):now;
+}
+
+function mapHistory(f:Fixture,entry:MapHistory|undefined,now:number):MapHistory|undefined {
+  if(!entry||mapEdge(entry)!==null)return entry;
+  const cutoff=scoutingCutoff(f,now);
+  const first=scoutedMap(f.scout?.team1,entry.map,cutoff),second=scoutedMap(f.scout?.team2,entry.map,cutoff);
+  return first&&second?{...entry,wins1:first.wins,games1:first.played,wins2:second.wins,games2:second.played}:entry;
+}
+
+function activeMapHistory(f:Fixture,now:number) {
   const map=f.map;
-  return (f.mapHistory??[]).find(entry=>map?mapKey(entry.map)===mapKey(map):entry.slot===1);
+  return mapHistory(f,(f.mapHistory??[]).find(entry=>map?mapKey(entry.map)===mapKey(map):entry.slot===1),now);
+}
+
+function scoutingPrior(f:Fixture,now:number) {
+  if(!finite(f.prior))return NaN;
+  const uncertainty=rosterUncertainty(f.scout,scoutingCutoff(f,now));
+  return .5+(f.prior-.5)*(1-uncertainty);
 }
 
 export function values(f:Fixture,now:number,live=currentMap(f,now)):SportingFeatures {
   const first=rosterComparison(f,f.providerTeam1,f.archive1,now);
   const second=rosterComparison(f,f.providerTeam2,f.archive2,now);
-  const map=activeMapHistory(f);
+  const map=activeMapHistory(f,now);
   const playerAge=now-stamp(f.playersAt);
   const players=f.status==="live"&&playerAge>=0&&playerAge<=15_000?f.players??[]:[];
   const alive=(team:string|null)=>players.filter(p=>p.team_id===team&&p.alive).length;
   const complete=players.filter(p=>p.team_id===f.providerTeam1).length===5&&players.filter(p=>p.team_id===f.providerTeam2).length===5;
-  return { prior:f.prior ?? NaN,recentForm:f.formSampleA>=3&&f.formSampleB>=3?f.formA/f.formSampleA-f.formB/f.formSampleB:null,
+  return { prior:scoutingPrior(f,now),recentForm:f.formSampleA>=3&&f.formSampleB>=3?f.formA/f.formSampleA-f.formB/f.formSampleB:null,
     mapForm:map?mapEdge(map):null,rosterContinuity:first&&second?first.continuity-second.continuity:null,
     rank:f.mlContext?.rankKnown?delta(f.mlContext.rank2,f.mlContext.rank1,4):null,
     seriesScore:delta(f.series1,f.series2,3),roundScore:delta(f.round1,f.round2,13),
@@ -147,7 +168,7 @@ function currentMap(f:Fixture,now:number) {
   })):[];
   const live=sevenxLiveMap({a:f.round1,b:f.round2,round:f.round,teams:[f.team1,f.team2],
     players,events,bomb:f.bomb===true&&!bombEnded});
-  const history=activeMapHistory(f);
+  const history=activeMapHistory(f,now);
   const edge=history?mapEdge(history):null;
   if(!live||edge===null||live.chance<=0||live.chance>=1)return live;
   // The historical map edge fades as current rounds provide more direct evidence.
@@ -208,9 +229,9 @@ function predictionFor(f:Fixture,contract:Contract,now:number) {
     observedAt>now||now-observedAt>(isLive?30_000:(f.mlContext?12:3)*3600_000))return null;
   const current=isLive?currentMap(f,now):null;
   if(isLive&&(!hasLiveAnalysis(current)||!finite(f.series1)||!finite(f.series2)||f.mapSlot!==f.series1+f.series2+1))return null;
-  let map1=modelMapPrior(f.prior,bestOf);
+  let map1=modelMapPrior(scoutingPrior(f,now),bestOf);
   if(!isLive&&contract.kind==="map"){
-    const history=(f.mapHistory??[]).find(map=>map.slot===contract.slot);
+    const history=mapHistory(f,(f.mapHistory??[]).find(map=>map.slot===contract.slot),now);
     const edge=history?mapEdge(history):null;
     if(edge===null)return null;
     if(map1>0&&map1<1)map1=1/(1+Math.exp(-(Math.log(map1/(1-map1))+edge)));
@@ -279,12 +300,17 @@ function facts(f:Fixture,mode:SevenXMode,now:number) {
   const rest=f.mlContext;
   if(rest&&baseAt<=now&&finite(rest.rest1)&&finite(rest.rest2)) evidence.push({source:"model",observedAt:baseAt,description:
     `Dados do pré-jogo: forma e nível dos adversários, descanso de ${rest.rest1.toFixed(1)} × ${rest.rest2.toFixed(1)} dias e ${rest.rankKnown?"ranking Valve da época":"ranking incompleto"}.`});
-  const map=activeMapHistory(f);
+  const map=activeMapHistory(f,now);
   if(map&&(map.games1||map.games2)) evidence.push({source:"cito",observedAt:now,description:
     `${map.map}${map.slot?` (mapa ${map.slot})`:""} · histórico Cito: ${map.wins1}/${map.games1} × ${map.wins2}/${map.games2} vitórias.`+
     (mapEdge(map)===null?" Amostra abaixo de três mapas para pelo menos um dos times.":" O histórico recebe menos peso à medida que avançam os rounds.")});
   if(f.formSampleA>=3&&f.formSampleB>=3)evidence.push({source:"cito",observedAt:now,description:
     `Forma em séries da Cito · ${f.team1Name} venceu ${f.formA} de ${f.formSampleA} · ${f.team2Name} venceu ${f.formB} de ${f.formSampleB}.`});
+  const cutoff=scoutingCutoff(f,now),scoutedPrior=scoutingPrior(f,now);
+  if(finite(f.prior)&&scoutedPrior!==f.prior)evidence.push({source:"model",observedAt:now,description:
+    `Mudanças recentes de elenco na Cito reduziram a confiança pré-jogo. ${f.team1Name}: ${(f.prior*100).toFixed(1)}% → ${(scoutedPrior*100).toFixed(1)}%.`});
+  for(const description of showCitoScout(f.scout,cutoff,[f.team1Name,f.team2Name],[f.providerTeam1,f.providerTeam2],f.citoId??""))
+    evidence.push({source:"cito",observedAt:now,description});
   for (const [name, archive, provider] of [[f.team1Name,f.archive1,f.providerTeam1],[f.team2Name,f.archive2,f.providerTeam2]] as const) {
     if (archive?.length) evidence.push({source:"cito",observedAt:now,description:
       `${name}: ${archive.filter(r=>r.won).length} vitória(s) em ${archive.length} série(s) da memória Cito. Último adversário: ${archive[0]?.opponent??"indisponível"}.`});
@@ -410,7 +436,7 @@ export async function runSevenXSignals(ids:string[]|null=null) {
       const selection=market.picks[slot-1]!;
       const evidence=[...(reading.current?liveFacts(f,reading.current):[]),...facts(f,mode,now)];
       const mapSlot=market.contract.kind==="map"?market.contract.slot:null;
-      const history=mapSlot===null?null:f.mapHistory?.find(map=>map.slot===mapSlot);
+      const history=mapSlot===null?null:mapHistory(f,f.mapHistory?.find(map=>map.slot===mapSlot),now);
       if(history&&!reading.current)evidence.unshift({source:"cito",observedAt:now,description:
         `Mapa ${history.slot} · ${history.map}: ${f.team1Name} ${history.wins1}/${history.games1} vitórias × ${f.team2Name} ${history.wins2}/${history.games2}.`});
       evidence.push({source:"model",observedAt:reading.observedAt,description:market.contract.kind==="map"?
