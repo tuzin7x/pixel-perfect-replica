@@ -73,7 +73,13 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
     const a = str(r.team1, ''), pl = rows(r.players).map(p => ({ nickname: str(p.nickname, '?'), kills: number(p.kills) ?? 0, deaths: number(p.deaths) ?? 0,
       assists: number(p.assists) ?? 0, hp: number(p.hp) ?? 0, alive: !!p.alive, weapon: p.weapon ?? null, money: number(p.money) ?? 0,
       adr: number(p.adr) ?? 0, rating: number(p.rating), side: text(p.side), A: text(p.team) === a, ph: '' }));
-    const retired = [...new Set(rows(r.game_log).map(e => text(e.map_name).replace('de_', '')).filter(m => m && m !== text(r.map_name).replace('de_', '')))];
+    const glog = rows(r.game_log).slice().sort((x, y) => ms(x.occurred_at) - ms(y.occurred_at));
+    const retired = [...new Set(glog.map(e => text(e.map_name).replace('de_', '')).filter(m => m && m !== text(r.map_name).replace('de_', '')))];
+    const mres: Record<string, { s1: number; s2: number }> = {};
+    for (const e of glog) {
+      const m = text(e.map_name).replace('de_', ''), g = /^(\d+)\D+(\d+)$/.exec(text(e.extra));
+      if (m && text(e.kind) === 'round' && g) mres[m] = { s1: +g[1], s2: +g[2] };
+    }
     const odds: Record<string, (number | null)[]> = {}, done: Record<string, number> = {};
     for (const o of rows(r.odds)) {
       const k = text(o.market), o1 = number(o.team1_odds), o2 = number(o.team2_odds);
@@ -81,6 +87,10 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
       if (text(o.market_status) !== 'open' && (o1 <= 1.02 || o2 <= 1.02)) { done[k] = o1 <= 1.02 ? 1 : 2; continue; }
       if (!odds[k] || text(o.provider) === 'polymarket') odds[k] = [o1, o2, null, null];
     }
+    retired.forEach((m, i) => { const x = mres[m]; if (x && !done['map_h2h_' + (i + 1)] && x.s1 !== x.s2 && Math.max(x.s1, x.s2) >= 13) done['map_h2h_' + (i + 1)] = x.s1 > x.s2 ? 1 : 2; });
+    { const s1 = number(r.series1), s2 = number(r.series2), un = retired.map((_, i) => i + 1).filter(i => !done['map_h2h_' + i]);
+      if (s1 != null && s2 != null && un.length === 1) { const k = Object.values(done).filter(v => v === 1).length, q = Object.values(done).filter(v => v === 2).length;
+        if (s1 - k === 1 && s2 - q === 0) done['map_h2h_' + un[0]] = 1; else if (s2 - q === 1 && s1 - k === 0) done['map_h2h_' + un[0]] = 2; } }
     const cur = text(r.map_name);
     const log = rows(r.game_log).filter(e => !cur || text(e.map_name) === cur)
       .sort((x, y) => ms(y.occurred_at) - ms(x.occurred_at))
@@ -94,7 +104,7 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
       id: str(r.id, ''), odds, done, log, ha: hist(ex.team_a), hb: hist(ex.team_b), streams,
       st: { round1: number(r.round1) ?? 0, round2: number(r.round2) ?? 0, map_name: r.map_name ?? null, bomb_detail: r.bomb_detail ?? null,
         captured_at: r.captured_at, map_seen_at: r.map_seen_at, round_clock: r.round_clock, bomb_planted: !!r.bomb_planted,
-        retired_maps: retired, current_round: r.current_round, round_clock_at: r.round_clock_at } };
+        retired_maps: retired, map_scores: mres, current_round: r.current_round, round_clock_at: r.round_clock_at } };
   }).filter(r => r.a && r.b && r.st.map_name);
 
   // ---- Cérebro: decisões reais do feed; cada linha do motivo vira evidência que o template lê.
