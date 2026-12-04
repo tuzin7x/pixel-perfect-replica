@@ -9,10 +9,13 @@
  * Settlement trades (97¢+/3¢-) are ignored everywhere.
  */
 import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
-import { accountAge, matchBettors, NEW_ACCOUNT_MS } from "./match-bettors";
+import { accountAge, matchBettors, NEW_ACCOUNT_DAYS, NEW_ACCOUNT_MS } from "./match-bettors";
 
 // fix-v9 (owner 2026-11-25): stricter "coordenada" (small group, not a crowd) and "concentrada" (US$ 1.000+, no earlier match).
-export const FIX_MODEL_VERSION = "fix-v9";
+// fix-v10 (owner 2026-12-03, PGL Major G2 x Legacy marked "Suspeita"): tier S/1 needs 2 kinds of evidence for "Suspeita"
+// and US$ 1.000+ per new account; tier 2-4 money far above normal together with suspicious wallets adds up; the profile
+// of who bet (account age, number of bets, public profit) and one big wallet switching sides during the match count.
+export const FIX_MODEL_VERSION = "fix-v10";
 export type FixLevel = "normal" | "atencao" | "suspeita" | "alta";
 /** Kind of evidence (v5): money alone never makes a suspicion; "alta" needs two kinds besides money. */
 export type FixEvidence = "dinheiro" | "direcao" | "quem" | "historico" | "jogo";
@@ -110,10 +113,11 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
 
   // 3. New accounts betting on the money side (v6, owner 2026-11-24): real Polymarket account age up to 4 months,
   // US$ 200+; the 7x "first seen" is never used here (the collector is recent, every wallet looks new to it).
-  const { bettors } = matchBettors(input, asOf);
+  const { bettors, events } = matchBettors(input, asOf);
   const joinedOf = (w: string) => ctx.intel?.get(w.toLowerCase())?.joinedAt ?? input.walletJoined?.[w.toLowerCase()] ?? input.walletJoined?.[w] ?? null;
+  const ageOf = (w: string) => { const j = joinedOf(w); return j !== null ? `, conta de ${accountAge(j, asOf)}` : ""; };
   const freshBig = bettors.map((b) => ({ b, j: joinedOf(b.wallet) }))
-    .filter(({ b, j }) => j !== null && asOf - j <= NEW_ACCOUNT_MS && b.usd >= 200 && (!lead || b.holding === lead))
+    .filter(({ b, j }) => j !== null && asOf - j <= NEW_ACCOUNT_MS && b.usd >= (isTopTier(tier) ? 1_000 : 200) && (!lead || b.holding === lead))
     .sort((x, y) => y.b.usd - x.b.usd);
   if (freshBig.length) {
     const veryNew = freshBig.filter(({ j }) => asOf - j! <= 14 * 86_400_000).length;
@@ -174,11 +178,28 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
     reasons.push({ key: "trocaram_de_lado", evidence: "quem", points: switched.length / holders >= 0.35 ? 20 : 10, text: `${switched.length} carteiras (${Math.round((switched.length / holders) * 100)}% das que apostaram US$ 100+) trocaram de lado${to ? `, a maioria para ${name(to)}` : ""}.` });
   }
 
-  // 7. Volume unusual for the tier: 3x the typical match of the same tier (fixed US$ 20,000 in a low tier without a baseline).
+  // 8b. (fix-v10) One big wallet sold its side and switched to the other DURING the match (hedging after a lost map is
+  // normal for small money, so US$ 1.000+ per wallet, US$ 5.000+ in tier S/1).
+  const liveFlips = new Map<string, Side>();
+  for (const e of events) if (e.kind === "trocou_de_lado" && e.ts >= input.kickoffMs && !liveFlips.has(e.wallet)) liveFlips.set(e.wallet, e.side);
+  const flippers = bettors.filter((b) => liveFlips.has(b.wallet) && b.holding === liveFlips.get(b.wallet) && b.usd >= 1_000 * k);
+  if (flippers.length) {
+    const fresh = flippers.some((b) => { const j = joinedOf(b.wallet); return j !== null && asOf - j <= NEW_ACCOUNT_MS; });
+    const won = ctx.winner ? flippers.some((b) => b.holding === ctx.winner) : false;
+    const list = flippers.slice(0, 3).map((b) => `${short(b.wallet)} (${usd(b.usd)}, foi para ${name(b.holding!)}${ageOf(b.wallet)})`).join(", ");
+    reasons.push({ key: "virou_no_jogo", evidence: "direcao", points: fresh || won || flippers.length >= 2 ? 20 : 15,
+      text: `${flippers.length} carteira(s) grande(s) venderam e trocaram de lado no meio do jogo: ${list}${won ? "; o lado para onde viraram venceu" : ""}.` });
+  }
+
+  // 7. Volume unusual for the tier: 4x the typical match of the same tier; without a baseline a fixed US$ 20.000 in tier
+  // 3/4 (or unknown) and US$ 50.000 in tier 2. Twice that is worth more (fix-v10).
   const base = ctx.baselineUsd ?? null;
   const lowTier = !tier || ["c", "d"].includes(tier.toLowerCase());
-  if (base !== null && base > 0 ? total >= Math.max(5_000, 4 * base) : lowTier && total >= 20_000) {
-    reasons.push({ key: "volume_tier", evidence: "dinheiro", points: 10, text: base ? `${usd(total)} nesta partida, ${Math.round(total / base)}x o normal de um jogo do mesmo nível (${usd(base)}).` : `${usd(total)} num torneio de nível baixo (tier ${tier?.toUpperCase() ?? "?"}), bem acima do normal.` });
+  const fixedLimit = lowTier ? 20_000 : (tier ?? "").toLowerCase() === "b" ? 50_000 : null;
+  const volLimit = base !== null && base > 0 ? Math.max(5_000, 4 * base) : fixedLimit;
+  const volHit = volLimit !== null && total >= volLimit;
+  if (volHit) {
+    reasons.push({ key: "volume_tier", evidence: "dinheiro", points: total >= 2 * volLimit! ? 20 : 10, text: base ? `${usd(total)} nesta partida, ${Math.round(total / base)}x o normal de um jogo do mesmo nível (${usd(base)}).` : `${usd(total)} num torneio de ${TIER_LABEL(tier)}, bem acima do normal para esse nível.` });
   }
 
   // 9. Elite wallets (v8, owner 2026-11-25: only the ones she marked by hand) entering big on the money side LOWER the
@@ -210,6 +231,32 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
     reasons.push({ key: "contra_placar", evidence: "direcao", points: longshots.length >= 2 || tot >= 2_000 ? 20 : 15, text: `${longshots.length} aposta(s) somando ${usd(tot)} a 15¢ ou menos durante o jogo, num lado que o placar dava como perdido.` });
   }
 
+  // 13. (fix-v10) Profile of who put the money on the leading side, from the public Polymarket profile: a throwaway
+  // account (up to 30 days and 20 bets) or a new account (up to 4 months) with a big profit over few bets raises the
+  // suspicion; an old, active and profitable bettor (1 year+, 300+ bets) carrying the money lowers it.
+  if (ctx.intel?.size && lead) {
+    const leadUsd = lead === "A" ? A : total - A;
+    const flagged: string[] = [];
+    let proUsd = 0; const pros: string[] = [];
+    for (const b of bettors) {
+      if (b.holding !== lead) continue;
+      const it = ctx.intel.get(b.wallet.toLowerCase());
+      if (!it || it.joinedAt === null) continue;
+      const days = (asOf - it.joinedAt) / 86_400_000;
+      const bets = it.trades, pnl = it.pnl;
+      if (b.usd >= 500 * k) {
+        const throwaway = days <= 30 && bets !== null && bets <= 20;
+        const luckyNew = days <= NEW_ACCOUNT_DAYS && pnl !== null && pnl >= 5_000 && (bets ?? 0) <= 200;
+        if (throwaway || luckyNew) flagged.push(`${short(b.wallet)}: ${usd(b.usd)} em ${name(lead)}, ${profile(it, asOf)}${throwaway ? " (conta de uso único)" : " (conta nova que já lucrou muito com poucas apostas)"}`);
+      }
+      if (b.usd >= 300 && !ctx.elite?.has(b.wallet.toLowerCase()) && days >= 365 && (bets ?? 0) >= 300 && (pnl ?? 0) > 0) { proUsd += b.usd; pros.push(it.username ?? short(b.wallet)); }
+    }
+    if (flagged.length) reasons.push({ key: "perfil_suspeito", evidence: "quem", points: flagged.length >= 2 ? 20 : 15, text: `Quem apostou: ${flagged.slice(0, 3).join("; ")}.` });
+    if (leadUsd > 0 && proUsd / leadUsd >= 0.3) {
+      reasons.push({ key: "apostador_antigo", points: proUsd / leadUsd >= 0.5 ? -15 : -10, text: `${Math.round((proUsd / leadUsd) * 100)}% do dinheiro em ${name(lead)} veio de apostador(es) antigo(s), ativo(s) e lucrativo(s) na Polymarket (ex.: ${pros[0]}). Isso diminui a suspeita.` });
+    }
+  }
+
   // 12. Team history: earlier matches of these teams that reached "Suspeita" in the last 30 days.
   if ((ctx.teamHistory ?? 0) > 0) {
     reasons.push({ key: "historico_time", evidence: "historico", points: ctx.teamHistory! >= 2 ? 15 : 10, text: `Um dos times já teve ${ctx.teamHistory} partida(s) com suspeita no último mês.` });
@@ -223,26 +270,46 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
     reasons.push({ key: "jogo_confirmou", evidence: "jogo", points: 10, text: `${name(lead)}, azarão na abertura e lado do dinheiro, venceu a série.` });
   }
 
+  // 14. (fix-v10) Tier 2/3/4: money far above normal for the level AND wallets with a suspicious profile on the match.
+  if (volHit && !isTopTier(tier) && reasons.some((r) => r.evidence === "quem" && r.points > 0)) {
+    reasons.push({ key: "volume_e_carteiras", evidence: "dinheiro", points: 10, text: `Num jogo de ${TIER_LABEL(tier)} esse dinheiro não é comum, e parte dele veio de carteiras com sinal de suspeita.` });
+  }
+
   const raw = Math.max(0, Math.min(100, reasons.reduce((t, r) => t + r.points, 0)));
   // v5 gate: money alone (size/volume) never passes "Atenção"; "Suspeita" needs one kind of evidence besides money and
-  // "Suspeita alta" two kinds (three in tier S/1, where deep markets make every signal noisier).
+  // "Suspeita alta" two kinds (three in tier S/1, where deep markets make every signal noisier). fix-v10: in tier S/1
+  // "Suspeita" needs two kinds too (new accounts and crowds at kickoff are normal in a Major).
   const kinds = new Set(reasons.filter((r) => r.points > 0 && r.evidence && r.evidence !== "dinheiro").map((r) => r.evidence));
   const need = isTopTier(tier) ? 3 : 2;
+  const needSuspect = isTopTier(tier) ? 2 : 1;
   let level = fixLevel(raw);
   let capNote: string | null = null;
   if (kinds.size === 0 && level !== "normal") { level = "atencao"; capNote = "só há sinal de dinheiro: dinheiro grande sozinho não é evidência de fix"; }
+  else if ((level === "suspeita" || level === "alta") && kinds.size < needSuspect) { level = "atencao"; capNote = `"Suspeita" exige ${needSuspect} tipos de evidência diferentes num jogo de ${TIER_LABEL(tier)}; há ${kinds.size}`; }
   else if (level === "alta" && kinds.size < need) { level = "suspeita"; capNote = `"Suspeita alta" exige ${need} tipos de evidência diferentes${isTopTier(tier) ? " num jogo deste nível" : ""}; há ${kinds.size}`; }
   const cap = level === "normal" ? 19 : level === "atencao" ? 39 : level === "suspeita" ? 59 : 100;
   const score = Math.min(raw, cap);
   reasons.sort((x, y) => y.points - x.points);
-  const steps = fixSteps({ reasons, tier, k, total, base: ctx.baselineUsd ?? null, lead, underdog, openA, name, finished: ctx.winner !== undefined && ctx.winner !== null, level, kinds: kinds.size, need, capNote });
+  const biggest = lead ? bettors.filter((b) => b.holding === lead).sort((x, y) => y.usd - x.usd)[0] : undefined;
+  const bigIntel = biggest ? ctx.intel?.get(biggest.wallet.toLowerCase()) : undefined;
+  const who = biggest && bigIntel ? `Maior apostador em ${name(lead!)}: ${bigIntel.username ?? short(biggest.wallet)} com ${usd(biggest.usd)}, ${profile(bigIntel, asOf)}${biggest.tags.includes("trocou_de_lado") ? ", trocou de lado nesta partida" : ""}.` : null;
+  const steps = fixSteps({ reasons, tier, k, total, base: ctx.baselineUsd ?? null, lead, underdog, openA, name, finished: ctx.winner !== undefined && ctx.winner !== null, level, kinds: kinds.size, need, capNote, who });
   return { version: FIX_MODEL_VERSION, score, level, side: score > 0 ? lead : null, reasons, totalUsd: total, openA, steps };
 }
 
-const STEP_KEYS: Record<number, string[]> = { 2: ["aposta_grande", "volume_tier"], 3: ["carteiras_novas", "coordenacao", "contas_juntas", "trocaram_de_lado", "elite"], 4: ["azarao", "desequilibrio_pre", "preco_pre_jogo", "mapa", "contra_placar"], 5: ["jogo_confirmou", "historico_time"] };
+const STEP_KEYS: Record<number, string[]> = { 2: ["aposta_grande", "volume_tier", "volume_e_carteiras"], 3: ["carteiras_novas", "perfil_suspeito", "coordenacao", "contas_juntas", "trocaram_de_lado", "elite", "apostador_antigo"], 4: ["azarao", "desequilibrio_pre", "preco_pre_jogo", "mapa", "virou_no_jogo", "contra_placar"], 5: ["jogo_confirmou", "historico_time"] };
+
+const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+/** "conta de 50 dias, 12 apostas, lucro US$ 3.400" from the public Polymarket profile. */
+function profile(it: WalletIntel, now: number): string {
+  const parts = [it.joinedAt !== null ? `conta de ${accountAge(it.joinedAt, now)}` : "idade da conta desconhecida"];
+  if (it.trades !== null) parts.push(`${Math.round(it.trades).toLocaleString("pt-BR")} apostas na Polymarket`);
+  if (it.pnl !== null) parts.push(`${it.pnl >= 0 ? "lucro" : "prejuízo"} de ${usd(Math.abs(it.pnl))}`);
+  return parts.join(", ");
+}
 
 /** The same six steps for every match, each with what it found (owner 2026-11-24). */
-function fixSteps(a: { reasons: FixReason[]; tier: string | null; k: number; total: number; base: number | null; lead: Side | null; underdog: Side | null; openA: number | null; name: (s: Side) => string; finished: boolean; level: FixLevel; kinds: number; need: number; capNote: string | null }): FixStep[] {
+function fixSteps(a: { reasons: FixReason[]; tier: string | null; k: number; total: number; base: number | null; lead: Side | null; underdog: Side | null; openA: number | null; name: (s: Side) => string; finished: boolean; level: FixLevel; kinds: number; need: number; capNote: string | null; who: string | null }): FixStep[] {
   const pick = (n: number) => a.reasons.filter((r) => STEP_KEYS[n]!.includes(r.key));
   const verdictOf = (rs: FixReason[]): FixStep["verdict"] => (rs.some((r) => r.points > 0) ? "sinal" : rs.some((r) => r.points < 0) ? "atenuante" : "normal");
   const fav = a.openA === null ? "favorito ainda sem preço de abertura" : a.underdog === null ? "jogo equilibrado na abertura" : `favorito na abertura: ${a.name(a.underdog === "A" ? "B" : "A")} (${Math.round((a.underdog === "A" ? 1 - a.openA : a.openA) * 100)}%)`;
@@ -252,7 +319,7 @@ function fixSteps(a: { reasons: FixReason[]; tier: string | null; k: number; tot
   const s2 = pick(2);
   steps.push({ n: 2, title: "O dinheiro é anormal para este nível?", verdict: verdictOf(s2), text: s2.length ? s2.map((r) => r.text).join(" ") : `${usd(a.total)} no jogo${a.base ? ` (${(a.total / a.base).toFixed(1).replace(".", ",")}x o normal)` : ""}: dentro do esperado para o nível.` });
   const s3 = pick(3);
-  steps.push({ n: 3, title: "Quem apostou?", verdict: verdictOf(s3), text: s3.length ? s3.map((r) => r.text).join(" ") : "Nenhuma conta nova (até 4 meses na Polymarket), grupo coordenado ou troca de lado em massa entre quem apostou." });
+  steps.push({ n: 3, title: "Quem apostou?", verdict: verdictOf(s3), text: (s3.length ? s3.map((r) => r.text).join(" ") : "Nenhuma conta nova (até 4 meses na Polymarket), grupo coordenado ou troca de lado em massa entre quem apostou.") + (a.who ? ` ${a.who}` : "") });
   const s4 = pick(4);
   steps.push({ n: 4, title: "Quando e como?", verdict: verdictOf(s4), text: s4.length ? s4.map((r) => r.text).join(" ") : `Dinheiro${a.lead ? ` mais em ${a.name(a.lead)}` : ""} sem aposta pesada no azarão, sem preço andando antes do jogo e sem compra contra o placar.` });
   const s5 = pick(5);
