@@ -38,10 +38,28 @@ const EXTRA = `<style>
 .ib.pin{cursor:pointer}.ib.pin svg{fill:none;stroke:#cfd3dd;stroke-width:1.8;width:18px;height:18px}
 .ib.pin.on{border-color:rgba(255,45,85,.6);background:rgba(255,45,85,.14)}.ib.pin.on svg{stroke:#ff4d6d;fill:rgba(255,45,85,.35)}
 .stream .sx{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;z-index:2}.stream .sx a{font:600 11.5px Inter;color:#fff;text-decoration:none;padding:6px 10px;border-radius:9px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.18)}.stream .sx a:hover{border-color:#a970ff;background:rgba(145,70,255,.35)}.stream .sx a i{font-style:normal;color:#b9a3ff;margin-right:5px;text-transform:uppercase;font-size:10px}.stream.has small{display:none}
+*::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-track{background:transparent}*::-webkit-scrollbar-thumb{background:#ffffff22;border-radius:3px}*::-webkit-scrollbar-thumb:hover{background:#ffffff40}*::-webkit-scrollbar-button{display:none;height:0;width:0}*::-webkit-scrollbar-corner{background:transparent}
+.bftabs{display:flex;gap:6px;padding:0 14px 10px}.bftabs button{flex:1;border:1px solid var(--line2);background:rgba(255,255,255,.03);color:#aeb3c0;font:600 11.5px Inter;padding:6px 4px;border-radius:9px;cursor:pointer;white-space:nowrap}.bftabs button b{font-weight:700;color:#fff;margin-left:4px;opacity:.7}.bftabs button.on{border-color:rgba(255,45,85,.6);background:rgba(255,45,85,.14);color:#fff}
+.bfempty{padding:22px 16px;color:var(--mut);font:12px Inter;text-align:center}
 </style><script>(function(){
 /* Janela pequena: a tela inteira encolhe proporcionalmente (mesmo layout, tudo visível). */
 const BASE=1440;function fit(){const z=Math.max(.5,Math.min(1,innerWidth/BASE));document.documentElement.style.zoom=z;const ap=document.querySelector('.app');if(ap)ap.style.height=(innerHeight/z)+'px'}
 addEventListener('resize',fit);fit();
+/* Cérebro: filtro Ao vivo / Pré-jogo / Fix com dados reais do bot (modo da decisão + quadro do Fix). */
+try{if(typeof NAME!=='undefined'){NAME.fora_da_fase='Fora da fase';const fn=document.getElementById('fun');if(fn&&typeof GL!=='undefined'&&GL.length)fn.innerHTML=GL.map(([c,n])=>\`<div class="fr"><div>\${NAME[c]||c}<div class="bar"><i style="width:\${Math.max(3,Math.sqrt(n/GMAX)*100)}%;background:\${COL[c]||'#8b90a0'};box-shadow:0 0 8px \${COL[c]||'#8b90a0'}"></i></div></div><b>\${n.toLocaleString('pt-BR')}</b></div>\`).join('')}}catch(e){}
+try{const fd=document.getElementById('feed');if(fd&&typeof GAMES!=='undefined'){
+ const FK=new Set((typeof FX!=='undefined'?FX:[]).filter(x=>x.st!=='finished').map(x=>pk2(x.a,x.b)));
+ const modeOf=(g,m)=>decsFor(g.a,g.b).filter(r=>r.mode==m);
+ const T={all:{l:'Todas',f:()=>true},live:{l:'Ao vivo',m:'live',f:g=>g.s=='live'},pre:{l:'Pré-jogo',m:'pre_match',f:g=>g.s!='live'&&g.s!='ended'},fix:{l:'Fix',m:'fix',f:g=>FK.has(pk2(g.a,g.b))||modeOf(g,'fix').length>0}};
+ const ALL=[...GAMES,...ENDED];let cur='all';
+ const tabs=document.createElement('div');tabs.className='bftabs';fd.parentNode.insertBefore(tabs,fd);
+ const draw=()=>{tabs.innerHTML=Object.entries(T).map(([k,t])=>\`<button data-k="\${k}" class="\${k==cur?'on':''}">\${t.l}<b>\${(k=='all'?GAMES:ALL).filter(t.f).length}</b></button>\`).join('');
+  tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{cur=b.dataset.k;draw()});
+  const t=T[cur];let html;
+  if(cur=='all'){const lv=GAMES.filter(g=>g.s=='live'),up=GAMES.filter(g=>g.s!='live');html=\`<div class="fg lv">● AO VIVO</div>\${lv.map(row).join('')}<div class="fg">PRÓXIMAS</div>\${up.map(row).join('')}\${ENDED.length?\`<div class="fg">ENCERRADAS · DECISÕES REGISTRADAS</div>\${ENDED.map(row).join('')}\`:''}\`}
+  else{const L=(cur=='fix'?ALL:GAMES).filter(t.f);html=L.length?L.map(row).join(''):\`<div class="bfempty">Nenhuma partida \${t.l.toLowerCase()} no bot agora</div>\`}
+  fd.innerHTML=html;fd.querySelectorAll('.fd').forEach(f=>{f.classList.toggle('sel',f.dataset.k==selK);f.onclick=()=>{const w=t.m?decsFor(f.dataset.a,f.dataset.b).find(r=>r.mode==t.m):undefined;showMatch(f.dataset.a,f.dataset.b,w)}})};
+ draw();}}catch(e){}
 const bar=document.querySelector('.lvbar'),tl=document.getElementById('lvtours');
 if(bar&&tl){bar.appendChild(tl);
  const b=document.createElement('button');b.className='lvfb';b.type='button';
