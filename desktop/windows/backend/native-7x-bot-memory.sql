@@ -29,6 +29,7 @@ create table if not exists native_7x.bot_memory (
   review jsonb,
   unique (condition_id, phase, bucket)
 );
+alter table native_7x.bot_memory add column if not exists scores text[];
 create index if not exists bot_memory_match on native_7x.bot_memory (match_id, observed_at);
 create index if not exists bot_memory_open on native_7x.bot_memory (condition_id) where result is null;
 revoke all on native_7x.bot_memory from public, anon, authenticated;
@@ -53,12 +54,54 @@ begin
   return round(q, 6);
 end $$;
 
+
+-- caminhos mapa a mapa da serie (a = team1, b = team2) ate alguem fechar: BO1 2, BO3 6, BO5 20.
+drop function if exists native_7x.pick_scores(text,text,int,uuid,uuid,uuid,text);
+create or replace function native_7x.series_paths(fmt int) returns text[] language sql immutable as $$
+  with recursive w as (select (greatest(coalesce(fmt,3),1) + 1) / 2 as need),
+  t(p) as (select ''::text union all
+    select t.p || c from t, w, (values ('a'),('b')) v(c)
+     where length(t.p) - length(replace(t.p,'a','')) < w.need and length(t.p) - length(replace(t.p,'b','')) < w.need)
+  select array_agg(p order by length(p), p) from t, w
+   where greatest(length(p) - length(replace(p,'a','')), length(p) - length(replace(p,'b',''))) = w.need
+$$;
+
+-- caminhos compativeis com um palpite. Dois palpites sao coerentes se sobrar algum caminho em comum.
+-- minus = o lado escolhido do handicap e o time com linha negativa (-line).
+create or replace function native_7x.pick_scores(mtype text, label text, minus boolean, team uuid, t1 uuid, t2 uuid, side_text text, fmt int, line numeric)
+returns text[] language plpgsql immutable as $$
+declare me text; n int; l numeric := abs(coalesce(line, 1.5)); u text[] := native_7x.series_paths(fmt);
+begin
+  if mtype like 'cs2_odd_even%' or mtype like 'round_%' then return u; end if;
+  if mtype = 'totals' then
+    return array(select x from unnest(u) x where case when lower(side_text) = 'over' then length(x) > coalesce(line, 2.5) else length(x) < coalesce(line, 2.5) end);
+  end if;
+  if team is null then return null; end if;
+  me := case when team = t1 then 'a' else 'b' end;
+  if mtype = 'moneyline' then return array(select x from unnest(u) x where right(x,1) = me); end if;
+  if mtype = 'map_handicap' then
+    -- margem de mapas do time escolhido: -l precisa margem > l; +l precisa margem > -l
+    return array(select x from unnest(u) x
+      where (2 * (length(x) - length(replace(x, me, ''))) - length(x)) > case when minus then l else -l end);
+  end if;
+  if mtype = 'child_moneyline' then
+    n := coalesce(substring(label from '(\d)')::int, 1);
+    return array(select x from unnest(u) x where length(x) >= n and substr(x, n, 1) = me);
+  end if;
+  return null;
+end $$;
+
+-- prob. de um conjunto de caminhos, com q = prob. de team1 vencer um mapa
+create or replace function native_7x.paths_prob(paths text[], q numeric) returns numeric language sql immutable as $$
+  select sum(power(q, length(x) - length(replace(x,'a',''))) * power(1 - q, length(x) - length(replace(x,'b','')))) from unnest(paths) x
+$$;
+
 -- recebe os mercados do gamma (array json) e grava a analise de cada lado
 create or replace function native_7x.bot_memory_ingest(markets jsonb) returns jsonb
 language plpgsql security definer set search_path = public, native_7x as $$
 declare r record; n_ins int := 0; n_set int := 0; v_match uuid; v_t1 uuid; v_t2 uuid; v_fmt int;
   p1 numeric; src text; q1 numeric; o0 text; o1 text; a0 numeric; a1 numeric; pr0 numeric; pr1 numeric;
-  side int; edge0 numeric; edge1 numeric; dec text; why text; v_phase text; v_team uuid; real_side uuid; real_pick text; c int;
+  side int; edge0 numeric; edge1 numeric; dec text; why text; v_phase text; v_team uuid; real_side uuid; real_pick text; c int; v_set text[]; v_prev text[]; v_conf text;
 begin
   for r in select * from jsonb_to_recordset(markets) as x(
       slug text, title text, cond text, mtype text, label text, line numeric, start timestamptz,
@@ -115,13 +158,12 @@ begin
         pr0 := case when v_team = v_t2 then 1 - p1 else p1 end;
       elsif r.mtype = 'child_moneyline' then
         pr0 := case when v_team = v_t2 then 1 - q1 else q1 end;
-      elsif r.mtype = 'map_handicap' and coalesce(r.fmt,3) = 3 then
-        -- outcome 0 e o time -1.5 (precisa vencer 2-0)
+      elsif r.mtype = 'map_handicap' and q1 is not null then
+        -- outcome 0 e o time com linha negativa
         if v_team is null then v_team := (select t.id from teams t where t.id in (v_t1, v_t2) and lower(r.label) like '%' || lower(coalesce(t.short_name,t.name)) || ' (-%' limit 1); end if;
-        pr0 := case when v_team = v_t2 then (1-q1)*(1-q1) else q1*q1 end;
-      elsif r.mtype = 'totals' and coalesce(r.fmt,3) = 3 and r.line = 2.5 then
-        pr0 := 2*q1*(1-q1); -- Over 2.5 mapas = serie vai ao mapa 3
-        if lower(o0) = 'under' then pr0 := 1 - pr0; end if;
+        if v_team is not null then pr0 := native_7x.paths_prob(native_7x.pick_scores(r.mtype, r.label, true, v_team, v_t1, v_t2, o0, r.fmt, r.line), q1); end if;
+      elsif r.mtype = 'totals' and q1 is not null then
+        pr0 := native_7x.paths_prob(native_7x.pick_scores(r.mtype, r.label, null, null, v_t1, v_t2, o0, r.fmt, r.line), q1);
       end if;
     end if;
 
@@ -163,15 +205,31 @@ begin
       end if;
     end if;
 
+    -- TRAVA DE COERENCIA: palpite interno nao pode contradizer palpites anteriores da mesma partida
+    v_set := case when v_match is null then null
+                  else native_7x.pick_scores(r.mtype, r.label, side = 0, v_team, v_t1, v_t2, case side when 0 then o0 else o1 end, r.fmt, r.line) end;
+    if dec = 'palpite_interno' and v_set is not null then
+      v_conf := null;
+      select string_agg(b.market_label || ' ' || b.side_evaluated, ' + ') into v_conf
+        from native_7x.bot_memory b
+       where b.match_id = v_match and b.decision <> 'passar' and b.scores is not null and b.condition_id <> r.cond;
+      select array_agg(x) into v_prev from unnest(native_7x.series_paths(r.fmt)) x
+       where not exists (select 1 from native_7x.bot_memory b where b.match_id = v_match and b.decision <> 'passar'
+                           and b.scores is not null and b.condition_id <> r.cond and not (x = any(b.scores)));
+      if v_conf is not null and not (v_set && coalesce(v_prev, '{}'::text[])) then
+        dec := 'passar'; why := 'contradiz palpite anterior na partida: ' || v_conf;
+      end if;
+    end if;
+
     insert into native_7x.bot_memory (bucket, phase, event_slug, event_title, condition_id, market_type, market_label, line,
       game_start, match_id, team1_id, team2_id, side_evaluated, side_team_id, model_prob, odd_ask, odd_decimal, edge,
-      decision, reason, model_source)
+      decision, reason, model_source, scores)
     values (date_bin('30 minutes', now(), timestamptz '2026-01-01'), v_phase, r.slug, r.title, r.cond, r.mtype, r.label, r.line,
       r.start, v_match, v_t1, v_t2, case side when 0 then o0 else o1 end, v_team,
       case when pr0 is null then null when side = 0 then pr0 else 1 - pr0 end,
       case side when 0 then a0 else a1 end,
       case when (case side when 0 then a0 else a1 end) > 0 then round(1 / (case side when 0 then a0 else a1 end), 3) end,
-      case side when 0 then edge0 else edge1 end, dec, why, src)
+      case side when 0 then edge0 else edge1 end, dec, why, src, v_set)
     on conflict (condition_id, phase, bucket) do nothing;
     get diagnostics c = row_count; n_ins := n_ins + c;
   end loop;
