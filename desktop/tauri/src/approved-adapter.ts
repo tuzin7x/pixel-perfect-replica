@@ -72,7 +72,7 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
   const room = live.map(r => {
     const a = str(r.team1, ''), pl = rows(r.players).map(p => ({ nickname: str(p.nickname, '?'), kills: number(p.kills) ?? 0, deaths: number(p.deaths) ?? 0,
       assists: number(p.assists) ?? 0, hp: number(p.hp) ?? 0, alive: !!p.alive, weapon: p.weapon ?? null, money: number(p.money) ?? 0,
-      adr: number(p.adr) ?? 0, rating: number(p.rating), side: text(p.side), A: text(p.team) === a, ph: '' }));
+      adr: number(p.adr) ?? 0, rating: number(p.rating), side: text(p.side), A: text(p.team) === a, ph: /^cs2-player-\d+$/.test(text(p.id)) ? `https://7x.70-34-199-35.sslip.io/windows/player/${text(p.id)}.img` : '' }));
     const glog = rows(r.game_log).slice().sort((x, y) => ms(x.occurred_at) - ms(y.occurred_at));
     const retired = [...new Set(glog.map(e => text(e.map_name).replace('de_', '')).filter(m => m && m !== text(r.map_name).replace('de_', '')))];
     const mres: Record<string, { s1: number; s2: number }> = {};

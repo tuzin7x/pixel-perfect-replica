@@ -176,7 +176,13 @@ impl Backend {
                 let token = token.clone();
                 pending.spawn(async move {
                     let session = Backend { client, session: Mutex::new(None), snapshot_lock: Mutex::new(()) };
-                    let value = session.send(Method::GET, &format!("rest/v1/{resource}"), Some(&token), None).await;
+                    let path = format!("rest/v1/{resource}");
+                    let mut value = session.send(Method::GET, &path, Some(&token), None).await;
+                    for _ in 0..2 {
+                        if !matches!(&value, Err(m) if m != "Sua conta não tem acesso a esta área." && m != "Sessão inválida. Entre novamente.") { break; }
+                        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+                        value = session.send(Method::GET, &path, Some(&token), None).await;
+                    }
                     (name.to_string(), value)
                 });
             }
@@ -187,6 +193,7 @@ impl Backend {
             match item {
                 Some((key, Ok(Value::Array(data)))) => { snapshot.data.insert(key, data); }
                 Some((key, Ok(v @ Value::Object(_)))) => { snapshot.data.insert(key, vec![v]); }
+                Some((key, Ok(Value::Null))) => { snapshot.data.insert(key, vec![]); }
                 Some((_, Err(message))) if message == "Sua conta não tem acesso a esta área." || message == "Sessão inválida. Entre novamente." => {
                     crate::vault::clear_cache(cache)?;
                     return Err(message);

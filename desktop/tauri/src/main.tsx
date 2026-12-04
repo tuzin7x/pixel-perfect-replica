@@ -33,14 +33,16 @@ function App() {
     if (!account || !desktop) return;
     let valid = true;
     let timer: ReturnType<typeof setTimeout>;
+    let fails = 0;
     async function poll() {
       try {
         const value = await invoke<{ data: Snapshot; error: string }>('snapshot');
         if (valid) {
-          setData(previous => ({...value.data,live:mergeBoard(previous.live ?? [],value.data.live ?? [])}));
-          setError(value.error);
+          setData(previous => ({...previous,...value.data,live:mergeBoard(previous.live ?? [],value.data.live ?? [])}));
+          fails = value.error ? fails + 1 : 0;
+          setError(fails >= 3 ? value.error : '');
         }
-      } catch (e) { if (valid) setError(String(e)); }
+      } catch (e) { if (valid) { fails++; if (fails >= 3) setError(String(e)); } }
       finally { if (valid) timer = setTimeout(poll, 7000); }
     }
     void poll();
