@@ -1,6 +1,6 @@
 {
   "productName": "7x Intelligence",
-  "version": "2.0.27",
+  "version": "2.0.28",
   "identifier": "com.sevenx.intelligence.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
