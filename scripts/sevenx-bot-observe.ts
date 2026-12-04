@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { SEVENX_FEATURE_VERSION, trainSevenXChallenger, type LearningExample, type SportingFeatures } from "../src/lib/engine/sevenx-learning.ts";
 import type { SevenXEvidence, SevenXMode } from "../src/lib/engine/sevenx-signal.ts";
 import { values, type Fixture as SignalFixture } from "./sevenx-bot-signal-runner.ts";
+import { scoutingCandidates } from "../src/lib/engine/sevenx-scout.ts";
 
 type Player = { team_id: string; alive: boolean };
 type Fixture = {
@@ -77,9 +78,11 @@ function build(f: Fixture, enriched?: SignalFixture) {
     description: `Probabilidade pré-jogo registrada por ${version}.` });
   const kickoff = timestamp(f.scheduledAt);
   if (!Number.isFinite(kickoff) || !evidence.length) return [];
+  const scouting=upcoming&&now<kickoff&&enriched?
+    scoutingCandidates(enriched.scout,[enriched.providerTeam1,enriched.providerTeam2],features.prior,now):null;
   const row = { match_id: f.id, phase, bucket: Math.floor(now / (upcoming ? 300_000 : 60_000)),
     feature_version: SEVENX_FEATURE_VERSION, team1_id: f.team1, team2_id: f.team2,
-    kickoff_at: f.scheduledAt, features, mode, evidence };
+    kickoff_at: f.scheduledAt, features:scouting?{...features,scouting}:features, mode, evidence };
   if (f.fixLevel !== "alta" || !recent(f.fixAt, 6 * 60_000)) return [row];
   return [row, { ...row, mode: "fix" as const, evidence: [...evidence,
     { source: "fix" as const, observedAt: timestamp(f.fixAt), description: `Índice Fix: ${f.fixScore} pontos, suspeita alta.` }] }];

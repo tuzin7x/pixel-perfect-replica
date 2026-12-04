@@ -106,7 +106,7 @@ export function sevenxLiveMap(input: Input) {
         const completion=input.defusing===true&&valueBetween(input.defuseClock,0,15)?input.defuseClock:null;
         const kit=ct.some(p=>p.defuse_kit===true);
         const knownKits=kit||ct.every(p=>typeof p.defuse_kit==="boolean");
-        const minimum=completion??(input.defusing!==true&&knownKits?(kit?5:10):null);
+        const minimum=completion??(input.defusing===false&&knownKits?(kit?5:10):null);
         if(minimum!==null){
           if(input.bombClock+1<minimum){bombRead="short";objectiveEdge=trSign*.28;}
           else if(completion!==null&&input.bombClock>=completion+2){bombRead="defusing";objectiveEdge=-trSign*.07;}

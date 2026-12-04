@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { assessSevenXSignal, type SevenXEvidence, type SevenXMode } from "../src/lib/engine/sevenx-signal.ts";
 import { predictSevenXChallenger, type SportingFeatures } from "../src/lib/engine/sevenx-learning.ts";
 import { sevenxLiveMap } from "../src/lib/engine/sevenx-live-map.ts";
-import { rosterUncertainty, scoutingCandidates, scoutedMap, showCitoScout, type CitoScout } from "../src/lib/engine/sevenx-scout.ts";
+import { rosterUncertainty, scoutedMap, showCitoScout, type CitoScout } from "../src/lib/engine/sevenx-scout.ts";
 import { seriesFromMaps } from "../src/lib/engine/live-win-prob.ts";
 import { contractProbability, modelMapPrior, seriesOutcome, siblingMarket, exitValue, type Contract, type Market } from "../src/lib/engine/sevenx-markets.ts";
 import { parseEventMarkets } from "../src/lib/polymarket/event-markets.ts";
@@ -435,10 +435,8 @@ export async function runSevenXSignals(ids:string[]|null=null) {
       }:null;
       const category=f.status==="live"&&!hasLiveAnalysis(live)?"telemetria_indisponivel":
         gap?"divergencia_mercado":decision.status;
-      const scouting=mode==="pre_match"&&now<stamp(f.scheduledAt)?
-        scoutingCandidates(f.scout,[f.providerTeam1,f.providerTeam2],feat.prior,now):null;
       rows.push({match_id:f.id,mode,bucket:Math.floor(now/60_000),team1_id:f.team1,team2_id:f.team2,category,
-        details:{evidence,phase:f.status,model:prediction?.version??null,comparison,scouting,
+        details:{evidence,phase:f.status,model:prediction?.version??null,comparison,
           prediction:prediction?{teamId:prediction.teamId,probability:prediction.probability}:null,
           pricing:"edge" in decision?{edge:decision.edge,ask:decision.ask,cost:decision.cost,liquidityUsd:decision.liquidityUsd}:null,
           memory:[f.memory1,f.memory2],event:f.event,stage:f.stage,tier:f.tier}});

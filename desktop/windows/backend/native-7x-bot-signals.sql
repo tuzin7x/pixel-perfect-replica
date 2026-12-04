@@ -38,11 +38,11 @@ CREATE OR REPLACE VIEW native_7x.bot_cito_feature_comparison AS
 WITH paired AS (
  SELECT DISTINCT ON (d.match_id,v.key) d.match_id,v.key signal,d.observed_at,
     d.team1_id=m.winner_team_id AS team1_won,
-    (d.details->'scouting'->>'baseline')::double precision baseline,
+    (d.features->'scouting'->>'baseline')::double precision baseline,
     v.value::double precision variant
- FROM public.sevenx_bot_decisions d JOIN public.matches m ON m.id=d.match_id
- CROSS JOIN LATERAL jsonb_each_text(d.details->'scouting'->'variants') v
- WHERE d.mode='pre_match' AND d.observed_at<m.scheduled_at AND m.status='finished'
+ FROM public.sevenx_bot_observations d JOIN public.matches m ON m.id=d.match_id
+ CROSS JOIN LATERAL jsonb_each_text(d.features->'scouting'->'variants') v
+ WHERE d.mode='pre_match' AND d.observed_at<least(d.kickoff_at,m.scheduled_at) AND m.status='finished'
    AND m.winner_team_id IN(d.team1_id,d.team2_id)
  ORDER BY d.match_id,v.key,d.observed_at
 )
