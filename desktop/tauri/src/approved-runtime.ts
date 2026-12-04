@@ -41,6 +41,34 @@ const EXTRA = `<style>
 *::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-track{background:transparent}*::-webkit-scrollbar-thumb{background:#ffffff22;border-radius:3px}*::-webkit-scrollbar-thumb:hover{background:#ffffff40}*::-webkit-scrollbar-button{display:none;height:0;width:0}*::-webkit-scrollbar-corner{background:transparent}
 .bftabs{display:flex;gap:6px;padding:0 14px 10px}.bftabs button{flex:1;border:1px solid var(--line2);background:rgba(255,255,255,.03);color:#aeb3c0;font:600 11.5px Inter;padding:6px 4px;border-radius:9px;cursor:pointer;white-space:nowrap}.bftabs button b{font-weight:700;color:#fff;margin-left:4px;opacity:.7}.bftabs button.on{border-color:rgba(255,45,85,.6);background:rgba(255,45,85,.14);color:#fff}
 .fd .ini{flex:none!important;border-radius:50%}
+#v-fix,#v-fix *{font-family:Inter,system-ui,sans-serif!important}
+#v-fix .fxs,#v-fix .ring b,#v-fix .rsn .p{font-variant-numeric:tabular-nums;font-weight:800}
+#v-fix .panel{background:linear-gradient(180deg,#15171f,#0f1117);border:1px solid #ffffff12;border-radius:16px;box-shadow:0 10px 30px #0006}
+#v-fix .fxi{border-radius:12px;transition:.15s;border:1px solid transparent}
+#v-fix .fxi:hover{background:#ffffff08;border-color:#ffffff14}
+#v-fix .fxi.on,#v-fix .fxi.sel{background:linear-gradient(90deg,#ff2d5518,transparent);border-color:#ff2d5540}
+#v-fix .fxi .t{font-size:13px;font-weight:600;letter-spacing:0}
+#v-fix .fxi .m{font-size:11px;color:var(--mut);letter-spacing:0}
+#v-fix .fxs{border-radius:8px;font-size:12px}
+#v-fix .fxf button{border-radius:999px;font:600 12px Inter}
+#v-fix .fxh{background:radial-gradient(600px 200px at 85% 0,#ff2d5526,transparent),linear-gradient(180deg,#1a1c25,#13151c);border:1px solid #ffffff14;border-radius:16px;padding:20px 22px}
+#v-fix .fxh .tg{font-size:11px;letter-spacing:.4px;font-weight:600;color:var(--mut)}
+#v-fix .fxh .tg b{background:#ff2d551f;color:#ff6b86;border-radius:999px;padding:3px 10px;margin-right:6px;font-weight:700}
+#v-fix .fxh .tn{font-size:20px;font-weight:800;letter-spacing:-.2px}
+#v-fix .ring{filter:drop-shadow(0 0 14px #ff2d5533)}
+#v-fix .ring small{font:700 8px Inter;letter-spacing:.3px;white-space:nowrap}
+#v-fix .fxh .tg b{white-space:nowrap;display:inline-block;margin-bottom:4px}
+#v-fix .fxsec{background:#ffffff05;border:1px solid #ffffff0f;border-radius:14px;padding:16px 18px;margin-top:14px}
+#v-fix .fxsec h3{font-size:14px;font-weight:800;letter-spacing:0;text-transform:none}
+#v-fix .sm{font-size:12px;color:var(--mut);letter-spacing:0;line-height:1.5}
+#v-fix .rsn{background:#ffffff06;border:1px solid #ffffff10;border-radius:12px;padding:12px;margin-top:8px}
+#v-fix .rsn .p{background:linear-gradient(180deg,#ff2d55,#c81e40);color:#fff;border-radius:8px;padding:4px 8px;font-size:12px;box-shadow:0 4px 12px #ff2d5540}
+#v-fix .rsn .rk{font-size:10px;font-weight:700;letter-spacing:.6px;color:#ff8aa0}
+#v-fix .tl .w,#v-fix .bm .v,#v-fix .bm .h{font-size:12px;letter-spacing:0}
+#v-fix .msp{border-radius:999px;overflow:hidden}
+#v-fix .stp{border-radius:12px;background:#ffffff05;border:1px solid #ffffff0d;padding:10px 12px;margin-top:8px}
+#v-fix .ew{border-radius:10px;background:#ffffff06;margin-top:6px;padding:8px 10px}
+#v-fix .ew .r,#v-fix .ew .s{font-size:12px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .bfempty{padding:22px 16px;color:var(--mut);font:12px Inter;text-align:center}
 </style><script>(function(){
 /* Janela pequena: a tela inteira encolhe proporcionalmente (mesmo layout, tudo visível). */
