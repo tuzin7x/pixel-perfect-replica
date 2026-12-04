@@ -5,6 +5,7 @@ import { Approved } from './Approved';
 import { mergeBoard, mergeFrame, type Row, type Snapshot } from './data';
 import './approved.css';
 import './ports.css';
+import './approved-shell.css';
 
 function App() {
   const [account, setAccount] = useState('');

@@ -1,0 +1,10 @@
+/* Tela aprovada em iframe (ocupa a janela toda) */
+html,body,#root{margin:0;height:100%;background:#07090c;overflow:hidden}
+.approved-shell{position:fixed;inset:0;background:#07090c}
+.approved-frame{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;visibility:hidden}
+.approved-frame.on{visibility:visible}
+.approved-wait{position:absolute;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;color:#9aa4b2;font:14px system-ui}
+.approved-bar{position:fixed;right:12px;bottom:10px;display:flex;gap:8px;align-items:center;z-index:5;font:12px system-ui}
+.approved-bar button{background:#141a22;color:#d8dee7;border:1px solid #273140;border-radius:8px;padding:5px 10px;cursor:pointer}
+.approved-bar button:hover{border-color:#3b82f6}
+.approved-bar .neg{color:#f87171}
