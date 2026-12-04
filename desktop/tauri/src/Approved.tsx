@@ -25,6 +25,8 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
   const frames = [useRef<HTMLIFrameElement>(null), useRef<HTMLIFrameElement>(null)];
   const pending = useRef<{ slot: number; doc: string } | null>(null);
   const last = useRef('');
+  const pinned = useRef(false);
+  const tellPin = () => frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-pinned', on: pinned.current }, '*'));
 
   // Detalhe do Fix (sevenx_integrity_decision): ao vivo + maiores scores, renovado a cada minuto.
   useEffect(() => {
@@ -70,6 +72,7 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
     if (slot !== shown) api(frames[slot].current)?.restore(prev);
     pending.current = null;
     setShown(slot);
+    tellPin();
   }
 
   useEffect(() => {
@@ -77,6 +80,11 @@ export function Approved({ data, error, account, signOut, update, installUpdate 
       if (!frames.some(f => f.current?.contentWindow === e.source)) return;
       const m = e.data as { type?: string; href?: string };
       if (m?.type === '7x-open' && m.href) void openExternal(m.href);
+      if (m?.type === '7x-pin') {
+        const on = !!(m as { on?: boolean }).on;
+        const done = desktop ? invoke<boolean>('pin_window', { on }) : Promise.resolve(on);
+        void done.then(v => { pinned.current = v; tellPin(); }).catch(() => tellPin());
+      }
     };
     addEventListener('message', onMessage);
     return () => removeEventListener('message', onMessage);

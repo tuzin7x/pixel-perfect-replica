@@ -23,6 +23,13 @@ fn cache(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|_| "Pasta de cache indisponível.".into())
 }
 
+/// Alfinete: mantem a janela por cima de qualquer outra (navegador, abas, etc).
+#[tauri::command]
+fn pin_window(window: tauri::WebviewWindow, on: bool) -> Result<bool, String> {
+    window.set_always_on_top(on).map_err(|e| e.to_string())?;
+    Ok(on)
+}
+
 #[tauri::command]
 fn saved_account() -> Result<Option<String>, String> {
     Ok(vault::saved()?.map(|(email, _)| email))
@@ -148,7 +155,7 @@ fn main() {
     let app = tauri::Builder::default()
         .manage(Backend::new())
         .manage(LiveTask::default())
-        .invoke_handler(tauri::generate_handler![saved_account, sign_in, resume, snapshot, match_room, watch_match, room_streams, add_elite, sign_out, live_board, integrity_detail, start_events, stop_events, check_update, apply_update]);
+        .invoke_handler(tauri::generate_handler![pin_window, saved_account, sign_in, resume, snapshot, match_room, watch_match, room_streams, add_elite, sign_out, live_board, integrity_detail, start_events, stop_events, check_update, apply_update]);
     let app = if signed_channel { app.plugin(tauri_plugin_updater::Builder::new().build()) } else { app };
     let app = app.plugin(tauri_plugin_opener::init()).setup(move |app| {
         if signed_channel { auto_update(app.handle().clone()); }
