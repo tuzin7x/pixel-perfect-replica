@@ -46,8 +46,13 @@ function knownDate(value:string|undefined,cutoff:number,days:number) {
 function moves(team:Team|undefined,cutoff:number) {
   const feed=team?.["roster-changes"];
   if(!feed||!(Date.parse(feed.at)<=cutoff))return [];
+  const roster=team?.roster;
+  if(!roster||!(Date.parse(roster.at)<=cutoff)||roster.data.partial)return [];
+  const active=new Set(roster.data.players?.map(player=>player.playerId).filter(Boolean));
+  if(active.size!==5)return [];
   return feed.data.changes.filter(x=>knownDate(x.effectiveAt,cutoff,14)&&knownDate(x.detectedAt,cutoff,14)&&
-    ["medium","high"].includes(x.confidence?.toLowerCase())&&["join","leave"].includes(x.changeType));
+    ["medium","high"].includes(x.confidence?.toLowerCase())&&
+    (x.changeType==="join"&&active.has(x.playerId)||x.changeType==="leave"&&!active.has(x.playerId)));
 }
 
 export function rosterUncertainty(scout:CitoScout|undefined,cutoff:number) {
@@ -109,8 +114,9 @@ export function showCitoScout(scout:CitoScout|undefined,cutoff:number,names:[str
   const duels=advanced.find(x=>x.playerName&&Number.isFinite(x.openingDuelSuccessRate));
   const clutch=advanced.find(x=>x.playerName&&Number.isFinite(x.clutchesWon));
   const utility=advanced.find(x=>x.playerName&&Number.isFinite(x.utilityPerMap));
-  if(duels||clutch||utility)facts.push([duels&&`Abertura ${duels.playerName}: ${duels.openingDuelSuccessRate}%`,
+  const success=duels?.openingDuelSuccessRate??0;
+  if(duels||clutch||utility)facts.push([duels&&`Abertura ${duels.playerName} · ${(success<=1?100*success:success).toFixed(1)}% de sucesso`,
     clutch&&`Clutch ${clutch.playerName}: ${clutch.clutchesWon} vitórias`,
-    utility&&`Utilitária ${utility.playerName}: ${utility.utilityPerMap} por mapa`].filter(Boolean).join(" · ")+".");
+    utility&&`Utilitária ${utility.playerName} · ${utility.utilityPerMap?.toFixed(1)} por mapa`].filter(Boolean).join(" · ")+".");
   return facts;
 }

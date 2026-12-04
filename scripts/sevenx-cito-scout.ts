@@ -35,8 +35,11 @@ function compact(kind:string,data:unknown):Row|null {
   switch(kind){
     case "match": return pick(x,"id eventId startsAt stageName team1Id team2Id");
     case "team-maps": return {maps:list(x.maps,maps,20),economy:pick(x.sideEconomy,econ)};
-    case "roster": return {players:list(x.activePlayers,"playerId playerName playerNickname role fromAt mapsPlayed",8),
-      known:x.rosterTenureKnown,partial:x.partialRoster};
+    case "roster": {
+      const fields="playerId playerName playerNickname role fromAt toAt isActive tenureKnown mapsPlayed";
+      return {players:list(x.activePlayers,fields,8),historical:list(x.rosterHistory??x.formerPlayers??x.currentRoster,fields,30),
+        known:x.rosterTenureKnown,partial:x.partialRoster};
+    }
     case "trends": return {trends:list(x.trends,"periodStart periodEnd matches matchWins maps mapWins winRate mapWinPercent opponentDifficulty",12)};
     case "roster-changes": return {changes:list(x.changes,"changeId playerId playerName changeType teamId fromTeamId toTeamId effectiveAt detectedAt confidence",18)};
     case "transfers": return {transfers:list(x.transfers,"transferKey playerId playerName fromTeamId fromTeamName toTeamId toTeamName status transferDate detectedAt",18)};
