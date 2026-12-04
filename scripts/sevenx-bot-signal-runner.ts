@@ -25,6 +25,7 @@ export type Fixture = {
   mlContext:{rest1:number|null;rest2:number|null;rankKnown:number;rank1:number|null;rank2:number|null}|null;
   mapHistory:MapHistory[];
   fixWallets:{at:string;wallet:string;team:string|null;kind:string;usd:number;market:string|null;reasons:string[]}[];
+  fixWalletContext?:{at:string;description:string}[];
   map:string|null; round:number|null; round1:number|null; round2:number|null; liveAt:string|null;
   series1:number|null; series2:number|null;
   mapSlot:number|null;
@@ -355,6 +356,11 @@ function facts(f:Fixture,mode:SevenXMode,now:number) {
         `${time} BRT · ${wallet} · ${event.kind.replaceAll("_"," ")} · ${event.team??event.market??"mercado"} · US$ ${event.usd.toFixed(2)}`+
         (event.reasons?.length?` · ${event.reasons.join(", ")}`:"")});
     }
+  }
+  if(mode==="fix")for(const row of (f.fixWalletContext??[]).slice(0,3)){
+    const observedAt=stamp(row.at);
+    if(Number.isFinite(observedAt)&&observedAt<=now&&row.description)
+      evidence.unshift({source:"polymarket",observedAt,description:row.description});
   }
   return [...evidence,...matchFacts(f,now)];
 }

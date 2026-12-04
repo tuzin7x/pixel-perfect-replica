@@ -78,6 +78,7 @@ RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
       'advanced',advanced.data),
     'mapHistory',coalesce(map_stats.payload,'[]'::jsonb),
     'fixWallets',coalesce(wallet_events.payload,'[]'::jsonb),
+    'fixWalletContext',native_7x.fix_wallet_context_summary(m.id,now()),
     'flow1',flow.a,'flow2',flow.b,'elite1',flow.ea,'elite2',flow.eb,'similar1',flow.sa,'similar2',flow.sb,
     'memory1',mem_a.matches,'memory2',mem_b.matches,
     'archive1',coalesce(memory_a.facts,'[]'::jsonb),'archive2',coalesce(memory_b.facts,'[]'::jsonb),

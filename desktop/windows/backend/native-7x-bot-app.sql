@@ -336,7 +336,12 @@ BEGIN
   LEFT JOIN native_7x.bot_live_context lc ON lc.match_id=m.id
   LEFT JOIN native_7x.cito_live_odds book ON book.match_id=m.id AND book.market='h2h' AND book.provider='polymarket'
     AND book.source_at>=now()-interval '5 minutes' AND m.status IN ('live','upcoming')
-  LEFT JOIN LATERAL (SELECT jsonb_build_object('score',z.score,'level',z.level,'reasons',z.reasons,'volume',z.total_usd,'at',z.as_of) payload
+  LEFT JOIN LATERAL (
+    SELECT coalesce(jsonb_agg(jsonb_build_object('key','carteira_contexto','points',0,'text',r->>'description')),'[]'::jsonb) rows
+    FROM (SELECT r FROM jsonb_array_elements(native_7x.fix_wallet_context_summary(m.id,now())) r LIMIT 2) context
+  ) context_lines ON true
+  LEFT JOIN LATERAL (SELECT jsonb_build_object('score',z.score,'level',z.level,
+    'reasons',context_lines.rows||coalesce(z.reasons,'[]'::jsonb),'volume',z.total_usd,'at',z.as_of) payload
     FROM public.fix_snapshots z WHERE z.match_id=m.id ORDER BY z.as_of DESC LIMIT 1) fix ON true
   LEFT JOIN LATERAL (SELECT z.steps FROM public.cito_series_vetoes z WHERE (z.match_id=m.id OR z.cito_match_id=s.cito_id) AND z.known_at<=now()
     ORDER BY z.known_at DESC LIMIT 1) veto ON true
