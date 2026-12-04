@@ -202,15 +202,16 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
     reasons.push({ key: "volume_tier", evidence: "dinheiro", points: total >= 2 * volLimit! ? 20 : 10, text: base ? `${usd(total)} nesta partida, ${Math.round(total / base)}x o normal de um jogo do mesmo nível (${usd(base)}).` : `${usd(total)} num torneio de ${TIER_LABEL(tier)}, bem acima do normal para esse nível.` });
   }
 
-  // 9. Elite wallets (v8, owner 2026-11-25: only the ones she marked by hand) entering big on the money side LOWER the
-  // suspicion: a professional she trusts betting on public information is not a fix.
+  // 9. Carteiras elite 👑 entrando no lado do dinheiro SOMAM pontos no índice Fix (decisão do dono).
   if (ctx.elite?.size) {
     const elite = bettors.filter((b) => b.usd >= 300 && (!lead || b.holding === lead) && ctx.elite!.has(b.wallet.toLowerCase()));
     const leadUsd = lead ? (lead === "A" ? A : total - A) : 0;
     const eliteUsd = elite.reduce((t, b) => t + b.usd, 0);
-    if (elite.length && leadUsd > 0 && eliteUsd / leadUsd >= 0.3) {
+    if (elite.length && leadUsd > 0) {
       const e0 = ctx.intel?.get(elite[0]!.wallet.toLowerCase());
-      reasons.push({ key: "elite", points: eliteUsd / leadUsd >= 0.5 ? -20 : -10, text: `${Math.round((eliteUsd / leadUsd) * 100)}% do dinheiro${lead ? ` em ${name(lead)}` : ""} veio de carteira(s) elite 👑 escolhida(s) pela dona (ex.: ${e0?.username ?? elite[0]!.wallet.slice(0, 8)}). Apostador profissional usa informação pública; isso diminui a suspeita.` });
+      const pct = Math.round((eliteUsd / leadUsd) * 100);
+      const pts = elite.length >= 2 || eliteUsd / leadUsd >= 0.5 ? 25 : 15;
+      reasons.push({ key: "elite", evidence: "quem", points: pts, text: `${elite.length} carteira(s) elite 👑 (${usd(eliteUsd)}, ${pct}% do lado${lead ? ` em ${name(lead)}` : ""}, ex.: ${e0?.username ?? elite[0]!.wallet.slice(0, 8)}) entraram neste lado — peso reforçado no índice.` });
     }
   }
   if (ctx.intel?.size) {

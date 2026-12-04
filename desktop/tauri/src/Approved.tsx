@@ -106,7 +106,7 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
     if (!doc || doc === last.current) return;
     const swap = () => {
       const s = api(frames[shown].current)?.state();
-      if (s && (s.busy || s.room)) return false;
+      if (s && (s.busy || s.room || s.tab === 'fix')) return false;
       if (last.current && Date.now() - lastSwap.current < 8000) return false;
       lastSwap.current = Date.now();
       last.current = doc;
@@ -127,11 +127,13 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
     pending.current = null;
     setShown(slot);
     if (slot !== shown) {
-      setDocs(prevDocs => {
-        const next = [...prevDocs] as [string, string];
-        next[1 - slot] = '';
-        return next;
-      });
+      setTimeout(() => {
+        setDocs(prevDocs => {
+          const next = [...prevDocs] as [string, string];
+          next[1 - slot] = '';
+          return next;
+        });
+      }, 150);
     }
     frames[slot].current?.contentWindow?.postMessage({ type: '7x-pinned', on: pinned.current }, '*');
     tellConn(slot);

@@ -39,6 +39,7 @@ document.addEventListener('click',e=>{const f=e.target.closest&&e.target.closest
 
 /** Ajustes pedidos: campeonatos num botão de filtro (sem faixa rolando) e alfinete "sempre no topo". */
 const EXTRA = `<style>
+.sfoot small,.top .me{display:none!important}
 .lvbar{position:relative}
 #lvtours{display:none;position:absolute;z-index:40;right:0;top:100%;margin-top:6px;width:min(560px,90vw);max-height:60vh;overflow:auto;flex-wrap:wrap;gap:8px;padding:12px;border:1px solid var(--line2);border-radius:14px;background:rgba(14,14,20,.97);box-shadow:0 18px 50px rgba(0,0,0,.6)}
 #lvtours.open{display:flex}
