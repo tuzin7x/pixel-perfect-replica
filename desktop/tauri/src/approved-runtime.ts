@@ -261,13 +261,17 @@ function model(r){const st=r.st||{},a=Number(st.round1)||0,b=Number(st.round2)||
  if(mid){q=L(Math.log(q/(1-q))+(alA-alB)*0.85+(hA-hB)/250+(plant?(sA<0?0.9:-0.9):0));if(!alA)q=0.02;if(!alB)q=0.98}
  let P=q*W(a+1,b)+(1-q)*W(a,b+1);P=Math.min(0.97,Math.max(0.03,P));
  const nm=(v,t)=>v?t:'';
- why.push('Lado: <b>'+(sA>0?'CT':'TR')+'</b>'+(n<12?' · vira p/ <b>'+(sA>0?'TR':'CT')+'</b> no R13'+(sA<0&&a>b?' (liderando de TR, melhor ainda)':''):''));
+ why.push('Lados: <b>'+r.a+' '+(sA>0?'CT':'TR')+'</b> × <b>'+r.b+' '+(sA>0?'TR':'CT')+'</b>'+(n<12?' · vira p/ <b>'+(sA>0?'TR':'CT')+'</b> no R13'+(sA<0&&a>b?' (liderando de TR, melhor ainda)':''):''));
  const H=HIST[r.a+'|'+r.b]=HIST[r.a+'|'+r.b]||{};if(!H[n+1]&&!mid)H[n+1]=[eqA,eqB];
  why.push('Equipamento: <b>$'+(eqA/1000).toFixed(1)+'k × $'+(eqB/1000).toFixed(1)+'k</b>'+(Math.abs(eqA-eqB)>5000?' · '+(eqA>eqB?r.a:r.b)+' mais armado':'')+' · caixa $'+(mA/1000).toFixed(1)+'k × $'+(mB/1000).toFixed(1)+'k');
  const wpn=T=>T.filter(p=>p.alive&&p.weapon).map(p=>String(p.weapon).replace('weapon_','').replace('m4a1_silencer','m4a1-s')).join(', ');if(wpn(A)||wpn(B))why.push('Armas: <b>'+(wpn(A)||'—')+'</b> × <b>'+(wpn(B)||'—')+'</b>');
  const pis=rl.filter(e=>Number(e.round_number)===1||Number(e.round_number)===13);if(pis.length)why.push('Pistol: '+pis.map(e=>'<b>'+e.actor+'</b> (R'+e.round_number+')').join(', '));
+ if(rl[0]){let k=0;while(rl[k]&&rl[k].actor==rl[0].actor)k++;why.push('Último round: <b>'+rl[0].actor+'</b>'+(k>1?' · <b>'+k+' seguidos</b>':'')+(rl[0].extra?' ('+rl[0].extra+')':''))}
+ const buy=v=>v<4000?'eco':v<15000?'força':'full';const lines=[];for(const e of rl.slice(0,3)){const h=H[Number(e.round_number)];if(h)lines.push('R'+e.round_number+': '+r.a+' '+buy(h[0])+' × '+r.b+' '+buy(h[1])+' → <b>'+e.actor+'</b>')}if(lines.length)why.push('Compras: '+lines.join(' · '));
+ const p1=rl.find(e=>Number(e.round_number)===1),r2=rl.find(e=>Number(e.round_number)===2),p13=rl.find(e=>Number(e.round_number)===13),r14=rl.find(e=>Number(e.round_number)===14);
+ for(const [pp,nx] of [[p1,r2],[p13,r14]])if(pp&&nx&&pp.actor==nx.actor){const lo=pp.actor==r.a?r.b:r.a,h=H[Number(nx.round_number)],le=h?(lo==r.a?h[0]:h[1]):null;why.push('<b>'+lo+'</b> perdeu o pistol'+(le!=null&&le>=4000?', forçou e perdeu de novo':' e perdeu o round seguinte')+' · economia quebrada')}
  for(const e of rl.slice(0,3)){const h=H[Number(e.round_number)];if(!h)continue;const wA2=e.actor==r.a,we=wA2?h[0]:h[1],le=wA2?h[1]:h[0];if(le>0&&we<le*0.5){why.push('<b>'+e.actor+'</b> ganhou round de eco (R'+e.round_number+') · vantagem virou');break}}
- if(last.length)why.push('Momento: <b>'+wA+'/'+last.length+'</b> últimos rounds p/ '+r.a+(rl[0]?' · último: '+rl[0].actor+(rl[0].extra?' ('+rl[0].extra+')':''):''));
+ if(last.length)why.push('Momento: <b>'+r.a+' '+wA+'×'+(last.length-wA)+' '+r.b+'</b> nos últimos '+last.length+' rounds');
  why.push('Abates: <b>K/D '+kdA.toFixed(2)+' × '+kdB.toFixed(2)+'</b>');
  if(mid)why.push('Round atual: <b>'+alA+'×'+alB+' vivos</b>, HP '+hA+'×'+hB+(plant?' · bomba plantada':''));
  return {P,why,a,b,sA}}
