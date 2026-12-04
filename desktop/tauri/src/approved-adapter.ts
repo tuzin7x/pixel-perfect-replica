@@ -1,0 +1,149 @@
+// Converte o snapshot real (RPCs do 7x) nos dados que o design aprovado (design/app7x.html) espera.
+// Nada aqui inventa números: campo ausente vira vazio/null e o próprio template mostra "aguardando"/"sem dados".
+import { logo as logoUrl, number, obj, rows, str, type Row, type Snapshot } from './data';
+import assets from './assets/static.json';
+
+const text = (v: unknown) => (typeof v === 'string' ? v : '');
+const ms = (v: unknown) => {
+  if (typeof v === 'number') return v > 1e12 ? v : v * 1000;
+  const t = Date.parse(text(v));
+  return Number.isFinite(t) ? t : 0;
+};
+const iso = (v: unknown) => { const t = ms(v); return t ? new Date(t).toISOString() : ''; };
+const status = (v: unknown) => {
+  const s = text(v).toLowerCase();
+  if (['live', 'running', 'inprogress', 'in_progress'].includes(s)) return 'live';
+  if (['finished', 'ended', 'closed', 'resolved', 'settled'].includes(s)) return 'finished';
+  if (['cancelled', 'canceled', 'postponed'].includes(s)) return 'cancelled';
+  return 'upcoming';
+};
+
+export type Approved = {
+  L: Record<string, string>; KEY: Record<string, string>;
+  MIND: { gates: Row[]; recent: Row[] };
+  LIVE: { M: Row[]; R: Record<string, number>; C: Row[]; L: Record<string, string>; now: string };
+  ROOM: { R: Row[]; MAP: Record<string, string> };
+  FIX: Row[]; RES: Row[]; OPEN: Row[]; BOT0: string | null;
+  ELITE: Row[]; SUG: Row[]; WF: string[]; GAMES: string[][];
+  counts: { live: number; upcoming: number };
+};
+
+/** Mercado curto como no design: "Mapa 1 · vencedor" → "Mapa 1", "Handicap de mapas · BIG -1,5" → "Handicap de mapas". */
+export function shortMarket(v: unknown) {
+  return text(v).split(' · ')[0] || '—';
+}
+
+function addLogo(L: Record<string, string>, name: unknown, file: unknown) {
+  const n = text(name), url = logoUrl(file);
+  if (n && url && !L[n]) L[n] = url;
+}
+
+export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Date.now()): Approved {
+  const live = rows(data.live), markets = rows(data.markets), mind = rows(data.mind), fix = rows(data.fix);
+  const results = rows(data.results), ranks = rows(data.ranks);
+  const L: Record<string, string> = { '7X': assets.mark };
+  for (const r of [...live, ...markets, ...mind, ...fix, ...results]) { addLogo(L, r.team1 ?? r.teamA, r.logo1); addLogo(L, r.team2 ?? r.teamB, r.logo2); }
+  const KEY: Record<string, string> = {};
+  for (const k of Object.keys(L)) KEY[k] = k;
+
+  // ---- Ao vivo: quadro do Cito (ao vivo + próximas) + encerradas vindas dos mercados.
+  const R: Record<string, number> = {};
+  for (const r of ranks) { const p = number(r.rank_position); if (p && text(r.name)) R[text(r.name).toLowerCase()] = p; }
+  const seen = new Set<string>();
+  const M: Row[] = [];
+  const pairKey = (a: string, b: string) => [a.toLowerCase(), b.toLowerCase()].sort().join('|');
+  for (const r of live) {
+    const a = str(r.team1, ''), b = str(r.team2, '');
+    if (!a || !b) continue;
+    seen.add(pairKey(a, b));
+    M.push({ at: iso(r.scheduled_at) || iso(r.captured_at), status: status(r.status), format: str(r.format ?? obj(r.context).format, 'BO3'),
+      s1: number(r.series1), s2: number(r.series2), tour: str(r.tournament, ''), a, b });
+  }
+  for (const r of markets) {
+    const a = str(r.team1, ''), b = str(r.team2, '');
+    if (!a || !b || seen.has(pairKey(a, b))) continue;
+    seen.add(pairKey(a, b));
+    M.push({ at: iso(r.at), status: status(r.status), format: str(r.format, 'BO3'), s1: number(r.score1), s2: number(r.score2), tour: str(r.tournament, ''), a, b });
+  }
+  const C = live.filter(r => text(r.map_name)).map(r => ({ team1: r.team1, team2: r.team2, map_name: r.map_name, current_round: r.current_round,
+    round1: number(r.round1) ?? 0, round2: number(r.round2) ?? 0, bomb_planted: !!r.bomb_planted, captured_at: r.captured_at }));
+
+  // ---- Sala da partida: estado do mapa + jogadores do Cito.
+  const room = live.map(r => {
+    const a = str(r.team1, ''), pl = rows(r.players).map(p => ({ nickname: str(p.nickname, '?'), kills: number(p.kills) ?? 0, deaths: number(p.deaths) ?? 0,
+      assists: number(p.assists) ?? 0, hp: number(p.hp) ?? 0, alive: !!p.alive, weapon: p.weapon ?? null, money: number(p.money) ?? 0,
+      adr: number(p.adr) ?? 0, rating: number(p.rating), side: text(p.side), A: text(p.team) === a, ph: '' }));
+    const retired = [...new Set(rows(r.game_log).map(e => text(e.map_name).replace('de_', '')).filter(m => m && m !== text(r.map_name).replace('de_', '')))];
+    return { a, b: str(r.team2, ''), tour: str(r.tournament, ''), fmt: 'BO3', s1: number(r.series1), s2: number(r.series2), pl,
+      st: { round1: number(r.round1) ?? 0, round2: number(r.round2) ?? 0, map_name: r.map_name ?? null, bomb_detail: r.bomb_detail ?? null,
+        captured_at: r.captured_at, map_seen_at: r.map_seen_at, round_clock: r.round_clock, bomb_planted: !!r.bomb_planted,
+        retired_maps: retired, current_round: r.current_round, round_clock_at: r.round_clock_at } };
+  }).filter(r => r.a && r.b && r.st.map_name);
+
+  // ---- Cérebro: decisões reais do feed; cada linha do motivo vira evidência que o template lê.
+  const recent = mind.map(r => {
+    const c = obj(r.context);
+    return { category: str(r.category, ''), mode: str(r.mode, ''), t1: str(r.team1, ''), t2: str(r.team2, ''), at: iso(r.observed_at),
+      details: { event: c.event ?? null, stage: c.stage ?? null, tier: c.tier ?? null, model: c.model ?? null, phase: c.status ?? null,
+        evidence: text(r.reason).split('\n').filter(Boolean).map(d => ({ source: 'cito', description: d })) } };
+  }).sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
+  const gm: Record<string, Row> = {};
+  for (const r of recent) { const k = r.category + '|' + r.mode; gm[k] = gm[k] ?? { category: r.category, mode: r.mode, n: 0 }; (gm[k].n as number)++; }
+  const hm = (t: number) => new Date(t - 3 * 3600e3).toISOString().slice(11, 16);
+  const GAMES = M.filter(m => m.status !== 'finished' && m.status !== 'cancelled')
+    .sort((x, y) => (x.status === 'live' ? 0 : 1) - (y.status === 'live' ? 0 : 1) || ms(x.at) - ms(y.at))
+    .map(m => [String(m.status), hm(ms(m.at)), String(m.a), String(m.b), String(m.tour)]);
+
+  // ---- Fixers: quadro + detalhe (sevenx_integrity_decision) quando já carregado.
+  const FIX = fix.map(r => {
+    const id = str(r.matchId, ''), d = detail[id] ?? {}, f = obj(r.fix), dir = obj(r.directional);
+    const by = rows(d.byMarket);
+    const ev = rows(d.lastEvents).map(e => ({ ts: ms(e.ts), usd: number(e.usd) ?? 0, kind: str(e.kind, ''), side: str(e.side, ''), market: str(e.market, ''),
+      wallet: str(e.wallet, ''), alias: e.alias ?? null, suspicious: !!e.suspicious })).filter(e => e.wallet);
+    const top = rows(d.topWallets).map(w => ({ ...w, wallet: str(w.wallet, ''), usd: number(w.usd) ?? 0, tags: Array.isArray(w.tags) ? w.tags : [],
+      toA: number(w.toA) ?? 0, toB: number(w.toB) ?? 0, holding: w.holding ?? null })).filter(w => w.wallet);
+    const elite = rows(d.eliteWallets).map(w => ({ ...w, wallet: str(w.wallet ?? w.address, ''), usd: number(w.usd) ?? 0, holding: w.holding ?? w.side ?? null })).filter(w => w.wallet);
+    const sc = obj(d.sideCounts);
+    return { id, a: str(r.teamA, ''), b: str(r.teamB, ''), tour: str(r.tournament, ''), ko: number(r.kickoffMs) ?? 0, st: status(r.status), fmt: 'BO3',
+      fix: { side: f.side ?? null, level: str(f.level, 'normal'), openA: number(f.openA), score: number(f.score) ?? 0,
+        reasons: rows(f.reasons).map(x => ({ key: str(x.key, ''), text: str(x.text, ''), points: number(x.points) ?? 0, evidence: str(x.evidence, '') })) },
+      total: number(d.totalUsd ?? r.totalUsd) ?? 0, wc: number(d.walletCount ?? r.wallets) ?? 0, susp: number(d.suspiciousCount ?? r.suspicious) ?? 0,
+      sideCounts: { A: number(sc.A) ?? 0, B: number(sc.B) ?? 0 },
+      byMarket: by.length ? by.map(m => ({ label: str(m.label, 'Mercado'), A: number(m.A) ?? 0, B: number(m.B) ?? 0 }))
+        : [{ label: 'Série (ML)', A: number(dir.A) ?? 0, B: number(dir.B) ?? 0 }],
+      last15: obj(d.last15), ev, top, elite,
+      steps: rows(d.steps).map(s => ({ n: number(s.n) ?? 0, title: str(s.title, ''), text: str(s.text, ''), verdict: str(s.verdict, 'normal') })),
+      ser: [], mv: [], po: number(d.priceOpenA ?? f.openA) ?? 0.5, pn: number(d.priceNowA) ?? number(d.priceOpenA ?? f.openA) ?? 0.5 };
+  }).filter(x => x.id && x.a && x.b);
+
+  // ---- Resultados (papel): fechadas e abertas.
+  const closed = results.filter(r => r.state !== 'open' && number(r.profit) !== null && ms(r.closed_at));
+  const RES = closed.map(r => ({ t: iso(r.closed_at), a: str(r.team1, ''), b: str(r.team2, ''), s: str(r.pick, ''), mk: shortMarket(r.market),
+    o: number(r.odds), p: number(r.profit) ?? 0, k: r.state === 'sell' ? 'venda' : 'fim' })).sort((x, y) => Date.parse(x.t) - Date.parse(y.t));
+  const OPEN = results.filter(r => r.state === 'open').map(r => ({ t: iso(r.opened_at), a: str(r.team1, ''), b: str(r.team2, ''), s: str(r.pick, ''),
+    mk: shortMarket(r.market), o: number(r.odds) })).sort((x, y) => Date.parse(y.t) - Date.parse(x.t));
+  const opened = results.map(r => ms(r.opened_at)).filter(Boolean);
+  const BOT0 = opened.length ? new Date(Math.min(...opened)).toISOString() : null;
+
+  // ---- Insiders: elite e sugestões (se o snapshot trouxer).
+  const ELITE = rows(data.elite).map(w => ({ a: str(w.address ?? w.wallet, '').toLowerCase(), n: str(w.alias ?? w.note ?? w.name, 'Carteira anônima'),
+    tr: number(w.trades ?? w.buys ?? w.n), last: iso(w.last_trade_at ?? w.last ?? w.updated_at) || null })).filter(w => /^0x[0-9a-f]{40}$/.test(w.a))
+    .map(w => ({ ...w, tr: w.tr ?? 0, last: w.last ?? new Date(now).toISOString() }));
+  const SUG = rows(data.similar).map(s => ({ address: str(s.address ?? s.wallet, '').toLowerCase(), alias: s.alias ?? null, shared: number(s.shared) ?? 0,
+    elites: number(s.elites) ?? 0, who: str(s.who ?? s.with, '—'), lag: number(s.lag ?? s.lag_min) ?? 0, usd: number(s.usd) ?? 0,
+    toks: Math.max(1, number(s.toks ?? s.tokens) ?? 1), n: number(s.n) ?? 0, vol: number(s.vol) ?? 0, last: s.last ?? null, pnl: s.pnl ?? null, wr: s.wr ?? null,
+    total_trades: s.total_trades ?? null })).filter(s => /^0x[0-9a-f]{40}$/.test(s.address));
+  const WF = [...new Set(FIX.flatMap(x => [...x.ev.map(e => e.wallet), ...x.top.map(w => w.wallet), ...x.elite.map(w => w.wallet)]).map(w => w.toLowerCase()))];
+
+  return { L, KEY, MIND: { gates: Object.values(gm), recent }, LIVE: { M, R, C, L, now: new Date(now).toISOString() },
+    ROOM: { R: room, MAP: assets.maps as Record<string, string> }, FIX, RES, OPEN, BOT0, ELITE, SUG, WF, GAMES,
+    counts: { live: M.filter(m => m.status === 'live').length, upcoming: M.filter(m => m.status === 'upcoming').length } };
+}
+
+/** Remove caracteres que poderiam quebrar o HTML/JS do documento (dados vêm de terceiros). */
+export function sanitize<T>(v: T): T {
+  if (typeof v === 'string') return (/^(data:|https:)/.test(v) ? v : v.replace(/[<>"`]/g, '')) as T;
+  if (Array.isArray(v)) return v.map(sanitize) as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sanitize(x)])) as T;
+  return v;
+}

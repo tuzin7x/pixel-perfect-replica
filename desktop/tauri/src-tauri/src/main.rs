@@ -126,6 +126,22 @@ async fn apply_update(app: AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+/// Atualização automática: confere ao abrir e a cada 20 min; achou versão nova assinada,
+/// baixa, instala em modo passivo e reinicia sozinho. Sem .exe manual.
+fn auto_update(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+        loop {
+            if let Ok(updater) = app.updater() {
+                if let Ok(Some(update)) = updater.check().await {
+                    if update.download_and_install(|_, _| {}, || {}).await.is_ok() { app.restart(); }
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(20 * 60)).await;
+        }
+    });
+}
+
 fn main() {
     let context = tauri::generate_context!();
     let signed_channel = context.config().plugins.0.contains_key("updater");
@@ -134,6 +150,10 @@ fn main() {
         .manage(LiveTask::default())
         .invoke_handler(tauri::generate_handler![saved_account, sign_in, resume, snapshot, match_room, watch_match, room_streams, add_elite, sign_out, live_board, integrity_detail, start_events, stop_events, check_update, apply_update]);
     let app = if signed_channel { app.plugin(tauri_plugin_updater::Builder::new().build()) } else { app };
+    let app = app.plugin(tauri_plugin_opener::init()).setup(move |app| {
+        if signed_channel { auto_update(app.handle().clone()); }
+        Ok(())
+    });
     app.run(context)
         .expect("Não foi possível abrir o 7x Intelligence");
 }

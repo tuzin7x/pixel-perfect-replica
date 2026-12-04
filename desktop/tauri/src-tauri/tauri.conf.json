@@ -1,6 +1,6 @@
 {
   "productName": "7x Intelligence",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "identifier": "com.sevenx.intelligence.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -24,7 +24,7 @@
       "capabilities": [
         "main"
       ],
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://7x.70-34-199-35.sslip.io; connect-src ipc: http://ipc.localhost; frame-src 'self' https://player.twitch.tv https://www.youtube.com https://www.youtube-nocookie.com https://player.kick.com; object-src 'none'; base-uri 'none'; form-action 'none';"
+      "csp": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://7x.70-34-199-35.sslip.io; connect-src ipc: http://ipc.localhost; frame-src 'self' about: data: https://player.twitch.tv https://www.youtube.com https://www.youtube-nocookie.com https://player.kick.com; object-src 'none'; base-uri 'none'; form-action 'none';"
     }
   },
   "bundle": {
@@ -38,12 +38,24 @@
     ],
     "windows": {
       "webviewInstallMode": {
-        "type": "embedBootstrapper",
+        "type": "downloadBootstrapper",
         "silent": true
       },
       "nsis": {
         "installMode": "currentUser",
         "installerHooks": "hooks.nsh"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFNzcxNkIzNkMyOUFCNEYKUldSUHF5bHNzeFozdmlGVko0Y0t5dnhBdDZLdTZCOW92QklYcEdaYktjTk5jUlRhN1k5elNiRWoK",
+      "endpoints": [
+        "https://7x.70-34-199-35.sslip.io/windows/tauri/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

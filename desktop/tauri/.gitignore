@@ -11,3 +11,6 @@ src/approved-markup.html
 src/approved-canvas.js
 src/approved-brain.css
 public/room/
+public/dev-snapshot.json
+latest.json
+release.log

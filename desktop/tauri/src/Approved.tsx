@@ -1,0 +1,95 @@
+// Tela do app: o design aprovado (app7x.html) rodando de verdade, com dados reais.
+// Dois iframes em revezamento: o novo carrega escondido, recebe a aba/seleção atual e só então aparece (sem piscar).
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { adapt, sanitize } from './approved-adapter';
+import { buildDocument } from './approved-runtime';
+import type { Row, Snapshot } from './data';
+
+type FrameApi = { state(): { tab?: string; room?: boolean; fx?: string; q?: string; busy?: boolean }; restore(s: unknown): void };
+const api = (f: HTMLIFrameElement | null) => (f?.contentWindow as unknown as { __7x?: FrameApi } | null)?.__7x;
+const desktop = '__TAURI_INTERNALS__' in window;
+
+async function openExternal(href: string) {
+  if (!/^https:\/\/(polymarket\.com|polygonscan\.com)\//.test(href)) return;
+  if (desktop) { const { openUrl } = await import('@tauri-apps/plugin-opener'); await openUrl(href); }
+  else window.open(href, '_blank', 'noopener');
+}
+
+export function Approved({ data, error, account, signOut, update, installUpdate }: {
+  data: Snapshot; error: string; account: string; signOut(): void; update: string; installUpdate(): void;
+}) {
+  const [detail, setDetail] = useState<Record<string, Row>>({});
+  const [docs, setDocs] = useState<[string, string]>(['', '']);
+  const [shown, setShown] = useState(0);
+  const frames = [useRef<HTMLIFrameElement>(null), useRef<HTMLIFrameElement>(null)];
+  const pending = useRef<{ slot: number; doc: string } | null>(null);
+  const last = useRef('');
+
+  // Detalhe do Fix (sevenx_integrity_decision): ao vivo + maiores scores, renovado a cada minuto.
+  useEffect(() => {
+    if (!desktop) return;
+    const ids = (data.fix ?? []).slice().sort((a, b) => (a.status === 'live' ? -1 : 0) - (b.status === 'live' ? -1 : 0) || Number(b.score ?? 0) - Number(a.score ?? 0))
+      .map(r => String(r.matchId ?? '')).filter(Boolean).slice(0, 16);
+    let alive = true;
+    const load = async () => {
+      for (const id of ids) {
+        try { const value = await invoke<Row>('integrity_detail', { id }); if (alive) setDetail(d => ({ ...d, [id]: value })); } catch { /* segue */ }
+      }
+    };
+    void load();
+    const t = setInterval(load, 60000);
+    return () => { alive = false; clearInterval(t); };
+  }, [(data.fix ?? []).map(r => r.matchId).join()]);
+
+  const doc = useMemo(() => {
+    if (!Object.keys(data).length) return '';
+    return buildDocument(sanitize(adapt(data, detail)));
+  }, [data, detail]);
+
+  // Troca de documento: espera a tela estar "livre" (sem digitação nem sala aberta) para não atrapalhar.
+  useEffect(() => {
+    if (!doc || doc === last.current) return;
+    const swap = () => {
+      const s = api(frames[shown].current)?.state();
+      if (s && (s.busy || s.room)) return false;
+      last.current = doc;
+      const slot = docs[shown] ? 1 - shown : shown;
+      pending.current = { slot, doc };
+      setDocs(prev => { const n = [...prev] as [string, string]; n[slot] = doc; return n; });
+      return true;
+    };
+    if (swap()) return;
+    const t = setInterval(() => { if (swap()) clearInterval(t); }, 1500);
+    return () => clearInterval(t);
+  }, [doc]);
+
+  function loaded(slot: number) {
+    if (pending.current?.slot !== slot) return;
+    const prev = api(frames[shown].current)?.state();
+    if (slot !== shown) api(frames[slot].current)?.restore(prev);
+    pending.current = null;
+    setShown(slot);
+  }
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (!frames.some(f => f.current?.contentWindow === e.source)) return;
+      const m = e.data as { type?: string; href?: string };
+      if (m?.type === '7x-open' && m.href) void openExternal(m.href);
+    };
+    addEventListener('message', onMessage);
+    return () => removeEventListener('message', onMessage);
+  }, []);
+
+  return <div className="approved-shell">
+    {[0, 1].map(i => <iframe key={i} ref={frames[i]} title="7x" srcDoc={docs[i]} onLoad={() => loaded(i)}
+      className={'approved-frame' + (i === shown ? ' on' : '')} />)}
+    {!doc && <div className="approved-wait"><img src="/brand.png" width="44" alt="" /><span>{error || 'Carregando dados do 7x…'}</span></div>}
+    <div className="approved-bar">
+      {error && doc && <span className="neg" title={error}>sem conexão · tentando de novo</span>}
+      {update && <button onClick={installUpdate}>Atualizar para {update}</button>}
+      {account && <button onClick={signOut} title={account}>Sair</button>}
+    </div>
+  </div>;
+}

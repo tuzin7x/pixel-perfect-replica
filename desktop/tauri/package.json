@@ -1,6 +1,6 @@
 {
   "name": "sevenx-desktop",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,10 +9,12 @@
     "tauri": "tauri",
     "build:signed": "node scripts/signed-build.mjs",
     "test": "vitest run",
-    "test:visual": "npm run build && node scripts/capture.mjs"
+    "test:visual": "npm run build && node scripts/capture.mjs",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.10.1",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "html-react-parser": "^5.2.17",
     "lightweight-charts": "^5.0.8",
     "react": "^19.1.1",

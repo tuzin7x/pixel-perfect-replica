@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { Board } from './Board';
+import { Approved } from './Approved';
 import { mergeBoard, mergeFrame, type Row, type Snapshot } from './data';
 import './approved.css';
 import './ports.css';
@@ -21,6 +21,11 @@ function App() {
     if (!desktop) return;
     void invoke<string | null>('saved_account').then(value => setSaved(value ?? '')).catch(e => setError(String(e)));
     void invoke<string | null>('check_update').then(value => setUpdate(value ?? '')).catch(() => {});
+  }, [desktop]);
+  useEffect(() => {
+    // Só em `npm run dev` fora do Tauri: carrega public/dev-snapshot.json (local, fora do git) para ver o layout com dados.
+    if (desktop || !import.meta.env.DEV) return;
+    void fetch('/dev-snapshot.json').then(r => r.ok ? r.json() : {}).then(value => setData(value as Snapshot)).catch(() => {});
   }, [desktop]);
   useEffect(() => {
     if (!account || !desktop) return;
@@ -95,7 +100,7 @@ function App() {
     } catch (e) { setError(String(e)); }
   }
 
-  if (account || !desktop) return <Board account={account} data={data} error={error} connected={connected} reload={() => refresh(r => r + 1)}
+  if (account || !desktop) return <Approved account={account} data={data} error={error}
     signOut={() => void signOut()} update={update} installUpdate={() => void invoke('apply_update').catch(e => setError(String(e)))} />;
   return <main className="port-login"><form className="panel" onSubmit={login}><img width="44" src="/brand.png" alt="" />
     <h1>7x Intelligence</h1><p className="sub">Entre com sua conta 7x.</p>

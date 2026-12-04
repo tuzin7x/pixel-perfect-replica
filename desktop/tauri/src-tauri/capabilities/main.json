@@ -1,8 +1,16 @@
 {
   "identifier": "main",
-  "description": "Janela local principal. A API autenticada só é chamada pelos comandos restritos do aplicativo.",
+  "description": "Janela local principal. A API autenticada só é chamada pelos comandos restritos do aplicativo; links externos só abrem polymarket.com/polygonscan.com.",
   "windows": [
     "main"
   ],
-  "permissions": []
+  "permissions": [
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://polymarket.com/*" },
+        { "url": "https://polygonscan.com/*" }
+      ]
+    }
+  ]
 }
