@@ -11,6 +11,7 @@ function sideName(value?: string): Side | undefined {
   const name = value?.toUpperCase().replace(/[ _-]/g, "");
   if (name === "CT" || name === "COUNTERTERRORIST") return "CT";
   if (name === "T" || name === "TR" || name === "TERRORIST") return "TR";
+  return undefined;
 }
 
 function valueBetween(value: number | undefined, low: number, high: number): value is number {
@@ -68,7 +69,7 @@ export function sevenxLiveMap(input: Input) {
   const stats = groups.map(group => group.filter(p => valueBetween(p.kills, 0, 200) && valueBetween(p.deaths, 0, 200)));
   const performance = played >= 3 && stats.every(group => group.length >= 4);
   const differential = (group: Player[]) => group.reduce((sum, p) => sum + (p.kills! - p.deaths!), 0) / group.length;
-  const momentum = performance ? bounded((differential(stats[0]) - differential(stats[1])) / ((played + 6) * 2), -.075, .075) : 0;
+  const momentum = performance ? bounded((differential(stats[0]!) - differential(stats[1]!)) / ((played + 6) * 2), -.075, .075) : 0;
   const base = .5 + momentum;
   const rate = (side?: Side) => bounded(base + (side === "CT" ? sideBoost : side === "TR" ? -sideBoost : 0), .15, .85);
   const living = groups.map(group => group.filter(p => p.alive === true || (p.alive === undefined && valueBetween(p.hp, 1, 100))));
@@ -80,9 +81,9 @@ export function sevenxLiveMap(input: Input) {
   const weapons=living.map(group=>group.map(p=>weaponPower(p.weapon)));
   const loadout=observingRound&&weapons.every(group=>group.every(value=>value!==null))?
     weapons.map(group=>group.reduce<number>((sum,value)=>sum+(value??0),0)/group.length):null;
-  const equipmentEdge=loadout? .055*(loadout[0]-loadout[1]):0;
-  const roundEdge = observingRound ? .14 * (living[0].length - living[1].length) +
-    .13 * (hpFraction(living[0]) - hpFraction(living[1])) + equipmentEdge : 0;
+  const equipmentEdge=loadout? .055*(loadout[0]!-loadout[1]!):0;
+  const roundEdge = observingRound ? .14 * (living[0]!.length - living[1]!.length) +
+    .13 * (hpFraction(living[0]!) - hpFraction(living[1]!)) + equipmentEdge : 0;
   const objectiveEdge = observingRound && bomb && currentSide ? (currentSide === "TR" ? .12 : -.12) : 0;
 
   // MR12, then MR3 overtime. With no observed side for a future block, use a neutral side adjustment.

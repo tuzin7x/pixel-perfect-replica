@@ -15,7 +15,7 @@ const validLine = (line: number) => Number.isFinite(line) && Math.abs(line)<=9.5
 export function siblingMarket(market: PublishedMarket, aliases: [string[], string[]]): Market | null {
   if (!market.open || market.outcomes.length!==2 ||
       market.outcomes.some(o=>!/^\d{30,95}$/.test(o.tokenId)) ||
-      market.outcomes[0].tokenId===market.outcomes[1].tokenId) return null;
+      market.outcomes[0]!.tokenId===market.outcomes[1]!.tokenId) return null;
   const map = /^Mapa ([1-5]) · vencedor$/.exec(market.label);
   const total = /^Total de mapas (\d+[,.]5)$/.exec(market.label);
   const handicap = /^Handicap de mapas · (.+) ([-+]\d+[,.]5)$/.exec(market.label);

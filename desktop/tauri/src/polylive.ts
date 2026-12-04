@@ -25,7 +25,13 @@ async function marketsFor(id: string, a: string, b: string): Promise<{ token: st
     let toks: string[] = [], outs: string[] = [];
     try { toks = JSON.parse(String(m.clobTokenIds)); outs = JSON.parse(String(m.outcomes)); } catch { continue; }
     if (toks.length !== 2 || outs.length !== 2) continue;
-    const firstIsA = norm(outs[0]) === norm(a) || (norm(outs[1]) !== norm(a) && norm(outs[0]).includes(norm(a)));
+    // Só aceita quando os nomes casam sem ambiguidade; senão as odds poderiam sair invertidas.
+    const hit = (o: string, t: string) => { const x = norm(o), y = norm(t); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
+    const a0 = hit(outs[0], a), a1 = hit(outs[1], a), b0 = hit(outs[0], b), b1 = hit(outs[1], b);
+    let firstIsA: boolean;
+    if (a0 && b1 && !a1 && !b0) firstIsA = true;
+    else if (a1 && b0 && !a0 && !b1) firstIsA = false;
+    else continue;
     toks.forEach((t, i) => out.push({ token: t, leg: { match: id, market, side: ((i === 0) === firstIsA ? 0 : 1) } }));
   }
   return out;
@@ -60,7 +66,7 @@ export function usePolyLive(live: Row[] | undefined): PolyOdds {
       const ids = Object.keys(legs);
       if (!alive || !ids.length) return;
       ws = new WebSocket('wss://ws-subscriptions-clob.polymarket.com/ws/market');
-      ws.onopen = () => { ws?.send(JSON.stringify({ assets_ids: ids, type: 'market' })); ping = setInterval(() => { try { ws?.send('PING'); } catch { /* */ } }, 10000); };
+      ws.onopen = () => { clearInterval(ping); ws?.send(JSON.stringify({ assets_ids: ids, type: 'market' })); ping = setInterval(() => { try { ws?.send('PING'); } catch { /* */ } }, 10000); };
       ws.onmessage = e => {
         if (typeof e.data !== 'string' || e.data[0] !== '[' && e.data[0] !== '{') return;
         let msgs: Row[]; try { const v = JSON.parse(e.data); msgs = Array.isArray(v) ? v : [v]; } catch { return; }
@@ -86,10 +92,11 @@ export function usePolyLive(live: Row[] | undefined): PolyOdds {
       ws.onerror = () => ws?.close();
     };
     (async () => {
-      for (const part of key.split(';')) {
+      const found = await Promise.all(key.split(';').map(part => {
         const [id, a, b] = part.split('|');
-        try { for (const x of await marketsFor(id, a, b)) legs[x.token] = x.leg; } catch { /* sem mercado */ }
-      }
+        return marketsFor(id, a, b).catch(() => []);
+      }));
+      for (const list of found) for (const x of list) legs[x.token] = x.leg;
       if (!alive) return;
       connect();
       flush = setInterval(publish, 1000);

@@ -92,7 +92,7 @@ export async function syncNativeCitoMarkets(db: any, key: string, preview = fals
     id: row.id, team1Name: row.teams[0]!, team2Name: row.teams[1]!, scheduledAt: row.starts,
     format: row.format, status: row.status,
   }));
-  const report = linkFixturesToMarkets(events, fixtures, Date.now(), aliases.aliases);
+  const report = linkFixturesToMarkets(events, fixtures, Date.now(), aliases.data);
   // These substitutions are restricted to the exact Cito fixture and official
   // Polymarket game verified together. Short labels such as NT are ambiguous globally.
   const checkedPairings = [
@@ -107,7 +107,7 @@ export async function syncNativeCitoMarkets(db: any, key: string, preview = fals
     const fixture = fixtures.find(value => value.id === fixtureId);
     if (!fixture) continue;
     const matching = events.filter(event => officialGameId(obj(event).gameId) === gameId);
-    const scoped = new Map(aliases.aliases);
+    const scoped = new Map(aliases.data);
     scoped.set(normalizedTeam(publicName!), normalizedTeam(citoName!));
     const link = matchGammaEventDetailed(matching,fixture,Date.now(),scoped).match;
     if (!link || usedMarkets.has(link.marketId)) continue;
