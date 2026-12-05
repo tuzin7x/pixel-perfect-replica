@@ -309,17 +309,17 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     .res-fbar button:hover{color:#fff;border-color:rgba(255,255,255,.25)}
     .res-fbar button.on{background:#ff2d55;border-color:#ff2d55;color:#fff}
     .fin-day-sel{background:#12151f;border:1px solid rgba(255,255,255,.12);color:#e2e8f0;border-radius:10px;padding:6px 10px;font-size:12px;cursor:pointer;outline:none}
-    #v-live.fin-full .lv{display:block!important}
-    #v-live.fin-full .lv > div:first-child{display:none!important}
-    #v-live.fin-full .lv > div:last-child{width:100%!important;max-width:none!important}
+    #v-live.fin-full .lvg{display:block!important}
+    #v-live.fin-full .lvg > div:first-child{display:none!important}
+    #v-live.fin-full .lvg > div:last-child{width:100%!important;max-width:none!important}
     #v-live.fin-full #mini, #v-live.fin-full #bnow{display:none!important}
-    #v-live.fin-full .lv > div:last-child > .panel:nth-child(2){display:none!important}
+    #v-live.fin-full .lvg > div:last-child > .panel:nth-child(2){display:none!important}
     #v-live.fin-full #lvfin{max-height:none!important;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px;padding:12px}
     #v-live.fin-full #lvfin .fn{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px;cursor:pointer;transition:.15s}
     #v-live.fin-full #lvfin .fn:hover{border-color:#ff2d55;background:rgba(255,45,85,.06)}
     #fin-detail{display:none;margin-top:14px}
     #fin-detail.on{display:block}
-    #v-live.fin-detail-open .lv, #v-live.fin-detail-open .lvb{display:none!important}
+    #v-live.fin-detail-open .lvg, #v-live.fin-detail-open .lvbar, #v-live.fin-detail-open .lvtours{display:none!important}
     .fd-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
     .fd-back{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:10px;padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
     .fd-back:hover{border-color:#ff2d55}
@@ -422,7 +422,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
   function ensureFinUi() {
     const vlive = document.getElementById('v-live');
     if (!vlive) return;
-    const lvb = vlive.querySelector('.lvb');
+    const lvb = vlive.querySelector('.lvbar');
     if (lvb && !document.getElementById('fin-day-sel')) {
       const sel = document.createElement('select');
       sel.id = 'fin-day-sel';
@@ -591,7 +591,11 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     }
   });
 
-  document.getElementById('lvst')?.addEventListener('click', () => setTimeout(syncFinishedView, 20));
+  document.addEventListener('click', e => {
+    const fn = e.target && e.target.closest ? e.target.closest('#lvfin .fn[data-a]') : null;
+    if (fn) { e.preventDefault(); e.stopImmediatePropagation(); openFinMatch(fn.dataset.a, fn.dataset.b); }
+  }, true);
+  document.getElementById('lvst')?.addEventListener('click', () => setTimeout(syncFinishedView, 25));
   document.getElementById('lvtours')?.addEventListener('click', () => setTimeout(syncFinishedView, 20));
   document.getElementById('lvq')?.addEventListener('input', () => setTimeout(syncFinishedView, 20));
   syncFinishedView();
@@ -718,8 +722,48 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     ['sud', 'Super Underdog', '3.00+'],
   ];
 
-  let rows = [];
-  let loaded = false;
+  function seedTeamsFromApp() {
+    const map = new Map();
+    const put = (name, rk) => {
+      const n = String(name || '').trim();
+      if (!n) return;
+      const k = n.toLowerCase();
+      const prev = map.get(k);
+      if (!prev) {
+        map.set(k, { team_name: n, vrs_rank: rk || null, total_games: 0, sf_w: 0, sf_l: 0, fav_w: 0, fav_l: 0, cf_w: 0, cf_l: 0, ud_w: 0, ud_l: 0, sud_w: 0, sud_l: 0, perf_vs_odd: 0, fav_bo3_n: 0, fav_drop_pct: null, matches: [] });
+      } else if (rk && (!prev.vrs_rank || rk < prev.vrs_rank)) {
+        prev.vrs_rank = rk;
+      }
+    };
+    const R = (typeof LVD !== 'undefined' && LVD && LVD.R) ? LVD.R : {};
+    const L = (typeof LVD !== 'undefined' && LVD && LVD.L) ? LVD.L : {};
+    const prettyByLow = {};
+    Object.keys(L).forEach(k => { prettyByLow[k.toLowerCase()] = k; });
+    ((typeof LVD !== 'undefined' && LVD && Array.isArray(LVD.M)) ? LVD.M : []).forEach(m => {
+      if (m.a) prettyByLow[String(m.a).toLowerCase()] = m.a;
+      if (m.b) prettyByLow[String(m.b).toLowerCase()] = m.b;
+      put(m.a, R[String(m.a || '').toLowerCase()] || null);
+      put(m.b, R[String(m.b || '').toLowerCase()] || null);
+    });
+    Object.entries(R).forEach(([k, rk]) => {
+      const nice = prettyByLow[k] || k.replace(/\b\w/g, c => c.toUpperCase());
+      put(nice, Number(rk) || null);
+    });
+    return Array.from(map.values());
+  }
+  function mergeTeams(dbRows) {
+    const base = seedTeamsFromApp();
+    const byLow = new Map(base.map(r => [String(r.team_name).toLowerCase(), r]));
+    (Array.isArray(dbRows) ? dbRows : []).forEach(r => {
+      const k = String(r.team_name || '').toLowerCase();
+      if (!k) return;
+      const ex = byLow.get(k);
+      byLow.set(k, ex ? { ...ex, ...r, vrs_rank: r.vrs_rank || ex.vrs_rank } : r);
+    });
+    return Array.from(byLow.values());
+  }
+  let rows = seedTeamsFromApp();
+  let loaded = true;
   let q = '';
   let sortBy = 'vrs';
   let selTeam = null;
@@ -770,7 +814,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
             <button data-s="az">A – Z</button>
             <button data-s="games">Mais jogos</button>
             <button data-s="perf">Melhor vs. Odd</button>
-            <button data-s="choker">Mais Choker (+1.5)</button>
+            
           </div>
         </div>
         <div class="tm-wrap">
@@ -983,9 +1027,10 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     tbody.querySelectorAll('tr[data-ti]').forEach(tr => { tr.onclick = () => { selTeam = list[Number(tr.dataset.ti)]; paintDetail(); }; });
   }
 
+  paintTeams();
   addEventListener('message', e => {
     if (e.data && e.data.type === '7x-teams-data') {
-      rows = Array.isArray(e.data.rows) ? e.data.rows : [];
+      rows = mergeTeams(e.data.rows);
       loaded = true;
       paintTeams();
     }

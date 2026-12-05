@@ -155,13 +155,13 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
         if (m.tab === 'teams' && desktop) {
           void invoke<Row[]>('team_odd_profiles').then(rows => {
             frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-teams-data', rows: Array.isArray(rows) ? rows : [] }, '*'));
-          }).catch(() => {});
+          }).catch(() => { frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-teams-data', rows: [] }, '*')); });
         }
       }
       if (m?.type === '7x-teams-req' && desktop) {
         void invoke<Row[]>('team_odd_profiles').then(rows => {
           frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-teams-data', rows: Array.isArray(rows) ? rows : [] }, '*'));
-        }).catch(() => {});
+        }).catch(() => { frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-teams-data', rows: [] }, '*')); });
       }
       if (m?.type === '7x-fix' && typeof (m as { id?: string }).id === 'string') setSelectedFixId((m as { id: string }).id);
       if (m?.type === '7x-fin-open' && typeof (m as { id?: string }).id === 'string' && desktop) {
