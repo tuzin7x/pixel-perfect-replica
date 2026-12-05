@@ -57,14 +57,14 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
     const a = str(r.team1, ''), b = str(r.team2, '');
     if (!a || !b) continue;
     seen.add(pairKey(a, b));
-    M.push({ at: iso(r.scheduled_at) || iso(r.captured_at), status: status(r.status), format: str(r.format ?? obj(r.context).format, 'BO3'),
+    M.push({ id: str(r.id ?? r.match_id, ''), at: iso(r.scheduled_at) || iso(r.captured_at), status: status(r.status), format: str(r.format ?? obj(r.context).format, 'BO3'),
       s1: number(r.series1), s2: number(r.series2), tour: str(r.tournament, ''), a, b });
   }
   for (const r of markets) {
     const a = str(r.team1, ''), b = str(r.team2, '');
     if (!a || !b || seen.has(pairKey(a, b))) continue;
     seen.add(pairKey(a, b));
-    M.push({ at: iso(r.at), status: status(r.status), format: str(r.format, 'BO3'), s1: number(r.score1), s2: number(r.score2), tour: str(r.tournament, ''), a, b });
+    M.push({ id: str(r.id ?? r.match_id, ''), at: iso(r.at), status: status(r.status), format: str(r.format, 'BO3'), s1: number(r.score1), s2: number(r.score2), tour: str(r.tournament, ''), a, b });
   }
   const C = live.filter(r => text(r.map_name)).map(r => ({ team1: r.team1, team2: r.team2, map_name: r.map_name, current_round: r.current_round,
     round1: number(r.round1) ?? 0, round2: number(r.round2) ?? 0, bomb_planted: !!r.bomb_planted, captured_at: r.captured_at }));
@@ -143,7 +143,7 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
         : [{ label: 'Série (ML)', A: number(dir.A) ?? 0, B: number(dir.B) ?? 0 }],
       last15: { A: number(obj(d.last15).A) ?? 0, B: number(obj(d.last15).B) ?? 0 }, ev, top, elite,
       mtop: rows(d.marketTop).map(m => ({ label: str(m.label, 'Mercado'), sides: rows(m.sides).map(sd => ({ side: str(sd.side, ''), name: str(sd.name, ''),
-        top: rows(sd.top).map(h => ({ wallet: str(h.wallet, ''), alias: h.alias ?? null, usd: number(h.usd) ?? 0 })).filter(h => h.wallet).slice(0, 10) })) })).filter(m => m.sides.length),
+        top: rows(sd.top).map(h => ({ wallet: str(h.wallet, ''), alias: h.alias ?? null, usd: number(h.usd) ?? 0 })).filter(h => h.wallet).slice(0, 30) })) })).filter(m => m.sides.length),
       steps: rows(d.steps).map(s => ({ n: number(s.n) ?? 0, title: str(s.title, ''), text: str(s.text, ''), verdict: str(s.verdict, 'normal') })),
       ser: [], mv: [], po: number(d.priceOpenA ?? f.openA) ?? 0.5, pn: number(d.priceNowA) ?? number(d.priceOpenA ?? f.openA) ?? 0.5 };
   }).filter(x => x.id && x.a && x.b).sort((x, y) => (Number((y.fix as Row)?.score) || 0) - (Number((x.fix as Row)?.score) || 0));

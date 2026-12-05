@@ -252,6 +252,11 @@ impl Backend {
         Ok(result.get(0).cloned().unwrap_or_else(|| json!({})))
     }
 
+    pub async fn team_odd_profiles(&self) -> Result<Value, String> {
+        let (_, token) = self.active().await?;
+        self.send(Method::GET, "rest/v1/rpc/sevenx_team_odd_profiles", Some(&token), None).await
+    }
+
     pub async fn events(&self, channel: &tauri::ipc::Channel<LiveEvent>) -> Result<(), String> {
         let (_, token) = self.active().await?;
         let mut stream = self.client.get(format!("{ORIGIN}events")).bearer_auth(token)

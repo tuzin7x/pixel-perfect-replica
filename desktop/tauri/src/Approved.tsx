@@ -106,7 +106,7 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
     if (!doc || doc === last.current) return;
     const swap = () => {
       const s = api(frames[shown].current)?.state();
-      if (s && (s.busy || s.room || s.tab === 'fix')) return false;
+      if (s && (s.busy || s.room || s.tab === 'fix' || s.tab === 'teams' || (s as { finOpen?: boolean }).finOpen)) return false;
       if (last.current && Date.now() - lastSwap.current < 45000) return false;
       lastSwap.current = Date.now();
       last.current = doc;
@@ -150,8 +150,31 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
       if (!frames.some(f => f.current?.contentWindow === e.source)) return;
       const m = e.data as { type?: string; href?: string; tab?: string };
       if (m?.type === '7x-open' && m.href) void openExternal(m.href);
-      if (m?.type === '7x-tab' && typeof m.tab === 'string') setActiveTab(m.tab);
+      if (m?.type === '7x-tab' && typeof m.tab === 'string') {
+        setActiveTab(m.tab);
+        if (m.tab === 'teams' && desktop) {
+          void invoke<Row[]>('team_odd_profiles').then(rows => {
+            frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-teams-data', rows: Array.isArray(rows) ? rows : [] }, '*'));
+          }).catch(() => {});
+        }
+      }
+      if (m?.type === '7x-teams-req' && desktop) {
+        void invoke<Row[]>('team_odd_profiles').then(rows => {
+          frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-teams-data', rows: Array.isArray(rows) ? rows : [] }, '*'));
+        }).catch(() => {});
+      }
       if (m?.type === '7x-fix' && typeof (m as { id?: string }).id === 'string') setSelectedFixId((m as { id: string }).id);
+      if (m?.type === '7x-fin-open' && typeof (m as { id?: string }).id === 'string' && desktop) {
+        const id = (m as { id: string }).id;
+        if (id) {
+          void Promise.all([
+            invoke<Row>('integrity_detail', { id }).catch(() => ({})),
+            invoke<Row>('match_room', { id }).catch(() => ({})),
+          ]).then(([det, rm]) => {
+            frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-fin-data', id, detail: det, room: rm }, '*'));
+          });
+        }
+      }
       if (m?.type === '7x-refresh') { lastSwap.current = 0; last.current = ''; reload(); }
       if (m?.type === '7x-elite' && desktop) {
         const e = m as { op?: string; a?: string; n?: string; src?: string };

@@ -132,7 +132,7 @@ try{(function(){const mk={};const old=fxShow;
   const side=s=>{const nm=escF(s.side=='A'?x.a:s.side=='B'?x.b:s.name),tot=s.top.reduce((a,h)=>a+h.usd,0);
    return \`<div class="rkh \${escF(s.side)}"><i></i>\${nm}<small>\${us(tot)}</small></div>\`+(s.top.length?s.top.map((h,k)=>\`<div class="rki"><b>\${k+1}</b><span class="w">\${wl(h.wallet)}</span><span class="u \${s.side=='A'?'ca':'cb'}">\${us(h.usd)}</span></div>\`).join(''):'<div class="rkn">ninguém segura este lado</div>')};
   const box=document.createElement('div');
-  box.innerHTML=\`<div class="ph" style="margin-top:8px">Maiores carteiras · top 10</div><div class="sm">\${x.wc} no jogo · posição atual em cada mercado</div><div class="rkf">\${labs.map((l,k)=>\`<button data-k="\${k}" class="\${k==i?'on':''}">\${escF(l)}</button>\`).join('')}</div>\`+m.sides.map(side).join('');
+  box.innerHTML=\`<div class="ph" style="margin-top:8px">Maiores carteiras · top 30</div><div class="sm">\${x.wc} no jogo · posição atual em cada mercado</div><div class="rkf">\${labs.map((l,k)=>\`<button data-k="\${k}" class="\${k==i?'on':''}">\${escF(l)}</button>\`).join('')}</div>\`+m.sides.map(side).join('');
   box.querySelectorAll('.rkf button').forEach(b=>b.onclick=()=>{mk[x.id]=+b.dataset.k;draw()});
   fxr.append(...box.childNodes)};
  fxShow=function(){old.apply(this,arguments);draw()};fxShow();})()}catch(e){console.error(e)}
@@ -298,6 +298,707 @@ function draw(){try{const pm=[...document.querySelectorAll('#lvroom .panel')].fi
  const html='<div class="ph">Estimativa ao vivo · telemetria local<small>'+h+'</small></div><div class="chn"><svg class="ring" viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="'+cB+'" stroke-width="7"/><circle cx="42" cy="42" r="36" fill="none" stroke="'+cA+'" stroke-width="7" stroke-dasharray="'+(C*pa)+' '+C+'" transform="rotate(-90 42 42)" stroke-linecap="round"/><text x="42" y="47" text-anchor="middle" fill="#fff" style="font:800 17px JetBrains Mono">'+(P>=50?P:100-P)+'%</text></svg><div><p style="color:'+cA+'">'+escB(r.a)+' · '+(m.sA>0?'CT':'TR')+' · '+P+'%</p><p style="color:'+cB+'">'+escB(r.b)+' · '+(m.sA>0?'TR':'CT')+' · '+(100-P)+'%</p><ul><li>'+m.why.join('</li><li>')+'</li></ul></div></div>';
  if(el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html}}catch(e){}}
 setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('botch'))draw()}).observe(document.body,{childList:true,subtree:true});
+
+/* === v2.0.37: Resultados filters + Full-screen Encerradas + Top 30 detail modal === */
+(function(){
+  const st = document.createElement('style');
+  st.textContent = \`
+    .res-fbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 0;align-items:center}
+    .res-fbar button{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:var(--mut);border-radius:999px;padding:5px 13px;font-size:12px;font-weight:600;cursor:pointer;transition:.15s}
+    .res-fbar button:hover{color:#fff;border-color:rgba(255,255,255,.25)}
+    .res-fbar button.on{background:#ff2d55;border-color:#ff2d55;color:#fff}
+    .fin-day-sel{background:#12151f;border:1px solid rgba(255,255,255,.12);color:#e2e8f0;border-radius:10px;padding:6px 10px;font-size:12px;cursor:pointer;outline:none}
+    #v-live.fin-full .lv{display:block!important}
+    #v-live.fin-full .lv > div:first-child{display:none!important}
+    #v-live.fin-full .lv > div:last-child{width:100%!important;max-width:none!important}
+    #v-live.fin-full #mini, #v-live.fin-full #bnow{display:none!important}
+    #v-live.fin-full .lv > div:last-child > .panel:nth-child(2){display:none!important}
+    #v-live.fin-full #lvfin{max-height:none!important;display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px;padding:12px}
+    #v-live.fin-full #lvfin .fn{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px;cursor:pointer;transition:.15s}
+    #v-live.fin-full #lvfin .fn:hover{border-color:#ff2d55;background:rgba(255,45,85,.06)}
+    #fin-detail{display:none;margin-top:14px}
+    #fin-detail.on{display:block}
+    #v-live.fin-detail-open .lv, #v-live.fin-detail-open .lvb{display:none!important}
+    .fd-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+    .fd-back{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:10px;padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
+    .fd-back:hover{border-color:#ff2d55}
+    .fd-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+    @media(max-width:980px){.fd-grid{grid-template-columns:1fr}}
+    .fd-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);border-radius:14px;margin-bottom:14px;flex-wrap:wrap}
+    .fd-score{font:800 28px 'JetBrains Mono',monospace;letter-spacing:2px}
+    .fd-maps{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-top:10px}
+    .fd-map{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 12px}
+    .fd-mkts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+    .fd-mkts button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--mut);border-radius:999px;padding:5px 11px;font-size:11.5px;font-weight:600;cursor:pointer}
+    .fd-mkts button.on{background:#ff2d55;border-color:#ff2d55;color:#fff}
+    .fd-sides{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    @media(max-width:680px){.fd-sides{grid-template-columns:1fr}}
+    .fd-wrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;font-size:12px;background:rgba(255,255,255,.025);margin-bottom:4px}
+    .fd-wrow a{color:#cbd5e1;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .fd-wrow a:hover{color:#3fd8ff;text-decoration:underline}
+    .fd-dec{padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);margin-bottom:8px;font-size:12px;line-height:1.45}
+    .fd-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;margin-right:6px}
+    .fd-ok{background:rgba(46,229,157,.16);color:#2ee59d}
+    .fd-err{background:rgba(255,45,85,.16);color:#ff4d6d}
+    .fd-neu{background:rgba(63,216,255,.14);color:#3fd8ff}
+  \`;
+  document.head.appendChild(st);
+
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const usdFmt = n => 'US$ ' + Math.round(Number(n) || 0).toLocaleString('pt-BR');
+  const shortW = a => a && a.length > 12 ? a.slice(0, 6) + '…' + a.slice(-4) : (a || '—');
+
+  /* --- 1. ABA RESULTADOS: filtros Todas / Abertas / Win / Loss / Sold --- */
+  let resFilter = 'all';
+  function initResFilters() {
+    const tblPanel = document.querySelector('#v-res #bets')?.closest('.panel');
+    if (!tblPanel || document.getElementById('res-fbar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'res-fbar';
+    bar.className = 'res-fbar';
+    tblPanel.prepend(bar);
+
+    const allRows = [
+      ...OPEN.map(r => ({ ...r, p: null, T: Date.parse(r.t), kind: 'open' })),
+      ...RES.slice().reverse().map(r => ({ ...r, kind: r.k === 'venda' ? 'sold' : (r.p > 0 ? 'win' : 'loss') }))
+    ];
+    const cnt = {
+      all: allRows.length,
+      open: allRows.filter(r => r.kind === 'open').length,
+      win: allRows.filter(r => r.kind === 'win').length,
+      loss: allRows.filter(r => r.kind === 'loss').length,
+      sold: allRows.filter(r => r.kind === 'sold').length,
+    };
+    const defs = [
+      ['all', \`Todas (\${cnt.all})\`],
+      ['open', \`Abertas (\${cnt.open})\`],
+      ['win', \`Win (\${cnt.win})\`],
+      ['loss', \`Loss (\${cnt.loss})\`],
+      ['sold', \`Sold (\${cnt.sold})\`],
+    ];
+    function paintResTable() {
+      bar.innerHTML = defs.map(([k, lb]) => \`<button data-rf="\${k}" class="\${resFilter === k ? 'on' : ''}">\${lb}</button>\`).join('');
+      bar.querySelectorAll('button').forEach(b => b.onclick = () => { resFilter = b.dataset.rf; paintResTable(); });
+      const list = resFilter === 'all' ? allRows : allRows.filter(r => r.kind === resFilter);
+      const tbody = document.getElementById('bets');
+      if (!tbody) return;
+      tbody.innerHTML = list.length ? list.map(r => {
+        const badge = r.p == null
+          ? '<span class="chip live">aberta</span>'
+          : \`<span class="\${r.p > 0 ? 'pos' : 'neg'}">\${money(r.p)}</span> <span style="color:var(--mut);font-size:11px">\${r.k === 'venda' ? 'sold' : (r.p > 0 ? 'win' : 'loss')}</span>\`;
+        return \`<tr><td><div class="tc">\${logo(r.s.replace(/ [+-][\\d.]+$/, ''), 28)}<b>\${esc(r.s)}</b></div><div style="color:var(--mut);font-size:11.5px;margin-top:2px">\${esc(r.a)} × \${esc(r.b)}</div></td><td style="color:var(--mut)">\${esc(r.mk)}</td><td><code>\${r.o ? r.o.toFixed(2) : '—'}</code></td><td style="color:var(--mut);font-size:12px">\${hm(r.T)}</td><td>\${badge}</td></tr>\`;
+      }).join('') : \`<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:20px">Nenhuma aposta neste filtro.</td></tr>\`;
+    }
+    paintResTable();
+  }
+  initResFilters();
+
+  /* --- 2. ABA AO VIVO -> ENCERRADAS EM TELA CHEIA + FILTRO POR DIA + DETALHE TOP 30 / MAPAS / CÉREBRO --- */
+  let finDay = 'all';
+  let activeFinMatch = null;
+  let activeFinData = { detail: null, room: null };
+  let activeFinMkt = 0;
+
+  function ensureFinUi() {
+    const vlive = document.getElementById('v-live');
+    if (!vlive) return;
+    const lvb = vlive.querySelector('.lvb');
+    if (lvb && !document.getElementById('fin-day-sel')) {
+      const sel = document.createElement('select');
+      sel.id = 'fin-day-sel';
+      sel.className = 'fin-day-sel';
+      const days = [...new Set(M.filter(m => m.status === 'finished').map(m => dk(m.t)))].sort().reverse();
+      sel.innerHTML = \`<option value="all">Todos os dias</option>\` + days.map(d => {
+        const [a, b] = dname(d);
+        return \`<option value="\${d}">\${esc(a)} (\${esc(b)})</option>\`;
+      }).join('');
+      sel.value = finDay;
+      sel.onchange = () => { finDay = sel.value; syncFinishedView(); };
+      lvb.appendChild(sel);
+    }
+    if (!document.getElementById('fin-detail')) {
+      const box = document.createElement('div');
+      box.id = 'fin-detail';
+      vlive.appendChild(box);
+    }
+  }
+
+  function closeFinDetail() {
+    activeFinMatch = null;
+    const vlive = document.getElementById('v-live');
+    const box = document.getElementById('fin-detail');
+    if (vlive) vlive.classList.remove('fin-detail-open');
+    if (box) { box.classList.remove('on'); box.innerHTML = ''; }
+  }
+
+  function renderFinDetail() {
+    const m = activeFinMatch;
+    const box = document.getElementById('fin-detail');
+    const vlive = document.getElementById('v-live');
+    if (!m || !box || !vlive) return;
+    vlive.classList.add('fin-detail-open');
+    box.classList.add('on');
+
+    const wA = (m.s1 ?? 0) > (m.s2 ?? 0);
+    const winnerName = wA ? m.a : m.b;
+    const det = activeFinData.detail || {};
+    const rm = activeFinData.room || {};
+
+    // 1. Placar mapa a mapa
+    const mapsRaw = Array.isArray(rm.maps) ? rm.maps : (Array.isArray(rm.map_scores) ? rm.map_scores : []);
+    let mapsHtml = '';
+    if (mapsRaw.length) {
+      mapsHtml = \`<div class="fd-maps">\` + mapsRaw.map((mp, idx) => {
+        const mn = esc(String(mp.map_name || mp.map || \`Mapa \${idx + 1}\`).replace(/^de_/, ''));
+        const s1 = mp.score1 ?? mp.team1_score ?? mp.s1 ?? '—';
+        const s2 = mp.score2 ?? mp.team2_score ?? mp.s2 ?? '—';
+        const winM = Number(s1) > Number(s2) ? m.a : (Number(s2) > Number(s1) ? m.b : (mp.winner || ''));
+        return \`<div class="fd-map"><div style="font-size:11px;color:var(--mut)">Mapa \${idx + 1} · <b style="color:#fff">\${mn}</b></div><div style="font:700 18px 'JetBrains Mono',monospace;margin:4px 0">\${esc(s1)} – \${esc(s2)}</div>\${winM ? \`<div style="font-size:11px;color:#2ee59d">Venceu: \${esc(winM)}</div>\` : ''}</div>\`;
+      }).join('') + \`</div>\`;
+    } else {
+      mapsHtml = \`<div class="note" style="margin-top:8px">Placar final da série: <b>\${esc(m.a)} \${m.s1 ?? 0}–\${m.s2 ?? 0} \${esc(m.b)}</b> (detalhe por mapa indisponível para esta partida na Cito).</div>\`;
+    }
+
+    // 2. Top 30 maiores carteiras por mercado
+    const fxMatch = (typeof FX !== 'undefined' && Array.isArray(FX))
+      ? FX.find(x => (m.id && x.id === m.id) || (norm(x.a) === norm(m.a) && norm(x.b) === norm(m.b)))
+      : null;
+    const rawBy = Array.isArray(det.byMarket) && det.byMarket.length ? det.byMarket : (fxMatch?.by || []);
+    const mkts = rawBy.map(bm => ({
+      label: bm.label || bm.market || 'Série (ML)',
+      sides: (Array.isArray(bm.sides) ? bm.sides : []).map(sd => ({
+        name: sd.name || sd.side || '?',
+        usd: Number(sd.usd || 0),
+        top: (Array.isArray(sd.top) ? sd.top : []).slice(0, 30)
+      }))
+    })).filter(x => x.sides.length);
+
+    let walletsHtml = '<div class="note">Carregando Top 30 carteiras por mercado…</div>';
+    if (activeFinData.loaded) {
+      if (!mkts.length) {
+        walletsHtml = '<div class="note">Sem fluxo de carteiras registrado na Polymarket para esta partida.</div>';
+      } else {
+        if (activeFinMkt >= mkts.length) activeFinMkt = 0;
+        const curM = mkts[activeFinMkt];
+        walletsHtml = \`<div class="fd-mkts">\${mkts.map((x, k) => \`<button data-fm="\${k}" class="\${k === activeFinMkt ? 'on' : ''}">\${esc(x.label)}</button>\`).join('')}</div>\` +
+          \`<div class="fd-sides">\${curM.sides.map((sd, si) => \`<div><div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;color:\${si === 0 ? '#ff9f43' : '#3fd8ff'}"><span>\${esc(sd.name)}</span><span>\${usdFmt(sd.usd)}</span></div>\` +
+          (sd.top.length ? sd.top.map((w, idx) => \`<div class="fd-wrow"><span style="color:var(--mut);width:20px">\${idx + 1}.</span><a href="https://polymarket.com/profile/\${esc(w.wallet)}" target="_blank">\${esc(w.alias || shortW(w.wallet))}</a><b style="color:\${si === 0 ? '#ff9f43' : '#3fd8ff'}">\${usdFmt(w.usd)}</b></div>\`).join('') : '<div class="note">Sem carteiras</div>') +
+          \`</div>\`).join('')}</div>\`;
+      }
+    }
+
+    // 3. Análise do Cérebro (Antes vs Depois corrigida)
+    const decs = typeof decsFor === 'function' ? decsFor(m.a, m.b) : [];
+    const histAll = (MIND && Array.isArray(MIND.hist)) ? MIND.hist.filter(r => {
+      const x = norm(r.t1), y = norm(r.t2), A = norm(m.a), B = norm(m.b);
+      return (x === A && y === B) || (x === B && y === A);
+    }) : [];
+    const brainItems = decs.length ? decs : histAll;
+
+    let brainHtml = \`<div class="fd-dec"><span class="fd-tag fd-ok">RESULTADO REAL</span><b>\${esc(winnerName)} venceu (\${m.s1 ?? 0}–\${m.s2 ?? 0})</b></div>\`;
+    if (!brainItems.length) {
+      brainHtml += '<div class="note">Nenhuma leitura do Cérebro registrada antes/durante esta partida.</div>';
+    } else {
+      brainHtml += brainItems.slice(0, 12).map(d => {
+        const evLines = Array.isArray(d.details?.evidence) ? d.details.evidence.map(e => e.description) : (Array.isArray(d.lines) ? d.lines : []);
+        const txtAll = evLines.join(' ');
+        const leanedWinner = norm(txtAll).includes(norm(winnerName));
+        const modeLb = (typeof MODE !== 'undefined' && MODE[d.mode]) ? MODE[d.mode] : (d.mode || 'modelo');
+        const catLb = (typeof NAME !== 'undefined' && NAME[d.category]) ? NAME[d.category] : (d.category || 'análise');
+        const tagCls = d.category === 'entrada_simulada' ? (leanedWinner ? 'fd-ok' : 'fd-err') : 'fd-neu';
+        const corrTxt = d.category === 'entrada_simulada'
+          ? (leanedWinner ? '· Pós-jogo: leitura confirmada pelo placar final' : '· Pós-jogo: divergente do placar final (recalibração)')
+          : '';
+        return \`<div class="fd-dec"><div><span class="fd-tag \${tagCls}">\${esc(catLb)} · \${esc(modeLb)}</span><small style="color:var(--mut)">\${d.at ? hm(Date.parse(d.at)) : ''} \${esc(corrTxt)}</small></div><div style="margin-top:6px;color:#cbd5e1">\${evLines.slice(0, 6).map(l => \`<div>• \${esc(l)}</div>\`).join('')}</div></div>\`;
+      }).join('');
+    }
+
+    box.innerHTML = \`
+      <div class="fd-top">
+        <button class="fd-back" id="fd-back-btn">← Voltar às encerradas</button>
+        <span style="color:var(--mut);font-size:12px">\${esc(m.tour)} · \${esc(m.format)} · \${hm(m.t)}</span>
+      </div>
+      <div class="fd-hero">
+        <div style="display:flex;align-items:center;gap:10px">\${lg(m.a, 34)}<b style="font-size:18px;color:\${wA ? '#2ee59d' : '#fff'}">\${esc(m.a)}</b></div>
+        <div class="fd-score"><span style="color:\${wA ? '#2ee59d' : 'var(--mut)'}">\${m.s1 ?? 0}</span> : <span style="color:\${!wA ? '#2ee59d' : 'var(--mut)'}">\${m.s2 ?? 0}</span></div>
+        <div style="display:flex;align-items:center;gap:10px"><b style="font-size:18px;color:\${!wA ? '#2ee59d' : '#fff'}">\${esc(m.b)}</b>\${lg(m.b, 34)}</div>
+      </div>
+      <div class="panel" style="padding:14px 16px;margin-bottom:14px"><div class="ph" style="padding:0 0 8px">Mapas da partida</div>\${mapsHtml}</div>
+      <div class="fd-grid">
+        <div class="panel" style="padding:14px 16px"><div class="ph" style="padding:0 0 6px">Maiores carteiras por mercado · Top 30</div>\${walletsHtml}</div>
+        <div class="panel" style="padding:14px 16px"><div class="ph" style="padding:0 0 6px">Análise do Cérebro · Antes & Depois</div>\${brainHtml}</div>
+      </div>
+    \`;
+    document.getElementById('fd-back-btn').onclick = closeFinDetail;
+    box.querySelectorAll('[data-fm]').forEach(b => b.onclick = () => { activeFinMkt = Number(b.dataset.fm); renderFinDetail(); });
+  }
+
+  function openFinMatch(a, b) {
+    const m = M.find(x => x.status === 'finished' && norm(x.a) === norm(a) && norm(x.b) === norm(b));
+    if (!m) return false;
+    activeFinMatch = m;
+    activeFinMkt = 0;
+    activeFinData = { detail: null, room: null, loaded: !m.id };
+    renderFinDetail();
+    if (m.id) parent.postMessage({ type: '7x-fin-open', id: m.id, a: m.a, b: m.b }, '*');
+    return true;
+  }
+
+  function syncFinishedView() {
+    ensureFinUi();
+    const vlive = document.getElementById('v-live');
+    if (!vlive) return;
+    const isFin = F.st === 'finished';
+    vlive.classList.toggle('fin-full', isFin);
+    const sel = document.getElementById('fin-day-sel');
+    if (sel) sel.style.display = isFin ? '' : 'none';
+    if (!isFin && activeFinMatch) closeFinDetail();
+
+    // Filter finished list by selected day as well
+    if (isFin) {
+      const D = M.filter(m => m.status === 'finished' && pass(m) && (finDay === 'all' || dk(m.t) === finDay)).sort((x, y) => y.t - x.t);
+      lvfin.innerHTML = D.length ? D.map(finRow).join('') : '<div class="note" style="padding:16px">Nenhuma encerrada com esses filtros.</div>';
+      lvfn.textContent = D.length + ' séries';
+    }
+    // Bind click on finished rows to open full finished match dossier
+    document.querySelectorAll('#lvfin .fn[data-a]').forEach(el => {
+      el.onclick = () => openFinMatch(el.dataset.a, el.dataset.b);
+    });
+  }
+
+  addEventListener('message', e => {
+    const d = e.data;
+    if (d && d.type === '7x-fin-data' && activeFinMatch && d.id === activeFinMatch.id) {
+      activeFinData = { detail: d.detail || {}, room: d.room || {}, loaded: true };
+      renderFinDetail();
+    }
+  });
+
+  // Hook into existing render() & filter clicks cleanly
+  const origRender = window.render;
+  if (typeof origRender === 'function') {
+    window.render = function() {
+      origRender.apply(this, arguments);
+      syncFinishedView();
+    };
+  }
+  syncFinishedView();
+})();
+
+
+/* === v2.0.38: Nomes simples e padronizados em todo o app === */
+(function(){
+  const SIMPLE = {
+    entrada_simulada: 'Apostou',
+    venda_simulada: 'Vendeu antes',
+    revisao_venda: 'Revisão da venda',
+    sinal_simulado: 'Boa odd (não entrou)',
+    sem_valor: 'Odd sem lucro',
+    divergencia_mercado: 'Odd longe do modelo',
+    sinais_divergentes: 'Sinais contra',
+    fix_sem_gatilho: 'Sem suspeita de fix',
+    telemetria_indisponivel: 'Sem placar ao vivo',
+    cotacao_indisponivel: 'Sem odd aberta',
+    modelo_indisponivel: 'Sem dados dos times',
+    fora_da_fase: 'Jogo fora de hora',
+    evidencia_insuficiente: 'Poucos motivos',
+    evidencia_indisponivel: 'Poucos motivos',
+  };
+  const TEXT_MAP = [
+    ['Sem telemetria', 'Sem placar ao vivo'],
+    ['Telemetria indisponível', 'Sem placar ao vivo'],
+    ['Telemetria indisponivel', 'Sem placar ao vivo'],
+    ['Fix sem gatilho', 'Sem suspeita de fix'],
+    ['revisao_venda', 'Revisão da venda'],
+    ['sinais_divergentes', 'Sinais contra'],
+    ['evidencia_insuficiente', 'Poucos motivos'],
+    ['evidencia_indisponivel', 'Poucos motivos'],
+    ['fora_da_fase', 'Jogo fora de hora'],
+    ['Fora da fase', 'Jogo fora de hora'],
+    ['Sem cotação', 'Sem odd aberta'],
+    ['Sem cotacao', 'Sem odd aberta'],
+    ['Sem modelo', 'Sem dados dos times'],
+    ['Modelo sem dados', 'Sem dados dos times'],
+    ['EV positivo', 'Boa odd (não entrou)'],
+    ['Sinal simulado', 'Boa odd (não entrou)'],
+    ['Entrada simulada', 'Apostou'],
+    ['Sem valor na odd', 'Odd sem lucro'],
+    ['Sem valor', 'Odd sem lucro'],
+    ['Divergência', 'Odd longe do modelo'],
+  ];
+
+  // Atualiza o mapa global NAME usado no Cérebro e Encerradas
+  if (typeof NAME === 'object' && NAME) Object.assign(NAME, SIMPLE);
+
+  // Re-renderiza o funil "Onde cada análise parou" com os nomes simples
+  if (typeof fun !== 'undefined' && typeof GL !== 'undefined' && typeof GMAX !== 'undefined' && typeof COL !== 'undefined') {
+    fun.innerHTML = GL.map(([c, n]) => {
+      const col = COL[c] || '#8b90a0';
+      const lbl = SIMPLE[c] || c.replace(/_/g, ' ');
+      return \`<div class="fr"><div>\${lbl}<div class="bar"><i style="width:\${Math.max(3, Math.sqrt(n / GMAX) * 100)}%;background:\${col};box-shadow:0 0 8px \${col}"></i></div></div><b>\${n.toLocaleString('pt-BR')}</b></div>\`;
+    }).join('');
+  }
+
+  // Substitui automaticamente os termos técnicos em qualquer canto do app (Cérebro agora, Raciocínio, badges, etc.)
+  function simplifyDom(root) {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      let t = node.nodeValue;
+      if (!t || !t.trim()) continue;
+      let changed = false;
+      for (const [from, to] of TEXT_MAP) {
+        if (t.includes(from)) { t = t.split(from).join(to); changed = true; }
+      }
+      if (t.trim() === 'Entrada') { t = t.replace('Entrada', 'Apostou'); changed = true; }
+      if (t.trim() === 'Venda') { t = t.replace('Venda', 'Vendeu antes'); changed = true; }
+      if (changed) node.nodeValue = t;
+    }
+  }
+  simplifyDom(document.body);
+  new MutationObserver(muts => {
+    for (const m of muts) {
+      if (m.addedNodes && m.addedNodes.length) {
+        m.addedNodes.forEach(n => { if (n.nodeType === 1) simplifyDom(n); });
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+
+
+/* === v2.0.39: Nova aba Times (Ranking Valve + Dossiê com Simulação de Lucro por Faixa) === */
+(function(){
+  const st = document.createElement('style');
+  st.textContent = \`
+    .tm-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+    .tm-search{background:#12151f;border:1px solid rgba(255,255,255,.12);color:#fff;border-radius:10px;padding:8px 13px;font-size:13px;min-width:240px;outline:none}
+    .tm-search:focus{border-color:#ff2d55}
+    .tm-sorts{display:flex;flex-wrap:wrap;gap:6px}
+    .tm-sorts button{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:var(--mut);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;transition:.15s}
+    .tm-sorts button.on{background:#ff2d55;border-color:#ff2d55;color:#fff}
+    .tm-wrap{overflow-x:auto;border-radius:14px;border:1px solid rgba(255,255,255,.09);background:#0c0f17}
+    .tm-tbl{width:100%;border-collapse:collapse;font-size:13px}
+    .tm-tbl th{padding:11px 10px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08);border-right:1px solid rgba(255,255,255,.05);background:rgba(255,255,255,.025);font-weight:700;color:#e2e8f0}
+    .tm-tbl th:first-child{text-align:left;padding-left:16px;min-width:210px}
+    .tm-tbl th small{display:block;font-size:11px;font-weight:500;color:var(--mut);margin-top:2px}
+    .tm-tbl tr.subh th{padding:6px 10px;font-size:11px;color:var(--mut);font-weight:600;letter-spacing:.6px;background:rgba(255,255,255,.015)}
+    .tm-tbl td{padding:11px 10px;text-align:center;border-bottom:1px solid rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.04);font-variant-numeric:tabular-nums}
+    .tm-tbl td:first-child{text-align:left;padding-left:16px}
+    .tm-tbl tbody tr{cursor:pointer;transition:.12s}
+    .tm-tbl tbody tr:hover{background:rgba(255,45,85,.07)}
+    .tm-wl{font:700 15px 'JetBrains Mono',monospace;color:#f1f5f9}
+    .tm-wr{display:block;font-size:11px;color:var(--mut);margin-top:2px}
+    .tm-empty{color:rgba(255,255,255,.22);font-family:'JetBrains Mono',monospace}
+    .tm-rk{display:inline-block;min-width:28px;font:700 12px 'JetBrains Mono',monospace;color:#94a3b8}
+    .tm-rk.top{color:#facc15}
+    .tm-badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;margin-left:6px;vertical-align:middle}
+    .tm-choker{background:rgba(255,45,85,.18);color:#ff5c7c}
+    .tm-sharp{background:rgba(46,229,157,.16);color:#2ee59d}
+    .tm-det-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:14px;margin-bottom:14px}
+    @media(max-width:960px){.tm-det-grid{grid-template-columns:1fr}}
+    .tm-stks{display:flex;gap:6px;align-items:center}
+    .tm-stks button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:var(--mut);border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer}
+    .tm-stks button.on{background:#3fd8ff;border-color:#3fd8ff;color:#071326}
+    .tm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+    @media(max-width:760px){.tm-kpis{grid-template-columns:repeat(2,1fr)}}
+    .tm-kpi{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px}
+    .tm-kpi small{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
+    .tm-kpi b{display:block;font:800 20px 'JetBrains Mono',monospace;margin-top:4px}
+  \`;
+  document.head.appendChild(st);
+
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const usdS = v => (v >= 0 ? '+US$ ' : '−US$ ') + Math.abs(v).toFixed(2).replace('.', ',');
+  const BUCKETS = [
+    ['sf', 'Super Favorito', '1.00 – 1.20'],
+    ['fav', 'Favorito', '1.21 – 1.69'],
+    ['cf', 'Coinflip', '1.70 – 1.99'],
+    ['ud', 'Underdog', '2.00 – 2.99'],
+    ['sud', 'Super Underdog', '3.00+'],
+  ];
+
+  let rows = [];
+  let loaded = false;
+  let q = '';
+  let sortBy = 'vrs';
+  let selTeam = null;
+  let simStake = 20;
+
+  function vrsOf(r) {
+    if (r.vrs_rank != null && Number(r.vrs_rank) > 0) return Number(r.vrs_rank);
+    const map = (typeof LIVE !== 'undefined' && LIVE && LIVE.R) ? LIVE.R : {};
+    const v = map[String(r.team_name || '').toLowerCase()];
+    return v ? Number(v) : 9999;
+  }
+
+  // 1. Sidebar nav item "Times"
+  const opsNav = document.querySelector('.nav[data-v="ops"]');
+  if (opsNav && !document.querySelector('.nav[data-v="teams"]')) {
+    const nav = document.createElement('div');
+    nav.className = 'nav';
+    nav.dataset.v = 'teams';
+    nav.innerHTML = \`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Times</span><span class="bdg" style="margin-left:auto;background:#ff2d55;color:#fff;font-size:9px;padding:1px 6px;border-radius:999px;font-weight:700">NOVO</span>\`;
+    nav.onclick = () => { selTeam = null; paintTeams(); if (typeof go === 'function') go('teams'); };
+    opsNav.after(nav);
+  }
+
+  // 2. View #v-teams
+  const opsView = document.getElementById('v-ops');
+  if (opsView && !document.getElementById('v-teams')) {
+    const sec = document.createElement('section');
+    sec.className = 'view';
+    sec.id = 'v-teams';
+    sec.innerHTML = \`
+      <div id="tm-list-view">
+        <div class="hd">
+          <div>
+            <h1>Times · Ranking Valve & Odds</h1>
+            <div class="sub">Clique em qualquer time para ver histórico contra quem jogou, odd exata e simulação de lucro por faixa</div>
+          </div>
+          <button class="ibtn" id="tm-reload">Atualizar</button>
+        </div>
+        <div class="tm-bar">
+          <input id="tm-q" class="tm-search" placeholder="Buscar nome do time..." spellcheck="false">
+          <div class="tm-sorts" id="tm-sorts">
+            <button data-s="vrs" class="on">Ranking Valve</button>
+            <button data-s="az">A – Z</button>
+            <button data-s="games">Mais jogos</button>
+            <button data-s="perf">Melhor vs. Odd</button>
+            <button data-s="choker">Mais Choker (+1.5)</button>
+          </div>
+        </div>
+        <div class="tm-wrap">
+          <table class="tm-tbl">
+            <thead>
+              <tr>
+                <th rowspan="2">Team · VRS</th>
+                <th>Super Favorito<small>1.00 – 1.20</small></th>
+                <th>Favorito<small>1.21 – 1.69</small></th>
+                <th>Coinflip<small>1.70 – 1.99</small></th>
+                <th>Underdog<small>2.00 – 2.99</small></th>
+                <th>Super Underdog<small>3.00+</small></th>
+                <th>Perf vs. Odd<small>Cede mapa (+1.5)</small></th>
+              </tr>
+              <tr class="subh">
+                <th>W - L</th><th>W - L</th><th>W - L</th><th>W - L</th><th>W - L</th><th>Saldo / +1.5</th>
+              </tr>
+            </thead>
+            <tbody id="tm-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div id="tm-detail-view" style="display:none"></div>
+    \`;
+    opsView.after(sec);
+
+    document.getElementById('tm-q').oninput = e => { q = e.target.value.trim().toLowerCase(); paintTeams(); };
+    document.getElementById('tm-reload').onclick = () => { loaded = false; paintTeams(); parent.postMessage({ type: '7x-teams-req' }, '*'); };
+    document.querySelectorAll('#tm-sorts button').forEach(b => b.onclick = () => {
+      sortBy = b.dataset.s;
+      document.querySelectorAll('#tm-sorts button').forEach(x => x.classList.toggle('on', x === b));
+      paintTeams();
+    });
+  }
+
+  function cellWL(w, l) {
+    const n = (Number(w) || 0) + (Number(l) || 0);
+    if (!n) return \`<span class="tm-empty">—</span>\`;
+    const wr = Math.round((Number(w) / n) * 100);
+    const col = wr >= 60 ? '#2ee59d' : (wr <= 40 ? '#ff5c7c' : '#f1f5f9');
+    return \`<span class="tm-wl" style="color:\${col}">\${w} - \${l}</span><span class="tm-wr">\${wr}% (\${n})</span>\`;
+  }
+
+  function miniChartSvg(vals) {
+    const W = 440, H = 195, pl = 52, pr = 16, pt = 18, pb = 34;
+    const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    const pad = Math.max(10, (hi - lo) * 0.22);
+    const y0 = lo - pad, y1 = hi + pad;
+    const X = i => pl + (i / (vals.length - 1)) * (W - pl - pr);
+    const Y = v => pt + ((y1 - v) / (y1 - y0 || 1)) * (H - pt - pb);
+    const zeroY = Y(0);
+    const d = vals.map((v, i) => \`\${i === 0 ? 'M' : 'L'} \${X(i).toFixed(1)} \${Y(v).toFixed(1)}\`).join(' ');
+    const labs = ['Super Fav', 'Favorito', 'Coinflip', 'Underdog', 'Super Und'];
+    return \`<svg viewBox="0 0 \${W} \${H}" style="width:100%;height:auto;display:block">
+      <line x1="\${pl}" x2="\${W - pr}" y1="\${zeroY.toFixed(1)}" y2="\${zeroY.toFixed(1)}" stroke="rgba(255,255,255,.22)" stroke-dasharray="4 4"/>
+      <text x="\${pl - 8}" y="\${(zeroY + 4).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="10.5" font-family="'JetBrains Mono'">$0</text>
+      <text x="\${pl - 8}" y="\${pt + 8}" text-anchor="end" fill="#64748b" font-size="10.5" font-family="'JetBrains Mono'">+$\${Math.round(y1)}</text>
+      <text x="\${pl - 8}" y="\${H - pb}" text-anchor="end" fill="#64748b" font-size="10.5" font-family="'JetBrains Mono'">-$\${Math.round(Math.abs(y0))}</text>
+      <path d="\${d}" fill="none" stroke="#3fd8ff" stroke-width="2.6" stroke-linejoin="round"/>
+      \${vals.map((v, i) => {
+        const c = v >= 0 ? '#2ee59d' : '#ff4d6d';
+        return \`<circle cx="\${X(i).toFixed(1)}" cy="\${Y(v).toFixed(1)}" r="5.5" fill="\${c}" stroke="#0c0f17" stroke-width="2"/>
+          <text x="\${X(i).toFixed(1)}" y="\${(Y(v) - 10).toFixed(1)}" text-anchor="middle" fill="\${c}" font-size="10.5" font-weight="700" font-family="'JetBrains Mono'">\${v >= 0 ? '+' : '-'}$\${Math.abs(v).toFixed(0)}</text>
+          <text x="\${X(i).toFixed(1)}" y="\${H - 10}" text-anchor="middle" fill="#94a3b8" font-size="10">\${labs[i]}</text>\`;
+      }).join('')}
+    </svg>\`;
+  }
+
+  function paintDetail() {
+    const lv = document.getElementById('tm-list-view');
+    const dv = document.getElementById('tm-detail-view');
+    if (!lv || !dv || !selTeam) return;
+    lv.style.display = 'none';
+    dv.style.display = 'block';
+
+    const r = selTeam;
+    const name = String(r.team_name || '?');
+    const rk = vrsOf(r);
+    const icon = typeof logo === 'function' ? logo(name, 36) : (typeof lg === 'function' ? lg(name, 36) : '');
+    const ms = Array.isArray(r.matches) ? r.matches : [];
+
+    // Compute per-bucket profit simulation at current simStake
+    const bStats = BUCKETS.map(([key, label, range]) => {
+      const bm = ms.filter(x => x.bucket === key);
+      const w = Number(r[key + '_w'] || 0), l = Number(r[key + '_l'] || 0), n = w + l;
+      const avgOdd = bm.length ? (bm.reduce((s, x) => s + Number(x.odd || 0), 0) / bm.length) : null;
+      const pnl = bm.reduce((s, x) => s + (x.won ? (Number(x.odd || 1) - 1) * simStake : -simStake), 0);
+      const roi = n > 0 ? (pnl / (n * simStake)) * 100 : 0;
+      return { key, label, range, w, l, n, avgOdd, pnl, roi };
+    });
+
+    const totalPnl = bStats.reduce((s, b) => s + b.pnl, 0);
+    const totalN = bStats.reduce((s, b) => s + b.n, 0);
+    const totalRoi = totalN > 0 ? (totalPnl / (totalN * simStake)) * 100 : 0;
+    const best = bStats.filter(b => b.n > 0).sort((a, b) => b.pnl - a.pnl)[0];
+    const worst = bStats.filter(b => b.n > 0).sort((a, b) => a.pnl - b.pnl)[0];
+    const dropPct = r.fav_drop_pct != null && Number(r.fav_bo3_n || 0) > 0 ? \`\${Math.round(Number(r.fav_drop_pct) * 100)}% (\${r.fav_bo3_n} BO3)\` : '—';
+
+    dv.innerHTML = \`
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+        <button class="fd-back" id="tm-back">← Voltar ao Ranking de Times</button>
+        <div class="tm-stks">
+          <span style="font-size:12px;color:var(--mut)">Simular stake fixa:</span>
+          \${[20, 50, 100].map(v => \`<button data-stk="\${v}" class="\${simStake === v ? 'on' : ''}">US$ \${v}</button>\`).join('')}
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);margin-bottom:14px;flex-wrap:wrap">
+        \${icon}
+        <div>
+          <div style="font-size:20px;font-weight:800;color:#fff">\${esc(name)} \${rk < 9999 ? \`<span style="color:#facc15;font-size:13px;font-family:'JetBrains Mono'">#\${rk} Valve VRS</span>\` : ''}</div>
+          <div style="font-size:12px;color:var(--mut)">\${totalN} série(s) com odd pré-match registrada · Cede mapa como favorito: <b style="color:#fff">\${dropPct}</b></div>
+        </div>
+      </div>
+
+      <div class="tm-kpis">
+        <div class="tm-kpi"><small>Lucro total (\${totalN} jogos)</small><b style="color:\${totalPnl >= 0 ? '#2ee59d' : '#ff4d6d'}">\${usdS(totalPnl)}</b><small>ROI \${totalRoi >= 0 ? '+' : ''}\${totalRoi.toFixed(1)}%</small></div>
+        <div class="tm-kpi"><small>Melhor cenário</small><b style="color:#2ee59d">\${best ? usdS(best.pnl) : '—'}</b><small>\${best ? best.label : 'sem jogos'}</small></div>
+        <div class="tm-kpi"><small>Pior cenário</small><b style="color:#ff4d6d">\${worst ? usdS(worst.pnl) : '—'}</b><small>\${worst ? worst.label : 'sem jogos'}</small></div>
+        <div class="tm-kpi"><small>Perf vs. Odd esperada</small><b style="color:\${Number(r.perf_vs_odd || 0) >= 0 ? '#2ee59d' : '#ff4d6d'}">\${Number(r.perf_vs_odd || 0) >= 0 ? '+' : ''}\${Number(r.perf_vs_odd || 0).toFixed(1)}</b><small>vitórias acima/abaixo</small></div>
+      </div>
+
+      <div class="tm-det-grid">
+        <div class="tm-wrap">
+          <table class="tm-tbl">
+            <thead><tr><th>Faixa de Odd</th><th>W - L</th><th>Odd Média</th><th>Lucro (US$ \${simStake})</th><th>ROI</th></tr></thead>
+            <tbody>
+              \${bStats.map(b => \`<tr>
+                <td><b>\${b.label}</b><span class="tm-wr">\${b.range}</span></td>
+                <td>\${cellWL(b.w, b.l)}</td>
+                <td><code>\${b.avgOdd ? b.avgOdd.toFixed(2) : '—'}</code></td>
+                <td style="font:700 14px 'JetBrains Mono',monospace;color:\${b.n ? (b.pnl >= 0 ? '#2ee59d' : '#ff4d6d') : 'var(--mut)'}">\${b.n ? usdS(b.pnl) : '—'}</td>
+                <td style="color:\${b.n ? (b.roi >= 0 ? '#2ee59d' : '#ff4d6d') : 'var(--mut)'}">\${b.n ? (b.roi >= 0 ? '+' : '') + b.roi.toFixed(1) + '%' : '—'}</td>
+              </tr>\`).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="panel" style="padding:14px 16px">
+          <div class="ph" style="padding:0 0 8px">Lucro simulado por faixa · Stake US$ \${simStake}</div>
+          \${miniChartSvg(bStats.map(b => b.pnl))}
+        </div>
+      </div>
+
+      <div class="panel" style="padding:14px 16px">
+        <div class="ph" style="padding:0 0 10px">Histórico de partidas (\${ms.length})</div>
+        <div class="tm-wrap">
+          <table class="tm-tbl">
+            <thead><tr><th>Contra quem</th><th>Campeonato</th><th>Faixa · Odd</th><th>Placar</th><th>Lucro (US$ \${simStake})</th></tr></thead>
+            <tbody>
+              \${ms.length ? ms.map(x => {
+                const bObj = BUCKETS.find(k => k[0] === x.bucket);
+                const p = x.won ? (Number(x.odd || 1) - 1) * simStake : -simStake;
+                return \`<tr>
+                  <td><b>vs \${esc(x.opp)}</b><span class="tm-wr">\${x.at ? hm(Date.parse(x.at)) : ''}</span></td>
+                  <td style="color:var(--mut)">\${esc(x.tour || '—')}</td>
+                  <td><span class="tm-wr" style="margin:0">\${bObj ? bObj[1] : x.bucket}</span><code>odd \${Number(x.odd || 0).toFixed(2)}</code></td>
+                  <td><b style="color:\${x.won ? '#2ee59d' : '#ff4d6d'}">\${esc(x.score)} · \${x.won ? 'WIN' : 'LOSS'}</b></td>
+                  <td style="font:700 13px 'JetBrains Mono',monospace;color:\${p >= 0 ? '#2ee59d' : '#ff4d6d'}">\${usdS(p)}</td>
+                </tr>\`;
+              }).join('') : \`<tr><td colspan="5" style="text-align:center;padding:18px;color:var(--mut)">Sem partidas encerradas ainda.</td></tr>\`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    \`;
+
+    document.getElementById('tm-back').onclick = () => { selTeam = null; dv.style.display = 'none'; lv.style.display = 'block'; };
+    dv.querySelectorAll('[data-stk]').forEach(b => b.onclick = () => { simStake = Number(b.dataset.stk); paintDetail(); });
+  }
+
+  function paintTeams() {
+    if (selTeam) { paintDetail(); return; }
+    const lv = document.getElementById('tm-list-view');
+    const dv = document.getElementById('tm-detail-view');
+    if (lv) lv.style.display = 'block';
+    if (dv) dv.style.display = 'none';
+    const tbody = document.getElementById('tm-body');
+    if (!tbody) return;
+    if (!loaded) {
+      tbody.innerHTML = \`<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--mut)">Carregando perfil de odds dos times…</td></tr>\`;
+      return;
+    }
+    let list = rows.slice();
+    if (q) list = list.filter(r => String(r.team_name || '').toLowerCase().includes(q));
+    if (sortBy === 'vrs') list.sort((a, b) => vrsOf(a) - vrsOf(b) || Number(b.total_games || 0) - Number(a.total_games || 0));
+    else if (sortBy === 'az') list.sort((a, b) => String(a.team_name || '').localeCompare(String(b.team_name || ''), 'pt-BR'));
+    else if (sortBy === 'games') list.sort((a, b) => Number(b.total_games || 0) - Number(a.total_games || 0));
+    else if (sortBy === 'perf') list.sort((a, b) => Number(b.perf_vs_odd || 0) - Number(a.perf_vs_odd || 0));
+    else if (sortBy === 'choker') list.sort((a, b) => Number(b.fav_drop_pct || 0) - Number(a.fav_drop_pct || 0) || Number(a.perf_vs_odd || 0) - Number(b.perf_vs_odd || 0));
+
+    if (!list.length) {
+      tbody.innerHTML = \`<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--mut)">Nenhum time registrado ainda — os dados entram automaticamente conforme as partidas de CS2 na Polymarket encerram a partir de hoje.</td></tr>\`;
+      return;
+    }
+
+    tbody.innerHTML = list.map((r, idx) => {
+      const name = String(r.team_name || '?');
+      const rk = vrsOf(r);
+      const n = Number(r.total_games || 0);
+      const perf = Number(r.perf_vs_odd || 0);
+      const dropPct = r.fav_drop_pct != null ? Math.round(Number(r.fav_drop_pct) * 100) : null;
+      const favN = Number(r.fav_bo3_n || 0);
+      const badge = n >= 5 && perf <= -1.2 ? \`<span class="tm-badge tm-choker">CHOKER</span>\`
+        : (n >= 5 && perf >= 1.2 ? \`<span class="tm-badge tm-sharp">SHARP</span>\` : '');
+      const perfStr = (perf >= 0 ? '+' : '') + perf.toFixed(1);
+      const perfCol = perf > 0.2 ? '#2ee59d' : (perf < -0.2 ? '#ff5c7c' : '#94a3b8');
+      const dropStr = dropPct != null && favN > 0 ? \`\${dropPct}% cede mapa (\${favN})\` : '—';
+      const icon = typeof logo === 'function' ? logo(name, 26) : (typeof lg === 'function' ? lg(name, 26) : '');
+      return \`<tr data-ti="\${idx}">
+        <td><div class="tc"><span class="tm-rk \${rk <= 30 ? 'top' : ''}">\${rk < 9999 ? '#' + rk : '—'}</span>\${icon}<div><b>\${esc(name)}</b>\${badge}<div style="font-size:11px;color:var(--mut)">\${n} série\${n === 1 ? '' : 's'}</div></div></div></td>
+        <td>\${cellWL(r.sf_w, r.sf_l)}</td>
+        <td>\${cellWL(r.fav_w, r.fav_l)}</td>
+        <td>\${cellWL(r.cf_w, r.cf_l)}</td>
+        <td>\${cellWL(r.ud_w, r.ud_l)}</td>
+        <td>\${cellWL(r.sud_w, r.sud_l)}</td>
+        <td><span class="tm-wl" style="color:\${perfCol}">\${perfStr}</span><span class="tm-wr">\${dropStr}</span></td>
+      </tr>\`;
+    }).join('');
+
+    tbody.querySelectorAll('tr[data-ti]').forEach(tr => {
+      tr.onclick = () => { selTeam = list[Number(tr.dataset.ti)]; paintDetail(); };
+    });
+  }
+
+  addEventListener('message', e => {
+    if (e.data && e.data.type === '7x-teams-data') {
+      rows = Array.isArray(e.data.rows) ? e.data.rows : [];
+      loaded = true;
+      paintTeams();
+    }
+  });
+})();
+
 })()}catch(e){}</script>`;
 
 export function buildDocument(d: Approved) {
