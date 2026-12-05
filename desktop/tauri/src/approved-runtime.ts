@@ -299,8 +299,9 @@ function draw(){try{const pm=[...document.querySelectorAll('#lvroom .panel')].fi
  if(el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html}}catch(e){}}
 setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('botch'))draw()}).observe(document.body,{childList:true,subtree:true});
 
-/* === v2.0.37: Resultados filters + Full-screen Encerradas + Top 30 detail modal === */
-(function(){
+})()}catch(e){}</script>
+<script>try{(function(){
+/* === v2.0.37/41: Resultados filters + Full-screen Encerradas + Top 30 detail modal === */
   const st = document.createElement('style');
   st.textContent = \`
     .res-fbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 0;align-items:center}
@@ -313,7 +314,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     #v-live.fin-full .lv > div:last-child{width:100%!important;max-width:none!important}
     #v-live.fin-full #mini, #v-live.fin-full #bnow{display:none!important}
     #v-live.fin-full .lv > div:last-child > .panel:nth-child(2){display:none!important}
-    #v-live.fin-full #lvfin{max-height:none!important;display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px;padding:12px}
+    #v-live.fin-full #lvfin{max-height:none!important;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px;padding:12px}
     #v-live.fin-full #lvfin .fn{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px;cursor:pointer;transition:.15s}
     #v-live.fin-full #lvfin .fn:hover{border-color:#ff2d55;background:rgba(255,45,85,.06)}
     #fin-detail{display:none;margin-top:14px}
@@ -347,56 +348,75 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const usdFmt = n => 'US$ ' + Math.round(Number(n) || 0).toLocaleString('pt-BR');
   const shortW = a => a && a.length > 12 ? a.slice(0, 6) + '…' + a.slice(-4) : (a || '—');
+  const BR = -3 * 3600e3;
+  const dkL = t => new Date(t + BR).toISOString().slice(0, 10);
+  const hmL = t => { const d = new Date(t + BR); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+  const lgL = (n, s) => {
+    const src = (typeof LVD !== 'undefined' && LVD && LVD.L && LVD.L[n]) || '';
+    return src ? \`<img class="lvlogo" style="width:\${s}px;height:\${s}px" src="\${src}" alt="">\`
+      : \`<span class="lvini" style="width:\${s}px;height:\${s}px">\${String(n || '?').split(/\\s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase()}</span>\`;
+  };
+  const shortT = t => String(t || '').replace('ESL Challenger League Season 52', 'ESL CL S52').replace(' 2026', '');
+  const dnameL = k => {
+    const today = dkL(Date.now());
+    const d = new Date(k + 'T12:00:00Z');
+    const diff = Math.round((d - new Date(today + 'T12:00:00Z')) / 864e5);
+    const w = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][d.getUTCDay()];
+    const dd = k.slice(8) + '/' + k.slice(5, 7);
+    return [diff === 0 ? 'Hoje' : diff === -1 ? 'Ontem' : dd, dd + ' · ' + w];
+  };
+  const allFin = () => ((typeof LVD !== 'undefined' && LVD && Array.isArray(LVD.M)) ? LVD.M : [])
+    .filter(m => m.status === 'finished')
+    .map(m => ({ ...m, t: new Date(m.at).getTime() }));
 
   /* --- 1. ABA RESULTADOS: filtros Todas / Abertas / Win / Loss / Sold --- */
   let resFilter = 'all';
-  function initResFilters() {
+  try {
     const tblPanel = document.querySelector('#v-res #bets')?.closest('.panel');
-    if (!tblPanel || document.getElementById('res-fbar')) return;
-    const bar = document.createElement('div');
-    bar.id = 'res-fbar';
-    bar.className = 'res-fbar';
-    tblPanel.prepend(bar);
-
-    const allRows = [
-      ...OPEN.map(r => ({ ...r, p: null, T: Date.parse(r.t), kind: 'open' })),
-      ...RES.slice().reverse().map(r => ({ ...r, kind: r.k === 'venda' ? 'sold' : (r.p > 0 ? 'win' : 'loss') }))
-    ];
-    const cnt = {
-      all: allRows.length,
-      open: allRows.filter(r => r.kind === 'open').length,
-      win: allRows.filter(r => r.kind === 'win').length,
-      loss: allRows.filter(r => r.kind === 'loss').length,
-      sold: allRows.filter(r => r.kind === 'sold').length,
-    };
-    const defs = [
-      ['all', \`Todas (\${cnt.all})\`],
-      ['open', \`Abertas (\${cnt.open})\`],
-      ['win', \`Win (\${cnt.win})\`],
-      ['loss', \`Loss (\${cnt.loss})\`],
-      ['sold', \`Sold (\${cnt.sold})\`],
-    ];
-    function paintResTable() {
-      bar.innerHTML = defs.map(([k, lb]) => \`<button data-rf="\${k}" class="\${resFilter === k ? 'on' : ''}">\${lb}</button>\`).join('');
-      bar.querySelectorAll('button').forEach(b => b.onclick = () => { resFilter = b.dataset.rf; paintResTable(); });
-      const list = resFilter === 'all' ? allRows : allRows.filter(r => r.kind === resFilter);
-      const tbody = document.getElementById('bets');
-      if (!tbody) return;
-      tbody.innerHTML = list.length ? list.map(r => {
-        const badge = r.p == null
-          ? '<span class="chip live">aberta</span>'
-          : \`<span class="\${r.p > 0 ? 'pos' : 'neg'}">\${money(r.p)}</span> <span style="color:var(--mut);font-size:11px">\${r.k === 'venda' ? 'sold' : (r.p > 0 ? 'win' : 'loss')}</span>\`;
-        return \`<tr><td><div class="tc">\${logo(r.s.replace(/ [+-][\\d.]+$/, ''), 28)}<b>\${esc(r.s)}</b></div><div style="color:var(--mut);font-size:11.5px;margin-top:2px">\${esc(r.a)} × \${esc(r.b)}</div></td><td style="color:var(--mut)">\${esc(r.mk)}</td><td><code>\${r.o ? r.o.toFixed(2) : '—'}</code></td><td style="color:var(--mut);font-size:12px">\${hm(r.T)}</td><td>\${badge}</td></tr>\`;
-      }).join('') : \`<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:20px">Nenhuma aposta neste filtro.</td></tr>\`;
+    if (tblPanel && !document.getElementById('res-fbar') && typeof OPEN !== 'undefined' && typeof RES !== 'undefined') {
+      const bar = document.createElement('div');
+      bar.id = 'res-fbar';
+      bar.className = 'res-fbar';
+      tblPanel.prepend(bar);
+      const allRows = [
+        ...OPEN.map(r => ({ ...r, p: null, T: Date.parse(r.t), kind: 'open' })),
+        ...RES.slice().reverse().map(r => ({ ...r, kind: r.k === 'venda' ? 'sold' : (r.p > 0 ? 'win' : 'loss') }))
+      ];
+      const cnt = {
+        all: allRows.length,
+        open: allRows.filter(r => r.kind === 'open').length,
+        win: allRows.filter(r => r.kind === 'win').length,
+        loss: allRows.filter(r => r.kind === 'loss').length,
+        sold: allRows.filter(r => r.kind === 'sold').length,
+      };
+      const defs = [
+        ['all', \`Todas (\${cnt.all})\`],
+        ['open', \`Abertas (\${cnt.open})\`],
+        ['win', \`Win (\${cnt.win})\`],
+        ['loss', \`Loss (\${cnt.loss})\`],
+        ['sold', \`Sold (\${cnt.sold})\`],
+      ];
+      function paintResTable() {
+        bar.innerHTML = defs.map(([k, lb]) => \`<button data-rf="\${k}" class="\${resFilter === k ? 'on' : ''}">\${lb}</button>\`).join('');
+        bar.querySelectorAll('button').forEach(b => b.onclick = () => { resFilter = b.dataset.rf; paintResTable(); });
+        const list = resFilter === 'all' ? allRows : allRows.filter(r => r.kind === resFilter);
+        const tbody = document.getElementById('bets');
+        if (!tbody) return;
+        tbody.innerHTML = list.length ? list.map(r => {
+          const badge = r.p == null
+            ? '<span class="chip live">aberta</span>'
+            : \`<span class="\${r.p > 0 ? 'pos' : 'neg'}">\${money(r.p)}</span> <span style="color:var(--mut);font-size:11px">\${r.k === 'venda' ? 'sold' : (r.p > 0 ? 'win' : 'loss')}</span>\`;
+          return \`<tr><td><div class="tc">\${logo(r.s.replace(/ [+-][\\d.]+$/, ''), 28)}<b>\${esc(r.s)}</b></div><div style="color:var(--mut);font-size:11.5px;margin-top:2px">\${esc(r.a)} × \${esc(r.b)}</div></td><td style="color:var(--mut)">\${esc(r.mk)}</td><td><code>\${r.o ? r.o.toFixed(2) : '—'}</code></td><td style="color:var(--mut);font-size:12px">\${hm(r.T)}</td><td>\${badge}</td></tr>\`;
+        }).join('') : \`<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:20px">Nenhuma aposta neste filtro.</td></tr>\`;
+      }
+      paintResTable();
     }
-    paintResTable();
-  }
-  initResFilters();
+  } catch (e) { console.error('res-filters', e); }
 
-  /* --- 2. ABA AO VIVO -> ENCERRADAS EM TELA CHEIA + FILTRO POR DIA + DETALHE TOP 30 / MAPAS / CÉREBRO --- */
+  /* --- 2. ABA AO VIVO -> ENCERRADAS EM TELA CHEIA + FILTRO POR DIA + DETALHE TOP 30 --- */
   let finDay = 'all';
   let activeFinMatch = null;
-  let activeFinData = { detail: null, room: null };
+  let activeFinData = { detail: null, room: null, loaded: false };
   let activeFinMkt = 0;
 
   function ensureFinUi() {
@@ -407,9 +427,10 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
       const sel = document.createElement('select');
       sel.id = 'fin-day-sel';
       sel.className = 'fin-day-sel';
-      const days = [...new Set(M.filter(m => m.status === 'finished').map(m => dk(m.t)))].sort().reverse();
+      sel.style.display = 'none';
+      const days = [...new Set(allFin().map(m => dkL(m.t)))].sort().reverse();
       sel.innerHTML = \`<option value="all">Todos os dias</option>\` + days.map(d => {
-        const [a, b] = dname(d);
+        const [a, b] = dnameL(d);
         return \`<option value="\${d}">\${esc(a)} (\${esc(b)})</option>\`;
       }).join('');
       sel.value = finDay;
@@ -444,22 +465,16 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     const det = activeFinData.detail || {};
     const rm = activeFinData.room || {};
 
-    // 1. Placar mapa a mapa
     const mapsRaw = Array.isArray(rm.maps) ? rm.maps : (Array.isArray(rm.map_scores) ? rm.map_scores : []);
-    let mapsHtml = '';
-    if (mapsRaw.length) {
-      mapsHtml = \`<div class="fd-maps">\` + mapsRaw.map((mp, idx) => {
-        const mn = esc(String(mp.map_name || mp.map || \`Mapa \${idx + 1}\`).replace(/^de_/, ''));
-        const s1 = mp.score1 ?? mp.team1_score ?? mp.s1 ?? '—';
-        const s2 = mp.score2 ?? mp.team2_score ?? mp.s2 ?? '—';
-        const winM = Number(s1) > Number(s2) ? m.a : (Number(s2) > Number(s1) ? m.b : (mp.winner || ''));
-        return \`<div class="fd-map"><div style="font-size:11px;color:var(--mut)">Mapa \${idx + 1} · <b style="color:#fff">\${mn}</b></div><div style="font:700 18px 'JetBrains Mono',monospace;margin:4px 0">\${esc(s1)} – \${esc(s2)}</div>\${winM ? \`<div style="font-size:11px;color:#2ee59d">Venceu: \${esc(winM)}</div>\` : ''}</div>\`;
-      }).join('') + \`</div>\`;
-    } else {
-      mapsHtml = \`<div class="note" style="margin-top:8px">Placar final da série: <b>\${esc(m.a)} \${m.s1 ?? 0}–\${m.s2 ?? 0} \${esc(m.b)}</b> (detalhe por mapa indisponível para esta partida na Cito).</div>\`;
-    }
+    const mapsHtml = mapsRaw.length ? \`<div class="fd-maps">\` + mapsRaw.map((mp, idx) => {
+      const mn = esc(String(mp.map_name || mp.map || \`Mapa \${idx + 1}\`).replace(/^de_/, ''));
+      const s1 = mp.score1 ?? mp.team1_score ?? mp.s1 ?? '—';
+      const s2 = mp.score2 ?? mp.team2_score ?? mp.s2 ?? '—';
+      const winM = Number(s1) > Number(s2) ? m.a : (Number(s2) > Number(s1) ? m.b : (mp.winner || ''));
+      return \`<div class="fd-map"><div style="font-size:11px;color:var(--mut)">Mapa \${idx + 1} · <b style="color:#fff">\${mn}</b></div><div style="font:700 18px 'JetBrains Mono',monospace;margin:4px 0">\${esc(s1)} – \${esc(s2)}</div>\${winM ? \`<div style="font-size:11px;color:#2ee59d">Venceu: \${esc(winM)}</div>\` : ''}</div>\`;
+    }).join('') + \`</div>\`
+      : \`<div class="note" style="margin-top:8px">Placar final da série: <b>\${esc(m.a)} \${m.s1 ?? 0}–\${m.s2 ?? 0} \${esc(m.b)}</b>.</div>\`;
 
-    // 2. Top 30 maiores carteiras por mercado
     const fxMatch = (typeof FX !== 'undefined' && Array.isArray(FX))
       ? FX.find(x => (m.id && x.id === m.id) || (norm(x.a) === norm(m.a) && norm(x.b) === norm(m.b)))
       : null;
@@ -475,9 +490,8 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
 
     let walletsHtml = '<div class="note">Carregando Top 30 carteiras por mercado…</div>';
     if (activeFinData.loaded) {
-      if (!mkts.length) {
-        walletsHtml = '<div class="note">Sem fluxo de carteiras registrado na Polymarket para esta partida.</div>';
-      } else {
+      if (!mkts.length) walletsHtml = '<div class="note">Sem fluxo de carteiras registrado na Polymarket para esta partida.</div>';
+      else {
         if (activeFinMkt >= mkts.length) activeFinMkt = 0;
         const curM = mkts[activeFinMkt];
         walletsHtml = \`<div class="fd-mkts">\${mkts.map((x, k) => \`<button data-fm="\${k}" class="\${k === activeFinMkt ? 'on' : ''}">\${esc(x.label)}</button>\`).join('')}</div>\` +
@@ -487,28 +501,22 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
       }
     }
 
-    // 3. Análise do Cérebro (Antes vs Depois corrigida)
     const decs = typeof decsFor === 'function' ? decsFor(m.a, m.b) : [];
-    const histAll = (MIND && Array.isArray(MIND.hist)) ? MIND.hist.filter(r => {
+    const histAll = (typeof MIND !== 'undefined' && MIND && Array.isArray(MIND.hist)) ? MIND.hist.filter(r => {
       const x = norm(r.t1), y = norm(r.t2), A = norm(m.a), B = norm(m.b);
       return (x === A && y === B) || (x === B && y === A);
     }) : [];
     const brainItems = decs.length ? decs : histAll;
-
     let brainHtml = \`<div class="fd-dec"><span class="fd-tag fd-ok">RESULTADO REAL</span><b>\${esc(winnerName)} venceu (\${m.s1 ?? 0}–\${m.s2 ?? 0})</b></div>\`;
-    if (!brainItems.length) {
-      brainHtml += '<div class="note">Nenhuma leitura do Cérebro registrada antes/durante esta partida.</div>';
-    } else {
+    if (!brainItems.length) brainHtml += '<div class="note">Nenhuma leitura do Cérebro registrada antes/durante esta partida.</div>';
+    else {
       brainHtml += brainItems.slice(0, 12).map(d => {
         const evLines = Array.isArray(d.details?.evidence) ? d.details.evidence.map(e => e.description) : (Array.isArray(d.lines) ? d.lines : []);
-        const txtAll = evLines.join(' ');
-        const leanedWinner = norm(txtAll).includes(norm(winnerName));
+        const leanedWinner = norm(evLines.join(' ')).includes(norm(winnerName));
         const modeLb = (typeof MODE !== 'undefined' && MODE[d.mode]) ? MODE[d.mode] : (d.mode || 'modelo');
         const catLb = (typeof NAME !== 'undefined' && NAME[d.category]) ? NAME[d.category] : (d.category || 'análise');
         const tagCls = d.category === 'entrada_simulada' ? (leanedWinner ? 'fd-ok' : 'fd-err') : 'fd-neu';
-        const corrTxt = d.category === 'entrada_simulada'
-          ? (leanedWinner ? '· Pós-jogo: leitura confirmada pelo placar final' : '· Pós-jogo: divergente do placar final (recalibração)')
-          : '';
+        const corrTxt = d.category === 'entrada_simulada' ? (leanedWinner ? '· Pós-jogo: confirmado' : '· Pós-jogo: divergiu do placar') : '';
         return \`<div class="fd-dec"><div><span class="fd-tag \${tagCls}">\${esc(catLb)} · \${esc(modeLb)}</span><small style="color:var(--mut)">\${d.at ? hm(Date.parse(d.at)) : ''} \${esc(corrTxt)}</small></div><div style="margin-top:6px;color:#cbd5e1">\${evLines.slice(0, 6).map(l => \`<div>• \${esc(l)}</div>\`).join('')}</div></div>\`;
       }).join('');
     }
@@ -516,12 +524,12 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     box.innerHTML = \`
       <div class="fd-top">
         <button class="fd-back" id="fd-back-btn">← Voltar às encerradas</button>
-        <span style="color:var(--mut);font-size:12px">\${esc(m.tour)} · \${esc(m.format)} · \${hm(m.t)}</span>
+        <span style="color:var(--mut);font-size:12px">\${esc(m.tour)} · \${esc(m.format)} · \${hmL(m.t)}</span>
       </div>
       <div class="fd-hero">
-        <div style="display:flex;align-items:center;gap:10px">\${lg(m.a, 34)}<b style="font-size:18px;color:\${wA ? '#2ee59d' : '#fff'}">\${esc(m.a)}</b></div>
+        <div style="display:flex;align-items:center;gap:10px">\${lgL(m.a, 34)}<b style="font-size:18px;color:\${wA ? '#2ee59d' : '#fff'}">\${esc(m.a)}</b></div>
         <div class="fd-score"><span style="color:\${wA ? '#2ee59d' : 'var(--mut)'}">\${m.s1 ?? 0}</span> : <span style="color:\${!wA ? '#2ee59d' : 'var(--mut)'}">\${m.s2 ?? 0}</span></div>
-        <div style="display:flex;align-items:center;gap:10px"><b style="font-size:18px;color:\${!wA ? '#2ee59d' : '#fff'}">\${esc(m.b)}</b>\${lg(m.b, 34)}</div>
+        <div style="display:flex;align-items:center;gap:10px"><b style="font-size:18px;color:\${!wA ? '#2ee59d' : '#fff'}">\${esc(m.b)}</b>\${lgL(m.b, 34)}</div>
       </div>
       <div class="panel" style="padding:14px 16px;margin-bottom:14px"><div class="ph" style="padding:0 0 8px">Mapas da partida</div>\${mapsHtml}</div>
       <div class="fd-grid">
@@ -534,7 +542,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
   }
 
   function openFinMatch(a, b) {
-    const m = M.find(x => x.status === 'finished' && norm(x.a) === norm(a) && norm(x.b) === norm(b));
+    const m = allFin().find(x => norm(x.a) === norm(a) && norm(x.b) === norm(b));
     if (!m) return false;
     activeFinMatch = m;
     activeFinMkt = 0;
@@ -548,19 +556,28 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     ensureFinUi();
     const vlive = document.getElementById('v-live');
     if (!vlive) return;
-    const isFin = F.st === 'finished';
+    const isFin = !!document.querySelector('#lvst button[data-s="finished"]')?.classList.contains('on');
     vlive.classList.toggle('fin-full', isFin);
     const sel = document.getElementById('fin-day-sel');
     if (sel) sel.style.display = isFin ? '' : 'none';
     if (!isFin && activeFinMatch) closeFinDetail();
 
-    // Filter finished list by selected day as well
     if (isFin) {
-      const D = M.filter(m => m.status === 'finished' && pass(m) && (finDay === 'all' || dk(m.t) === finDay)).sort((x, y) => y.t - x.t);
-      lvfin.innerHTML = D.length ? D.map(finRow).join('') : '<div class="note" style="padding:16px">Nenhuma encerrada com esses filtros.</div>';
-      lvfn.textContent = D.length + ' séries';
+      const qStr = (document.getElementById('lvq')?.value || '').trim().toLowerCase();
+      const tourOn = document.querySelector('#lvtours button.on')?.dataset.t || '';
+      const D = allFin()
+        .filter(m => (!tourOn || m.tour === tourOn) && (finDay === 'all' || dkL(m.t) === finDay) && (!qStr || [m.a, m.b, m.tour].some(x => String(x || '').toLowerCase().includes(qStr))))
+        .sort((x, y) => y.t - x.t);
+      const lvfinEl = document.getElementById('lvfin');
+      const lvfnEl = document.getElementById('lvfn');
+      if (lvfinEl) {
+        lvfinEl.innerHTML = D.length ? D.map(m => {
+          const w = (m.s1 ?? 0) > (m.s2 ?? 0);
+          return \`<div class="fn" data-a="\${esc(m.a)}" data-b="\${esc(m.b)}"><div class="t r \${w ? '' : 'l'}"><span>\${esc(m.a)}</span>\${lgL(m.a, 24)}</div><b><span style="color:\${w ? 'var(--gr)' : 'var(--mut)'}">\${m.s1 ?? 0}</span>–<span style="color:\${w ? 'var(--mut)' : 'var(--gr)'}">\${m.s2 ?? 0}</span></b><div class="t \${w ? 'l' : ''}">\${lgL(m.b, 24)}<span>\${esc(m.b)}</span></div><small>\${hmL(m.t)} · \${esc(shortT(m.tour))}</small></div>\`;
+        }).join('') : '<div class="note" style="padding:16px">Nenhuma encerrada com esses filtros.</div>';
+      }
+      if (lvfnEl) lvfnEl.textContent = D.length + ' séries';
     }
-    // Bind click on finished rows to open full finished match dossier
     document.querySelectorAll('#lvfin .fn[data-a]').forEach(el => {
       el.onclick = () => openFinMatch(el.dataset.a, el.dataset.b);
     });
@@ -574,20 +591,14 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     }
   });
 
-  // Hook into existing render() & filter clicks cleanly
-  const origRender = window.render;
-  if (typeof origRender === 'function') {
-    window.render = function() {
-      origRender.apply(this, arguments);
-      syncFinishedView();
-    };
-  }
+  document.getElementById('lvst')?.addEventListener('click', () => setTimeout(syncFinishedView, 20));
+  document.getElementById('lvtours')?.addEventListener('click', () => setTimeout(syncFinishedView, 20));
+  document.getElementById('lvq')?.addEventListener('input', () => setTimeout(syncFinishedView, 20));
   syncFinishedView();
-})();
+})()}catch(e){console.error('v37',e)}</script>
 
-
-/* === v2.0.38: Nomes simples e padronizados em todo o app === */
-(function(){
+<script>try{(function(){
+/* === v2.0.38/41: Nomes simples e padronizados em todo o app === */
   const SIMPLE = {
     entrada_simulada: 'Apostou',
     venda_simulada: 'Vendeu antes',
@@ -626,11 +637,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     ['Sem valor', 'Odd sem lucro'],
     ['Divergência', 'Odd longe do modelo'],
   ];
-
-  // Atualiza o mapa global NAME usado no Cérebro e Encerradas
   if (typeof NAME === 'object' && NAME) Object.assign(NAME, SIMPLE);
-
-  // Re-renderiza o funil "Onde cada análise parou" com os nomes simples
   if (typeof fun !== 'undefined' && typeof GL !== 'undefined' && typeof GMAX !== 'undefined' && typeof COL !== 'undefined') {
     fun.innerHTML = GL.map(([c, n]) => {
       const col = COL[c] || '#8b90a0';
@@ -638,8 +645,6 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
       return \`<div class="fr"><div>\${lbl}<div class="bar"><i style="width:\${Math.max(3, Math.sqrt(n / GMAX) * 100)}%;background:\${col};box-shadow:0 0 8px \${col}"></i></div></div><b>\${n.toLocaleString('pt-BR')}</b></div>\`;
     }).join('');
   }
-
-  // Substitui automaticamente os termos técnicos em qualquer canto do app (Cérebro agora, Raciocínio, badges, etc.)
   function simplifyDom(root) {
     if (!root) return;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -658,17 +663,12 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
   }
   simplifyDom(document.body);
   new MutationObserver(muts => {
-    for (const m of muts) {
-      if (m.addedNodes && m.addedNodes.length) {
-        m.addedNodes.forEach(n => { if (n.nodeType === 1) simplifyDom(n); });
-      }
-    }
+    for (const m of muts) if (m.addedNodes && m.addedNodes.length) m.addedNodes.forEach(n => { if (n.nodeType === 1) simplifyDom(n); });
   }).observe(document.body, { childList: true, subtree: true });
-})();
+})()}catch(e){console.error('v38',e)}</script>
 
-
-/* === v2.0.39: Nova aba Times (Ranking Valve + Dossiê com Simulação de Lucro por Faixa) === */
-(function(){
+<script>try{(function(){
+/* === v2.0.39/41: Nova aba Times (Ranking Valve + Dossiê com Simulação de Lucro por Faixa) === */
   const st = document.createElement('style');
   st.textContent = \`
     .tm-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
@@ -727,12 +727,18 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
 
   function vrsOf(r) {
     if (r.vrs_rank != null && Number(r.vrs_rank) > 0) return Number(r.vrs_rank);
-    const map = (typeof LIVE !== 'undefined' && LIVE && LIVE.R) ? LIVE.R : {};
+    const map = (typeof LVD !== 'undefined' && LVD && LVD.R) ? LVD.R : {};
     const v = map[String(r.team_name || '').toLowerCase()];
     return v ? Number(v) : 9999;
   }
 
-  // 1. Sidebar nav item "Times"
+  function teamIcon(name, size) {
+    if (typeof logo === 'function') return logo(name, size);
+    const src = (typeof LVD !== 'undefined' && LVD && LVD.L && LVD.L[name]) || '';
+    return src ? \`<img class="lvlogo" style="width:\${size}px;height:\${size}px" src="\${src}" alt="">\`
+      : \`<span class="lvini" style="width:\${size}px;height:\${size}px">\${String(name || '?').slice(0, 2).toUpperCase()}</span>\`;
+  }
+
   const opsNav = document.querySelector('.nav[data-v="ops"]');
   if (opsNav && !document.querySelector('.nav[data-v="teams"]')) {
     const nav = document.createElement('div');
@@ -743,7 +749,6 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     opsNav.after(nav);
   }
 
-  // 2. View #v-teams
   const opsView = document.getElementById('v-ops');
   if (opsView && !document.getElementById('v-teams')) {
     const sec = document.createElement('section');
@@ -754,7 +759,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
         <div class="hd">
           <div>
             <h1>Times · Ranking Valve & Odds</h1>
-            <div class="sub">Clique em qualquer time para ver histórico contra quem jogou, odd exata e simulação de lucro por faixa</div>
+            <div class="sub">Clique em qualquer time para ver histórico contra quem jogou, odd exata e simulação de lucro por faixa (ML pré-match)</div>
           </div>
           <button class="ibtn" id="tm-reload">Atualizar</button>
         </div>
@@ -844,10 +849,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     const r = selTeam;
     const name = String(r.team_name || '?');
     const rk = vrsOf(r);
-    const icon = typeof logo === 'function' ? logo(name, 36) : (typeof lg === 'function' ? lg(name, 36) : '');
     const ms = Array.isArray(r.matches) ? r.matches : [];
-
-    // Compute per-bucket profit simulation at current simStake
     const bStats = BUCKETS.map(([key, label, range]) => {
       const bm = ms.filter(x => x.bucket === key);
       const w = Number(r[key + '_w'] || 0), l = Number(r[key + '_l'] || 0), n = w + l;
@@ -872,22 +874,19 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
           \${[20, 50, 100].map(v => \`<button data-stk="\${v}" class="\${simStake === v ? 'on' : ''}">US$ \${v}</button>\`).join('')}
         </div>
       </div>
-
       <div style="display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);margin-bottom:14px;flex-wrap:wrap">
-        \${icon}
+        \${teamIcon(name, 36)}
         <div>
           <div style="font-size:20px;font-weight:800;color:#fff">\${esc(name)} \${rk < 9999 ? \`<span style="color:#facc15;font-size:13px;font-family:'JetBrains Mono'">#\${rk} Valve VRS</span>\` : ''}</div>
-          <div style="font-size:12px;color:var(--mut)">\${totalN} série(s) com odd pré-match registrada · Cede mapa como favorito: <b style="color:#fff">\${dropPct}</b></div>
+          <div style="font-size:12px;color:var(--mut)">\${totalN} série(s) com odd ML pré-match registrada · Cede mapa como favorito: <b style="color:#fff">\${dropPct}</b></div>
         </div>
       </div>
-
       <div class="tm-kpis">
         <div class="tm-kpi"><small>Lucro total (\${totalN} jogos)</small><b style="color:\${totalPnl >= 0 ? '#2ee59d' : '#ff4d6d'}">\${usdS(totalPnl)}</b><small>ROI \${totalRoi >= 0 ? '+' : ''}\${totalRoi.toFixed(1)}%</small></div>
         <div class="tm-kpi"><small>Melhor cenário</small><b style="color:#2ee59d">\${best ? usdS(best.pnl) : '—'}</b><small>\${best ? best.label : 'sem jogos'}</small></div>
         <div class="tm-kpi"><small>Pior cenário</small><b style="color:#ff4d6d">\${worst ? usdS(worst.pnl) : '—'}</b><small>\${worst ? worst.label : 'sem jogos'}</small></div>
         <div class="tm-kpi"><small>Perf vs. Odd esperada</small><b style="color:\${Number(r.perf_vs_odd || 0) >= 0 ? '#2ee59d' : '#ff4d6d'}">\${Number(r.perf_vs_odd || 0) >= 0 ? '+' : ''}\${Number(r.perf_vs_odd || 0).toFixed(1)}</b><small>vitórias acima/abaixo</small></div>
       </div>
-
       <div class="tm-det-grid">
         <div class="tm-wrap">
           <table class="tm-tbl">
@@ -908,7 +907,6 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
           \${miniChartSvg(bStats.map(b => b.pnl))}
         </div>
       </div>
-
       <div class="panel" style="padding:14px 16px">
         <div class="ph" style="padding:0 0 10px">Histórico de partidas (\${ms.length})</div>
         <div class="tm-wrap">
@@ -931,7 +929,6 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
         </div>
       </div>
     \`;
-
     document.getElementById('tm-back').onclick = () => { selTeam = null; dv.style.display = 'none'; lv.style.display = 'block'; };
     dv.querySelectorAll('[data-stk]').forEach(b => b.onclick = () => { simStake = Number(b.dataset.stk); paintDetail(); });
   }
@@ -973,9 +970,8 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
       const perfStr = (perf >= 0 ? '+' : '') + perf.toFixed(1);
       const perfCol = perf > 0.2 ? '#2ee59d' : (perf < -0.2 ? '#ff5c7c' : '#94a3b8');
       const dropStr = dropPct != null && favN > 0 ? \`\${dropPct}% cede mapa (\${favN})\` : '—';
-      const icon = typeof logo === 'function' ? logo(name, 26) : (typeof lg === 'function' ? lg(name, 26) : '');
       return \`<tr data-ti="\${idx}">
-        <td><div class="tc"><span class="tm-rk \${rk <= 30 ? 'top' : ''}">\${rk < 9999 ? '#' + rk : '—'}</span>\${icon}<div><b>\${esc(name)}</b>\${badge}<div style="font-size:11px;color:var(--mut)">\${n} série\${n === 1 ? '' : 's'}</div></div></div></td>
+        <td><div class="tc"><span class="tm-rk \${rk <= 30 ? 'top' : ''}">\${rk < 9999 ? '#' + rk : '—'}</span>\${teamIcon(name, 26)}<div><b>\${esc(name)}</b>\${badge}<div style="font-size:11px;color:var(--mut)">\${n} série\${n === 1 ? '' : 's'}</div></div></div></td>
         <td>\${cellWL(r.sf_w, r.sf_l)}</td>
         <td>\${cellWL(r.fav_w, r.fav_l)}</td>
         <td>\${cellWL(r.cf_w, r.cf_l)}</td>
@@ -984,10 +980,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
         <td><span class="tm-wl" style="color:\${perfCol}">\${perfStr}</span><span class="tm-wr">\${dropStr}</span></td>
       </tr>\`;
     }).join('');
-
-    tbody.querySelectorAll('tr[data-ti]').forEach(tr => {
-      tr.onclick = () => { selTeam = list[Number(tr.dataset.ti)]; paintDetail(); };
-    });
+    tbody.querySelectorAll('tr[data-ti]').forEach(tr => { tr.onclick = () => { selTeam = list[Number(tr.dataset.ti)]; paintDetail(); }; });
   }
 
   addEventListener('message', e => {
@@ -997,9 +990,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
       paintTeams();
     }
   });
-})();
-
-})()}catch(e){}</script>`;
+})()}catch(e){console.error('v39',e)}</script>`;
 
 export function buildDocument(d: Approved) {
   let doc = template;
