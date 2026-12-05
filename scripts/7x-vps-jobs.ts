@@ -69,7 +69,7 @@ try {
       key: "7x-native:integrity-board:v1", payload: { version: board.version, at: now, rows }, computed_at: stamp,
     }, { onConflict: "key" });
     if (error) throw new Error("Quadro de integridade não publicado: " + error.message);
-    const open = rows.filter((r: any) => r.status !== "finished").slice(0, 16);
+    const open = [...rows.filter((r: any) => r.status !== "finished").slice(0, 16), ...rows.filter((r: any) => r.status === "finished").slice(0, 20)];
     let decisions = 0;
     await mon.mapLimit(open, 3, async (r: any) => {
       const d = await mon.readMatchDecision(db, r.matchId, now).catch(() => null);

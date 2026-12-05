@@ -685,14 +685,13 @@ async function settle(request:Awaited<ReturnType<typeof connections>>,positions:
     const result=conditionPattern.test(p.conditionId)?await gamma(p.conditionId,true).catch(()=>null):undefined;
     if (result===null) continue;
     let values:string[]|null=null,index=-1;
-    if (result) {
-      if (!result.closed) continue;
+    if (result && result.closed) {
       let tokens:string[];
       try { tokens=array(result.clobTokenIds); values=array(result.outcomePrices); } catch {continue;}
       if (tokens.length!==2||values.length!==2) continue;
       index=tokens.indexOf(p.tokenId??(p.teamSlot===1?official.token1:official.token2));
       if (index<0) continue;
-    } else if (Date.now()-Date.parse(official.endedAt)<2*3600_000) continue; // sem mercado na Polymarket: so resultado oficial, 2 h apos o fim
+    } else if (Date.now()-Date.parse(official.endedAt)<3*60_000) continue; // sem mercado na Polymarket: so resultado oficial, 2 h apos o fim
     const contract=p.contract??{kind:"series"};
     let first:boolean;
     if(contract.kind==="map") {

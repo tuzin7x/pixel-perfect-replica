@@ -42,7 +42,7 @@ DAY_MS = 86_400_000.0
 
 def psql_json(query: str):
     res = subprocess.run(
-        ["docker", "exec", "-i", "7x-platform-db", "psql", "-X", "-At", "-v", "ON_ERROR_STOP=1",
+        ["docker", "exec", "-i", "7x-platform-db", "psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1",
          "-U", "supabase_admin", "-d", "sevenx"],
         input=query, text=True, capture_output=True
     )

@@ -6,6 +6,7 @@
  */
 import {
   analyzeIntegrity,
+  unmatchedOnchainTrades,
   buildIntegrityTimeline,
   paperEntry,
   INTEGRITY_MODEL_VERSION,
@@ -228,9 +229,8 @@ export async function loadIntegrityInput(
       if (from + PAGE >= MAX) gaps.push(`Leitura limitada às primeiras ${MAX} operações.`);
     }
   }
-  // Real-time on-chain fills (live_fills, migration 0193) not yet in wallet_trades: same wallet, tx and side = same fill.
+  // Preserve distinct logs even when several fills came from the same transaction.
   if (conds.length) {
-    const seen = new Set(trades.map((t) => `${t.txHash ?? ""}|${t.wallet.toLowerCase()}|${t.conditionId.toLowerCase()}|${t.side}`));
     // Every on-chain fill of the match (a single request stopped at 1 000 rows; 21 matches had more).
     const { fetchAllRows } = await import("./db-pages.server");
     const { data: live, error: lfe } = await fetchAllRows<any>((from, to) => {
@@ -246,21 +246,20 @@ export async function loadIntegrityInput(
       .range(from, to);
     });
     if (!lfe) {
+      const onchain:IntegrityTrade[]=[];
       for (const r of live ?? []) {
-        const key = `${r.tx_hash}|${r.wallet}|${r.condition_id}|${r.side}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
         const cond = (conds as string[]).find((c) => c.toLowerCase() === r.condition_id) ?? r.condition_id;
         const o = outcomes.get(cond) ?? new Map<number, string>();
         if (r.outcome != null) o.set(r.outcome_index, r.outcome);
         outcomes.set(cond, o);
         const ts = Date.parse(r.block_time ?? r.received_at);
-        trades.push({
+        onchain.push({
           id: `live:${r.tx_hash}:${r.log_index}`, wallet: r.wallet, conditionId: cond, side: r.side === "SELL" ? "SELL" : "BUY",
           outcomeIndex: Number(r.outcome_index ?? 0), size: Number(r.size), price: Number(r.price), ts,
           receivedAt: Date.parse(r.received_at), txHash: r.tx_hash,
         });
       }
+      trades.push(...unmatchedOnchainTrades(trades,onchain));
       trades.sort((a, b) => a.ts - b.ts);
     }
   }
@@ -346,6 +345,7 @@ export async function loadIntegrityInput(
       tier: m.tournament?.tier ?? null,
       tournament: m.tournament?.name ?? null,
       markets: markets.length,
+      team1Id:m.team1_id??null,team2Id:m.team2_id??null,
       winner,
     },
     gaps,
@@ -778,10 +778,23 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
     row[f.toward] += f.usd;
     perMarket.set(f.conditionId, row);
   }
-  const byMarket = [...perMarket.values()].sort((x, y) => x.order - y.order || x.label.localeCompare(y.label))
-    .map(({ key, label, A, B }) => ({ key, label, A: Math.round(A * 100) / 100, B: Math.round(B * 100) / 100 }));
+  const { marketHolders } = await import("./engine/market-holders");
+  const mh = marketHolders(loaded.input, now, 30);
+  const byMarket = mh.map((mk) => ({
+    key: mk.conditionId, label: mk.label,
+    A: Math.round((mk.sides[0]?.buyUsd ?? 0) * 100) / 100,
+    B: Math.round((mk.sides[1]?.buyUsd ?? 0) * 100) / 100,
+    sides: mk.sides.map((sd) => ({
+      name: sd.name, side: sd.side, usd: Math.round(sd.buyUsd * 100) / 100,
+      top: sd.top.slice(0, 30).map((h) => ({ wallet: h.wallet, alias: alias.get(h.wallet) ?? null, usd: Math.round(h.cost * 100) / 100 })),
+    })),
+  }));
+  // Top 10 holders of each side per market (owner 2026-12-04: rank 1-10 com filtro ML / mapa 1 / mapa 2).
+  const marketTop = marketHolders(loaded.input, now, 30).map((m) => ({ key: m.conditionId,
+    label: m.kind === "series" ? "Série (ML)" : m.kind === "map" && m.mapNumber ? `Mapa ${m.mapNumber}` : m.label,
+    sides: m.sides.map((sd) => ({ side: sd.side, name: sd.name, top: sd.top.map((h) => ({ wallet: h.wallet, alias: alias.get(h.wallet) ?? null, usd: Math.round(h.cost * 100) / 100, shares: Math.round(h.shares * 100) / 100 })) })) }));
   return {
-    byMarket,
+    byMarket, marketTop,
     match: { ...loaded.match, format: m?.format ?? null },
     score: a.score, verdict: a.verdict, stage: a.stage, totalUsd: a.totalUsd,
     overall: { A: flow.overall.A, B: flow.overall.B }, last15: { A: w15.A, B: w15.B },
@@ -791,7 +804,7 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
     suspiciousOn: { A: susp.filter((b) => b.holding === "A").length, B: susp.filter((b) => b.holding === "B").length },
     signals: a.signals.filter((s) => Math.abs(s.contribution) > 0.05).sort((x, y) => y.contribution - x.contribution).slice(0, 6)
       .map((s) => ({ key: s.key, label: s.label, up: s.contribution > 0, interpretation: s.interpretation })),
-    topWallets: mb.bettors.slice(0, 8).map((b) => ({ wallet: b.wallet, alias: alias.get(b.wallet) ?? null, holding: b.holding, usd: b.usd, status: b.status, tags: b.tags, markets: b.markets, toA: b.toA, toB: b.toB, suspicious: isSuspicious(b, sets.followed) })),
+    topWallets: mb.bettors.slice(0, 30).map((b) => ({ wallet: b.wallet, alias: alias.get(b.wallet) ?? null, holding: b.holding, usd: b.usd, status: b.status, tags: b.tags, markets: b.markets, toA: b.toA, toB: b.toB, suspicious: isSuspicious(b, sets.followed) })),
     walletCount: mb.bettors.length, suspiciousCount: susp.length,
     // Every hand-picked elite wallet in this match, not only the top 8 (owner 2026-11-26: "ver se wallet elite comprou").
     eliteWallets: await (async () => {
@@ -857,7 +870,7 @@ export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()
  * of suspicious matches and the public reputation of the biggest wallets (only for live / near-kickoff matches,
  * so the free Data API is asked little; 6 h shared cache per wallet).
  */
-export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loadedAll: (LoadedIntegrity | null)[], now = Date.now()) {
+export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loadedAll: (LoadedIntegrity | null)[], now = Date.now(), native=false) {
   const { tierBaseline, suspiciousByTeam, teamHistoryOf, intelCandidates, walletIntelMany } = await import("./fix-context.server");
   const { matchBettors } = await import("./engine/match-bettors");
   const totals = rows.map((r, k) => ({ matchId: r.matchId, tier: r.tier, status: r.status, totalUsd: loadedAll[k] ? loadedAll[k]!.input.trades.filter((t) => t.price > 0.03 && t.price < 0.97).reduce((s, t) => s + t.size * t.price, 0) : 0 }));
@@ -867,16 +880,21 @@ export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loaded
     const near = r.status === "live" || (r.kickoffMs >= now - 3 * 3_600_000 && r.kickoffMs <= now + 12 * 3_600_000);
     if (near && loadedAll[k]) wanted.set(r.matchId, intelCandidates(matchBettors(loadedAll[k]!.input, now).bettors));
   });
-  const [intel, eliteSet] = await Promise.all([
-    walletIntelMany([...wanted.values()].flat()).catch(() => new Map()),
+  const addresses=[...new Set([...wanted.values()].flat())];
+  const [intel, eliteSet, baselines] = await Promise.all([
+    native&&addresses.length?db.from("shared_cache").select("key,payload").in("key",addresses.map(a=>"wallet-intel-v1:"+a.toLowerCase()))
+      .gte("computed_at",new Date(now-24*3_600_000).toISOString())
+      .then(({data}:any)=>new Map((data??[]).map((r:any)=>[r.key.slice("wallet-intel-v1:".length),r.payload]))):
+      walletIntelMany(addresses).catch(() => new Map()),
     import("./elite-wallets.server").then(({ readEliteSet }) => readEliteSet(db)),
+    native?db.rpc("sevenx_fix_baselines").then(({data}:any)=>new Map((data??[]).map((r:any)=>[r.tier,Number(r.volume)]))):Promise.resolve(new Map()),
   ]);
   const out = new Map<string, import("./engine/fix-score").FixContext>();
   for (const [k, r] of rows.entries()) {
     const c: import("./engine/fix-score").FixContext = {
       tier: r.tier,
       winner: loadedAll[k]?.match.winner ?? null,
-      baselineUsd: tierBaseline(totals, r.matchId, r.tier),
+      baselineUsd: native?(baselines.get(r.tier??"?")??null):tierBaseline(totals, r.matchId, r.tier),
       teamHistory: teamHistoryOf(byTeam, r.matchId, r.team1Id ?? null, r.team2Id ?? null),
       elite: eliteSet,
     };

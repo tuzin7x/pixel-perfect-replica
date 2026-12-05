@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import type { Contract } from "../src/lib/engine/sevenx-markets.ts";
 
-export const INITIAL_CENTS = 15_000;
+export const INITIAL_CENTS = 100_000;
 export const STAKE_CENTS = 2_000;
 export type SignalMode = "pre_match" | "live" | "fix";
 export type CloseKind = "win" | "loss" | "sell" | "void";
@@ -129,7 +129,7 @@ export function openTelegramBank(path: string) {
   function list(view: string) {
     const condition = view === "open" ? "state='open'" : view === "closed" ? "state<>'open'" :
       "(state='loss' OR (state='sell' AND returned_cents<2000))";
-    return db.query<BankRow, []>(`SELECT * FROM bets WHERE ${condition} ORDER BY coalesce(closed_at,opened_at) DESC,id LIMIT 6`).all();
+    return db.query<BankRow, []>(`SELECT * FROM bets WHERE ${condition} ORDER BY coalesce(closed_at,opened_at) DESC,id LIMIT 25`).all();
   }
 
   function evidence(id: string, view: string) {
