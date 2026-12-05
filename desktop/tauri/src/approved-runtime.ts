@@ -479,7 +479,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
       ? FX.find(x => (m.id && x.id === m.id) || (norm(x.a) === norm(m.a) && norm(x.b) === norm(m.b)))
       : null;
     const rawBy = Array.isArray(det.byMarket) && det.byMarket.length ? det.byMarket : (fxMatch?.by || []);
-    const mkts = rawBy.map(bm => ({
+    let mkts = rawBy.map(bm => ({
       label: bm.label || bm.market || 'Série (ML)',
       sides: (Array.isArray(bm.sides) ? bm.sides : []).map(sd => ({
         name: sd.name || sd.side || '?',
@@ -487,6 +487,28 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
         top: (Array.isArray(sd.top) ? sd.top : []).slice(0, 30)
       }))
     })).filter(x => x.sides.length);
+    if (!mkts.length) {
+      const flat = Array.isArray(det.topWallets) ? det.topWallets : (fxMatch && Array.isArray(fxMatch.top) ? fxMatch.top : []);
+      if (flat.length) {
+        const byM = new Map();
+        const addW = (lbl, sideIdx, w) => {
+          const cur = byM.get(lbl) || { label: lbl, sides: [{ name: m.a, usd: 0, top: [] }, { name: m.b, usd: 0, top: [] }] };
+          const sd = cur.sides[sideIdx];
+          sd.usd += Number(w.usd || 0);
+          sd.top.push({ wallet: w.wallet, alias: w.alias || null, usd: Number(w.usd || 0) });
+          byM.set(lbl, cur);
+        };
+        flat.forEach(w => {
+          const sIdx = w.holding === 'B' || Number(w.toB || 0) > Number(w.toA || 0) ? 1 : 0;
+          const mlist = Array.isArray(w.markets) && w.markets.length ? w.markets : ['Série (ML)'];
+          mlist.forEach(ml => addW(String(ml), sIdx, w));
+        });
+        mkts = Array.from(byM.values()).map(x => ({
+          ...x,
+          sides: x.sides.map(sd => ({ ...sd, top: sd.top.sort((p, q) => q.usd - p.usd).slice(0, 30) }))
+        }));
+      }
+    }
 
     let walletsHtml = '<div class="note">Carregando Top 30 carteiras por mercado…</div>';
     if (activeFinData.loaded) {
@@ -811,10 +833,11 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     const nk = low.replace(/[^a-z0-9]/g, '');
     return logoIndex.niceMap[low] || logoIndex.niceMap[nk] || String(name || '').replace(/\b\w/g, c => c.toUpperCase());
   }
-  function teamIcon(name, size) {
+  function teamIcon(name, size, logoFile) {
     const low = String(name || '').toLowerCase().trim();
     const nk = low.replace(/[^a-z0-9]/g, '');
-    let src = logoIndex.exact[low] || logoIndex.normMap[nk] || '';
+    let src = (logoFile && /^[a-z0-9._-]+$/i.test(String(logoFile)) ? 'https://7x.70-34-199-35.sslip.io/windows/logo/' + logoFile : '')
+      || logoIndex.exact[low] || logoIndex.normMap[nk] || '';
     if (!src && nk.length >= 4) {
       const hit = Object.keys(logoIndex.normMap).find(k => k.includes(nk) || nk.includes(k));
       if (hit) src = logoIndex.normMap[hit];
@@ -960,7 +983,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);margin-bottom:14px;flex-wrap:wrap">
-        \${teamIcon(name, 36)}
+        \${teamIcon(name, 36, r.logo_file)}
         <div>
           <div style="font-size:20px;font-weight:800;color:#fff">\${esc(name)} \${rk < 9999 ? \`<span style="color:#facc15;font-size:13px;font-family:'JetBrains Mono'">#\${rk} Valve VRS</span>\` : ''}</div>
           <div style="font-size:12px;color:var(--mut)">\${totalN} série(s) com odd ML pré-match registrada · Cede mapa como favorito: <b style="color:#fff">\${dropPct}</b></div>
@@ -1056,7 +1079,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
       const perfCol = perf > 0.2 ? '#2ee59d' : (perf < -0.2 ? '#ff5c7c' : '#94a3b8');
       const dropStr = dropPct != null && favN > 0 ? \`\${dropPct}% cede mapa (\${favN})\` : '—';
       return \`<tr data-ti="\${idx}">
-        <td><div class="tc"><span class="tm-rk \${rk <= 30 ? 'top' : ''}">\${rk < 9999 ? '#' + rk : '—'}</span>\${teamIcon(name, 26)}<div><b>\${esc(name)}</b>\${badge}<div style="font-size:11px;color:var(--mut)">\${n} série\${n === 1 ? '' : 's'}</div></div></div></td>
+        <td><div class="tc"><span class="tm-rk \${rk <= 30 ? 'top' : ''}">\${rk < 9999 ? '#' + rk : '—'}</span>\${teamIcon(name, 26, r.logo_file)}<div><b>\${esc(name)}</b>\${badge}<div style="font-size:11px;color:var(--mut)">\${n} série\${n === 1 ? '' : 's'}</div></div></div></td>
         <td>\${cellWL(r.sf_w, r.sf_l)}</td>
         <td>\${cellWL(r.fav_w, r.fav_l)}</td>
         <td>\${cellWL(r.cf_w, r.cf_l)}</td>
