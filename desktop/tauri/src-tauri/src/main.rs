@@ -165,9 +165,11 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
     let auto = app.autolaunch();
     if wanted && !auto.is_enabled().unwrap_or(false) { let _ = auto.enable(); }
     let open = MenuItem::with_id(app, "open", "Abrir 7x", true, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", "Buscar atualização", true, None::<&str>)?;
     let start = CheckMenuItem::with_id(app, "autostart", "Iniciar com o Windows", true, wanted, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &start, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &update, &start, &quit])?;
+    let update2 = update.clone();
     let start2 = start.clone();
     TrayIconBuilder::with_id("7x")
         .icon(app.default_window_icon().cloned().expect("ícone"))
@@ -176,6 +178,28 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, e| match e.id.as_ref() {
             "open" => show_main(app),
+            "update" => {
+                let handle = app.clone();
+                let item = update2.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = item.set_text("Verificando atualização…");
+                    let _ = item.set_enabled(false);
+                    let res: Result<(), ()> = async {
+                        if !handle.config().plugins.0.contains_key("updater") { return Ok(()); }
+                        let updater = handle.updater().map_err(|_| ())?;
+                        if let Some(u) = updater.check().await.map_err(|_| ())? {
+                            let _ = item.set_text(format!("Atualizando para {}…", u.version));
+                            u.download_and_install(|_, _| {}, || {}).await.map_err(|_| ())?;
+                            handle.restart();
+                        }
+                        Ok(())
+                    }.await;
+                    let _ = item.set_text(if res.is_ok() { "Já está na última versão" } else { "Erro ao verificar" });
+                    let _ = item.set_enabled(true);
+                    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                    let _ = item.set_text("Buscar atualização");
+                });
+            }
             "quit" => app.exit(0),
             "autostart" => {
                 let on = start2.is_checked().unwrap_or(true);

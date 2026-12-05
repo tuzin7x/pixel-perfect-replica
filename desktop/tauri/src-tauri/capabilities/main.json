@@ -1,6 +1,6 @@
 {
   "identifier": "main",
-  "description": "Janela local principal. A API autenticada só é chamada pelos comandos restritos do aplicativo; links externos só abrem polymarket.com/polygonscan.com.",
+  "description": "Janela local principal. A API autenticada só é chamada pelos comandos restritos do aplicativo; links externos só abrem polymarket.com, polygonscan.com, twitch.tv, youtube.com e kick.com.",
   "windows": [
     "main"
   ],
@@ -8,8 +8,33 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [
-        { "url": "https://polymarket.com/*" },
-        { "url": "https://polygonscan.com/*" }
+        {
+          "url": "https://polymarket.com/*"
+        },
+        {
+          "url": "https://polygonscan.com/*"
+        },
+        {
+          "url": "https://twitch.tv/*"
+        },
+        {
+          "url": "https://www.twitch.tv/*"
+        },
+        {
+          "url": "https://youtube.com/*"
+        },
+        {
+          "url": "https://www.youtube.com/*"
+        },
+        {
+          "url": "https://youtu.be/*"
+        },
+        {
+          "url": "https://kick.com/*"
+        },
+        {
+          "url": "https://www.kick.com/*"
+        }
       ]
     }
   ]

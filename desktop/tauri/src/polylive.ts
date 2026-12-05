@@ -13,7 +13,13 @@ async function marketsFor(id: string, a: string, b: string): Promise<{ token: st
   const r = await fetch('https://gamma-api.polymarket.com/public-search?limit_per_type=6&q=' + encodeURIComponent(a + ' ' + b));
   if (!r.ok) return [];
   const j = await r.json() as { events?: Row[] };
-  const ev = (j.events ?? []).find(e => !e.closed && /counter-strike|cs2|cs:go|csgo/i.test(String(e.title) + ' ' + String(e.slug ?? '')) && norm(String(e.title)).includes(norm(a)) && norm(String(e.title)).includes(norm(b)));
+  const hasTeam = (title: string, team: string) => {
+    const nt = norm(team);
+    if (!nt) return false;
+    if (nt.length <= 3) return new RegExp(`(^|[^a-z0-9])${nt}([^a-z0-9]|$)`, 'i').test(title);
+    return norm(title).includes(nt);
+  };
+  const ev = (j.events ?? []).find(e => !e.closed && /counter-strike|cs2|cs:go|csgo/i.test(String(e.title) + ' ' + String(e.slug ?? '')) && hasTeam(String(e.title), a) && hasTeam(String(e.title), b));
   if (!ev) return [];
   const out: { token: string; leg: Leg }[] = [];
   for (const m of (ev.markets as Row[] ?? [])) {
@@ -97,6 +103,7 @@ export function usePolyLive(live: Row[] | undefined): PolyOdds {
         return marketsFor(id, a, b).catch(() => []);
       }));
       for (const list of found) for (const x of list) legs[x.token] = x.leg;
+      for (const id of Object.keys(books.current)) if (!(id in legs)) delete books.current[id];
       if (!alive) return;
       connect();
       flush = setInterval(publish, 1000);
