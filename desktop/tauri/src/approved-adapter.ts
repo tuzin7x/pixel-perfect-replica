@@ -44,6 +44,9 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
   const results = rows(data.results), ranks = rows(data.ranks);
   const L: Record<string, string> = { '7X': assets.mark };
   for (const r of [...live, ...markets, ...mind, ...fix, ...results]) { addLogo(L, r.team1 ?? r.teamA, r.logo1); addLogo(L, r.team2 ?? r.teamB, r.logo2); }
+  for (const r of ranks) { addLogo(L, r.name, r.logo ?? r.logo_url); }
+  const fixIdByPair: Record<string, string> = {};
+  for (const r of fix) { const k = [text(r.teamA).toLowerCase(), text(r.teamB).toLowerCase()].sort().join('|'); if (k && text(r.matchId)) fixIdByPair[k] = str(r.matchId, ''); }
   const KEY: Record<string, string> = {};
   for (const k of Object.keys(L)) KEY[k] = k;
 
@@ -57,14 +60,14 @@ export function adapt(data: Snapshot, detail: Record<string, Row> = {}, now = Da
     const a = str(r.team1, ''), b = str(r.team2, '');
     if (!a || !b) continue;
     seen.add(pairKey(a, b));
-    M.push({ id: str(r.id ?? r.match_id, ''), at: iso(r.scheduled_at) || iso(r.captured_at), status: status(r.status), format: str(r.format ?? obj(r.context).format, 'BO3'),
+    M.push({ id: str(r.id ?? r.match_id ?? r.matchId, '') || fixIdByPair[pairKey(a, b)] || '', at: iso(r.scheduled_at) || iso(r.captured_at), status: status(r.status), format: str(r.format ?? obj(r.context).format, 'BO3'),
       s1: number(r.series1), s2: number(r.series2), tour: str(r.tournament, ''), a, b });
   }
   for (const r of markets) {
     const a = str(r.team1, ''), b = str(r.team2, '');
     if (!a || !b || seen.has(pairKey(a, b))) continue;
     seen.add(pairKey(a, b));
-    M.push({ id: str(r.id ?? r.match_id, ''), at: iso(r.at), status: status(r.status), format: str(r.format, 'BO3'), s1: number(r.score1), s2: number(r.score2), tour: str(r.tournament, ''), a, b });
+    M.push({ id: str(r.id ?? r.match_id ?? r.matchId, '') || fixIdByPair[pairKey(a, b)] || '', at: iso(r.at), status: status(r.status), format: str(r.format, 'BO3'), s1: number(r.score1), s2: number(r.score2), tour: str(r.tournament, ''), a, b });
   }
   const C = live.filter(r => text(r.map_name)).map(r => ({ team1: r.team1, team2: r.team2, map_name: r.map_name, current_round: r.current_round,
     round1: number(r.round1) ?? 0, round2: number(r.round2) ?? 0, bomb_planted: !!r.bomb_planted, captured_at: r.captured_at }));

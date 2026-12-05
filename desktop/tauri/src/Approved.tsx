@@ -106,7 +106,7 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
     if (!doc || doc === last.current) return;
     const swap = () => {
       const s = api(frames[shown].current)?.state();
-      if (s && (s.busy || s.room || s.tab === 'fix' || s.tab === 'teams' || (s as { finOpen?: boolean }).finOpen)) return false;
+      if (s && (s.busy || s.room || s.tab === 'fix' || s.tab === 'teams' || (s as { finOpen?: boolean }).finOpen || (s as { scrolled?: boolean }).scrolled)) return false;
       if (last.current && Date.now() - lastSwap.current < 45000) return false;
       lastSwap.current = Date.now();
       last.current = doc;

@@ -490,7 +490,14 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
 
     let walletsHtml = '<div class="note">Carregando Top 30 carteiras por mercado…</div>';
     if (activeFinData.loaded) {
-      if (!mkts.length) walletsHtml = '<div class="note">Sem fluxo de carteiras registrado na Polymarket para esta partida.</div>';
+      if (!mkts.length) {
+        const flat = Array.isArray(det.topWallets) ? det.topWallets.slice(0, 30) : (fxMatch && Array.isArray(fxMatch.top) ? fxMatch.top.slice(0, 30) : []);
+        if (flat.length) {
+          walletsHtml = flat.map((w, idx) => \`<div class="fd-wrow"><span style="color:var(--mut);width:22px">\${idx + 1}.</span><a href="https://polymarket.com/profile/\${esc(w.wallet)}" target="_blank">\${esc(w.alias || shortW(w.wallet))}</a><b style="color:#3fd8ff">\${usdFmt(w.usd)}</b></div>\`).join('');
+        } else {
+          walletsHtml = '<div class="note">Sem fluxo de carteiras registrado na Polymarket para esta partida.</div>';
+        }
+      }
       else {
         if (activeFinMkt >= mkts.length) activeFinMkt = 0;
         const curM = mkts[activeFinMkt];
@@ -544,11 +551,15 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
   function openFinMatch(a, b) {
     const m = allFin().find(x => norm(x.a) === norm(a) && norm(x.b) === norm(b));
     if (!m) return false;
-    activeFinMatch = m;
+    const fxHit = (typeof FX !== 'undefined' && Array.isArray(FX))
+      ? FX.find(x => (m.id && x.id === m.id) || (norm(x.a) === norm(m.a) && norm(x.b) === norm(m.b)) || (norm(x.a) === norm(m.b) && norm(x.b) === norm(m.a)))
+      : null;
+    const mid = m.id || (fxHit && fxHit.id) || '';
+    activeFinMatch = { ...m, id: mid };
     activeFinMkt = 0;
-    activeFinData = { detail: null, room: null, loaded: !m.id };
+    activeFinData = { detail: null, room: null, loaded: !mid };
     renderFinDetail();
-    if (m.id) parent.postMessage({ type: '7x-fin-open', id: m.id, a: m.a, b: m.b }, '*');
+    if (mid) parent.postMessage({ type: '7x-fin-open', id: mid, a: m.a, b: m.b }, '*');
     return true;
   }
 
@@ -688,7 +699,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     .tm-tbl th small{display:block;font-size:11px;font-weight:500;color:var(--mut);margin-top:2px}
     .tm-tbl tr.subh th{padding:6px 10px;font-size:11px;color:var(--mut);font-weight:600;letter-spacing:.6px;background:rgba(255,255,255,.015)}
     .tm-tbl td{padding:11px 10px;text-align:center;border-bottom:1px solid rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.04);font-variant-numeric:tabular-nums}
-    .tm-tbl td:first-child{text-align:left;padding-left:16px}
+    .tm-tbl td:first-child{text-align:left;padding-left:16px;vertical-align:middle}.tm-tbl .tc{display:flex;align-items:center;gap:10px}
     .tm-tbl tbody tr{cursor:pointer;transition:.12s}
     .tm-tbl tbody tr:hover{background:rgba(255,45,85,.07)}
     .tm-wl{font:700 15px 'JetBrains Mono',monospace;color:#f1f5f9}
@@ -776,11 +787,41 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     return v ? Number(v) : 9999;
   }
 
+  const logoIndex = (function(){
+    const exact = {}, normMap = {}, niceMap = {};
+    const add = (k, url) => {
+      if (!k || !url) return;
+      const low = String(k).toLowerCase().trim();
+      const nk = low.replace(/[^a-z0-9]/g, '');
+      if (!exact[low]) exact[low] = url;
+      if (nk && !normMap[nk]) normMap[nk] = url;
+      if (!niceMap[low]) niceMap[low] = k;
+      if (nk && !niceMap[nk]) niceMap[nk] = k;
+    };
+    const srcs = [
+      (typeof LVD !== 'undefined' && LVD && LVD.L) ? LVD.L : {},
+      (typeof LOGOS !== 'undefined' && LOGOS) ? LOGOS : {},
+      (typeof L !== 'undefined' && L) ? L : {}
+    ];
+    srcs.forEach(obj => Object.entries(obj).forEach(([k, v]) => add(k, v)));
+    return { exact, normMap, niceMap };
+  })();
+  function prettyName(name) {
+    const low = String(name || '').toLowerCase().trim();
+    const nk = low.replace(/[^a-z0-9]/g, '');
+    return logoIndex.niceMap[low] || logoIndex.niceMap[nk] || String(name || '').replace(/\b\w/g, c => c.toUpperCase());
+  }
   function teamIcon(name, size) {
-    if (typeof logo === 'function') return logo(name, size);
-    const src = (typeof LVD !== 'undefined' && LVD && LVD.L && LVD.L[name]) || '';
-    return src ? \`<img class="lvlogo" style="width:\${size}px;height:\${size}px" src="\${src}" alt="">\`
-      : \`<span class="lvini" style="width:\${size}px;height:\${size}px">\${String(name || '?').slice(0, 2).toUpperCase()}</span>\`;
+    const low = String(name || '').toLowerCase().trim();
+    const nk = low.replace(/[^a-z0-9]/g, '');
+    let src = logoIndex.exact[low] || logoIndex.normMap[nk] || '';
+    if (!src && nk.length >= 4) {
+      const hit = Object.keys(logoIndex.normMap).find(k => k.includes(nk) || nk.includes(k));
+      if (hit) src = logoIndex.normMap[hit];
+    }
+    return src
+      ? \`<div style="width:\${size}px;height:\${size}px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><img class="lvlogo" style="width:\${size}px;height:\${size}px;object-fit:contain;display:block" src="\${src}" alt=""></div>\`
+      : \`<span class="lvini" style="width:\${size}px;height:\${size}px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">\${String(name || '?').replace(/[^a-zA-Z0-9]/g,'').slice(0, 2).toUpperCase()}</span>\`;
   }
 
   const opsNav = document.querySelector('.nav[data-v="ops"]');
@@ -891,7 +932,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     dv.style.display = 'block';
 
     const r = selTeam;
-    const name = String(r.team_name || '?');
+    const name = prettyName(r.team_name || '?');
     const rk = vrsOf(r);
     const ms = Array.isArray(r.matches) ? r.matches : [];
     const bStats = BUCKETS.map(([key, label, range]) => {
@@ -1003,7 +1044,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     }
 
     tbody.innerHTML = list.map((r, idx) => {
-      const name = String(r.team_name || '?');
+      const name = prettyName(r.team_name || '?');
       const rk = vrsOf(r);
       const n = Number(r.total_games || 0);
       const perf = Number(r.perf_vs_odd || 0);
@@ -1038,7 +1079,7 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
 })()}catch(e){console.error('v39',e)}</script>`;
 
 export function buildDocument(d: Approved) {
-  let doc = template;
+  let doc = template.replace('s.scrollTop=0;', '');
   doc = swap(doc, /\/\*LOGOS\*\/\{\}/, js(d.L), 'LOGOS');
   doc = swap(doc, /\/\*MIND\*\/\{\}/, js(d.MIND), 'MIND');
   doc = swap(doc, /\/\*LIVE\*\/\{\}/, js(d.LIVE), 'LIVE');
