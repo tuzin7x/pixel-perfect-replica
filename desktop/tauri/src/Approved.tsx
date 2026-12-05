@@ -107,7 +107,7 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
     const swap = () => {
       const s = api(frames[shown].current)?.state();
       if (s && (s.busy || s.room || s.tab === 'fix')) return false;
-      if (last.current && Date.now() - lastSwap.current < 8000) return false;
+      if (last.current && Date.now() - lastSwap.current < 45000) return false;
       lastSwap.current = Date.now();
       last.current = doc;
       const slot = docs[shown] ? 1 - shown : shown;
@@ -125,18 +125,22 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
     const prev = api(frames[shown].current)?.state();
     if (slot !== shown) api(frames[slot].current)?.restore(prev);
     pending.current = null;
-    setShown(slot);
-    if (slot !== shown) {
-      setTimeout(() => {
-        setDocs(prevDocs => {
-          const next = [...prevDocs] as [string, string];
-          next[1 - slot] = '';
-          return next;
-        });
-      }, 150);
-    }
-    frames[slot].current?.contentWindow?.postMessage({ type: '7x-pinned', on: pinned.current }, '*');
-    tellConn(slot);
+    const finish = () => {
+      setShown(slot);
+      if (slot !== shown) {
+        setTimeout(() => {
+          setDocs(prevDocs => {
+            const next = [...prevDocs] as [string, string];
+            next[1 - slot] = '';
+            return next;
+          });
+        }, 350);
+      }
+      frames[slot].current?.contentWindow?.postMessage({ type: '7x-pinned', on: pinned.current }, '*');
+      tellConn(slot);
+    };
+    if (slot !== shown) requestAnimationFrame(() => requestAnimationFrame(finish));
+    else finish();
   }
 
   useEffect(() => { tellConn(); }, [connected, shown]);
