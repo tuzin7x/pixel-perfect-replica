@@ -25,6 +25,7 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
   const [activeTab, setActiveTab] = useState('live');
   const [selectedFixId, setSelectedFixId] = useState('');
   const lastSwap = useRef(0);
+  const forceSwap = useRef(false);
   const [docs, setDocs] = useState<[string, string]>(['', '']);
   const [shown, setShown] = useState(0);
   const frames = [useRef<HTMLIFrameElement>(null), useRef<HTMLIFrameElement>(null)];
@@ -106,7 +107,8 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
     if (!doc || doc === last.current) return;
     const swap = () => {
       const s = api(frames[shown].current)?.state();
-      if (s && (s.busy || s.room || s.tab === 'fix' || s.tab === 'teams' || (s as { finOpen?: boolean }).finOpen || (s as { scrolled?: boolean }).scrolled)) return false;
+      if (!forceSwap.current && s && (s.busy || s.room || s.tab === 'fix' || s.tab === 'teams' || (s as { finOpen?: boolean }).finOpen || (s as { scrolled?: boolean }).scrolled)) return false;
+      forceSwap.current = false;
       if (last.current && Date.now() - lastSwap.current < 45000) return false;
       lastSwap.current = Date.now();
       last.current = doc;
@@ -175,7 +177,7 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
           });
         }
       }
-      if (m?.type === '7x-refresh') { lastSwap.current = 0; last.current = ''; reload(); }
+      if (m?.type === '7x-refresh') { forceSwap.current = true; lastSwap.current = 0; last.current = ''; reload(); if (desktop) void invoke<Row[]>('team_odd_profiles').then(rows => { frames.forEach(f => f.current?.contentWindow?.postMessage({ type: '7x-teams-data', rows: Array.isArray(rows) ? rows : [] }, '*')); }).catch(() => {}); }
       if (m?.type === '7x-elite' && desktop) {
         const e = m as { op?: string; a?: string; n?: string; src?: string };
         const a = String(e.a ?? '').toLowerCase();

@@ -478,7 +478,8 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     const fxMatch = (typeof FX !== 'undefined' && Array.isArray(FX))
       ? FX.find(x => (m.id && x.id === m.id) || (norm(x.a) === norm(m.a) && norm(x.b) === norm(m.b)))
       : null;
-    const rawBy = Array.isArray(det.byMarket) && det.byMarket.length ? det.byMarket : (fxMatch?.by || []);
+    const hasSides = arr => Array.isArray(arr) && arr.some(x => Array.isArray(x.sides) && x.sides.some(sd => Array.isArray(sd.top) && sd.top.length));
+    const rawBy = hasSides(det.byMarket) ? det.byMarket : (hasSides(det.marketTop) ? det.marketTop : (fxMatch?.by || []));
     let mkts = rawBy.map(bm => ({
       label: bm.label || bm.market || 'Série (ML)',
       sides: (Array.isArray(bm.sides) ? bm.sides : []).map(sd => ({
@@ -727,8 +728,8 @@ setInterval(draw,1000);new MutationObserver(()=>{if(!document.getElementById('bo
     .tm-wl{font:700 15px 'JetBrains Mono',monospace;color:#f1f5f9}
     .tm-wr{display:block;font-size:11px;color:var(--mut);margin-top:2px}
     .tm-empty{color:rgba(255,255,255,.22);font-family:'JetBrains Mono',monospace}
-    .tm-rk{display:inline-block;min-width:28px;font:700 12px 'JetBrains Mono',monospace;color:#94a3b8}
-    .tm-rk.top{color:#facc15}
+    .tm-rk{display:inline-block;width:36px;text-align:right;flex-shrink:0;font:700 12px 'JetBrains Mono',monospace;color:#94a3b8}
+    .tm-rk.vrs-top{color:#facc15}
     .tm-badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;margin-left:6px;vertical-align:middle}
     .tm-choker{background:rgba(255,45,85,.18);color:#ff5c7c}
     .tm-sharp{background:rgba(46,229,157,.16);color:#2ee59d}
