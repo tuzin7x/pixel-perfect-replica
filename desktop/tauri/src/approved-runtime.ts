@@ -43,43 +43,49 @@ addEventListener('message',e=>{
    if(d.ROOM&&Array.isArray(d.ROOM.R)){
     window.dispatchEvent(new MessageEvent('message',{data:{type:'7x-room',R:d.ROOM.R,C:(d.LIVE&&d.LIVE.C)||[]}}));
    }
+   if(window.__7xDown) return;
    if(Array.isArray(d.FIX)&&typeof FX!=='undefined'){
-    const sc=typeof fxc!=='undefined'&&fxc?fxc.scrollTop:0,sr=typeof fxr!=='undefined'&&fxr?fxr.scrollTop:0;
-    FX.splice(0,FX.length,...d.FIX);
-    if(typeof fxList==='function')fxList();
-    if(typeof fxShow==='function'&&document.getElementById('v-fix')?.classList.contains('on'))fxShow();
-    if(typeof fxc!=='undefined'&&fxc)fxc.scrollTop=sc;if(typeof fxr!=='undefined'&&fxr)fxr.scrollTop=sr;
+    const _fxSig=JSON.stringify(d.FIX);
+    if(_fxSig!==window.__7xLastFixSig){
+     window.__7xLastFixSig=_fxSig;
+     const sc=typeof fxc!=='undefined'&&fxc?fxc.scrollTop:0,sr=typeof fxr!=='undefined'&&fxr?fxr.scrollTop:0;
+     FX.splice(0,FX.length,...d.FIX);
+     if(typeof fxList==='function'&&document.getElementById('v-fix')?.classList.contains('on'))fxList();
+     if(typeof fxShow==='function'&&document.getElementById('v-fix')?.classList.contains('on'))fxShow();
+     if(typeof fxc!=='undefined'&&fxc)fxc.scrollTop=sc;if(typeof fxr!=='undefined'&&fxr)fxr.scrollTop=sr;
+    }
    }
    if(Array.isArray(d.RES)&&Array.isArray(d.OPEN)&&typeof RES!=='undefined'&&typeof OPEN!=='undefined'){
-    RES.splice(0,RES.length,...d.RES.map(r=>({...r,T:Date.parse(r.t)})));
-    OPEN.splice(0,OPEN.length,...d.OPEN);
-    if(typeof window.__7xPaintRes==='function')window.__7xPaintRes();
-    if(typeof drawRes==='function'&&document.getElementById('v-res')?.classList.contains('on'))drawRes();
+    const _rSig=JSON.stringify([d.RES,d.OPEN]);
+    if(_rSig!==window.__7xLastResSig){
+     window.__7xLastResSig=_rSig;
+     RES.splice(0,RES.length,...d.RES.map(r=>({...r,T:Date.parse(r.t)})));
+     OPEN.splice(0,OPEN.length,...d.OPEN);
+     if(typeof window.__7xPaintRes==='function'&&document.getElementById('v-res')?.classList.contains('on'))window.__7xPaintRes();
+     if(typeof drawRes==='function'&&document.getElementById('v-res')?.classList.contains('on'))drawRes();
+    }
    }
    if(Array.isArray(d.ELITE)&&typeof ELITE0!=='undefined')ELITE0.splice(0,ELITE0.length,...d.ELITE);
    if(Array.isArray(d.SUG)&&typeof SUG0!=='undefined')SUG0.splice(0,SUG0.length,...d.SUG);
    if(Array.isArray(d.WF)&&typeof WF!=='undefined')WF.splice(0,WF.length,...d.WF);
-   if(typeof drawIns==='function'&&document.getElementById('v-ins')?.classList.contains('on'))drawIns();
+   const _insSig=JSON.stringify([d.ELITE,d.SUG]);
+   if(_insSig!==window.__7xLastInsSig&&typeof drawIns==='function'&&document.getElementById('v-ops')?.classList.contains('on')){
+    window.__7xLastInsSig=_insSig;drawIns();
+   }
    if(d.MIND&&typeof MIND!=='undefined'){
-    MIND.gates=d.MIND.gates||[];MIND.recent=d.MIND.recent||[];MIND.hist=d.MIND.hist||[];
-    if(typeof DEC!=='undefined'){
-     const sk=new Set(),nd=[];
-     MIND.recent.forEach(r=>{const k=r.category+r.mode+r.t1+r.t2;if(!sk.has(k)){sk.add(k);nd.push(r)}});
-     DEC.splice(0,DEC.length,...nd);
-    }
-    if(typeof GAMES!=='undefined'&&Array.isArray(d.GAMES)){
-     GAMES.splice(0,GAMES.length,...d.GAMES.map(g=>({s:g[0],h:g[1],a:g[2],b:g[3],ev:g[4]})));
-    }
-    if(typeof feed!=='undefined'&&feed&&typeof row==='function'){
-     const LV=GAMES.filter(g=>g.s=='live'),UP=GAMES.filter(g=>g.s!='live');
-     const gk=new Set(GAMES.map(g=>pk2(g.a,g.b)));
-     const ended=[],ek=new Set();
-     DEC.forEach(r=>{const k=pk2(r.t1,r.t2);if(!gk.has(k)&&!ek.has(k)){ek.add(k);ended.push({s:'ended',h:'',a:r.t1,b:r.t2,ev:(r.details&&r.details.event)||''})}});
-     if(typeof hcount!=='undefined'&&hcount)hcount.textContent=LV.length+' ao vivo · '+UP.length+' próximas';
-     const fSc=feed.scrollTop;
-     feed.innerHTML='<div class="fg lv">● AO VIVO</div>'+LV.map(row).join('')+'<div class="fg">PRÓXIMAS</div>'+UP.map(row).join('')+(ended.length?'<div class="fg">ENCERRADAS · DECISÕES REGISTRADAS</div>'+ended.map(row).join(''):'');
-     feed.querySelectorAll('.fd').forEach(f=>{f.onclick=()=>showMatch(f.dataset.a,f.dataset.b);if(typeof selK!=='undefined'&&f.dataset.k==selK)f.classList.add('sel')});
-     feed.scrollTop=fSc;
+    const _mSig=JSON.stringify([d.MIND,d.GAMES]);
+    if(_mSig!==window.__7xLastMindSig){
+     window.__7xLastMindSig=_mSig;
+     MIND.gates=d.MIND.gates||[];MIND.recent=d.MIND.recent||[];MIND.hist=d.MIND.hist||[];
+     if(typeof DEC!=='undefined'){
+      const sk=new Set(),nd=[];
+      MIND.recent.forEach(r=>{const k=r.category+r.mode+r.t1+r.t2;if(!sk.has(k)){sk.add(k);nd.push(r)}});
+      DEC.splice(0,DEC.length,...nd);
+     }
+     if(typeof GAMES!=='undefined'&&Array.isArray(d.GAMES)){
+      GAMES.splice(0,GAMES.length,...d.GAMES.map(g=>({s:g[0],h:g[1],a:g[2],b:g[3],ev:g[4]})));
+     }
+     if(typeof window.__7xDrawBrain==='function'&&document.getElementById('v-brain')?.classList.contains('on'))window.__7xDrawBrain();
     }
    }
    window.dispatchEvent(new CustomEvent('7x-hydrated'));
@@ -186,19 +192,23 @@ const EXTRA = `<style>
 #bhist .bh p{margin:3px 0 0;color:#c9ccd6;line-height:1.4}
 #pick .bt{font:700 10.5px Inter;color:var(--mut);margin-right:6px;font-variant-numeric:tabular-nums}
 #fxr .fxt{font-variant-numeric:tabular-nums}#fxr .fxt b{color:#fff;font-weight:700}#fxr .fxt em{font-style:normal;color:var(--gr);margin-left:4px}@keyframes fxpop{0%{transform:scale(.92);background:rgba(63,216,255,.25)}60%{transform:scale(1.03)}100%{transform:none}}#fxr .fxpop{animation:fxpop .6s ease-out}#lvroom .pn .ni,#lvroom .pn .ini{display:inline-flex;align-items:center;justify-content:center;font:800 11px Inter;color:#fff;background:linear-gradient(135deg,#2a3142,#171b25);text-transform:uppercase}#lvroom .pn img{object-fit:cover}#lvroom tr.dead .pn img,#lvroom tr.dead .pn .ni{filter:grayscale(1);opacity:.35}#lvroom tr.dead td{opacity:.55}#lvroom .stream iframe.lvp{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:inherit;z-index:5}#ntp{position:fixed;top:70px;right:80px;width:340px;max-height:60vh;overflow:auto;background:#12151c;border:1px solid #262c38;border-radius:12px;box-shadow:0 12px 40px #000a;z-index:99;padding:6px;font:13px Inter}#ntp .n{padding:10px;border-radius:8px}#ntp .n:hover{background:#1a1f29}#ntp .n b{display:block;color:#fff}#ntp .n p{margin:3px 0;color:#aab}#ntp .n small{color:#667}#ntp .e{padding:18px;color:#889;text-align:center}#lvpw{position:fixed;z-index:60;border-radius:14px;overflow:hidden;background:#000;display:none}#lvpw iframe{width:100%;height:100%;border:0;display:block}#lvpw button{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:8px;border:0;background:#000b;color:#fff;cursor:pointer;font:700 13px Inter}</style><script>
-/* Fixers: rank 1-10 de carteiras por lado e por mercado */
-try{(function(){const mk={};const old=fxShow;
+/* Fixers: rank 1-10 de carteiras por lado e por mercado (seletor de time lado a lado, largura cheia e 100% clicável) */
+try{(function(){const mk={},sdSel={};const old=fxShow;
  const draw=()=>{const x=FX.find(f=>f.id==fxSel);if(!x||!x.mtop||!x.mtop.length)return;
   const hs=[...fxr.querySelectorAll('.ph')].find(h=>h.textContent.trim().startsWith('Maiores carteiras'));
   if(hs){let n=hs;while(n){const nx=n.nextSibling;n.remove();n=nx}}
   const seen={},labs=x.mtop.map(m=>{seen[m.label]=(seen[m.label]||0)+1;return seen[m.label]>1?m.label+' ('+seen[m.label]+')':m.label});
   let i=mk[x.id]??0;if(i>=x.mtop.length)i=0;const m=x.mtop[i];
+  const sKey=x.id+':'+i;let si=sdSel[sKey]??0;if(si>=m.sides.length)si=0;
   const escF=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const side=s=>{const nm=escF(s.side=='A'?x.a:s.side=='B'?x.b:s.name),tot=s.top.reduce((a,h)=>a+h.usd,0);
-   return \`<div class="rkh \${escF(s.side)}"><i></i>\${nm}<small>\${us(tot)}</small></div>\`+(s.top.length?s.top.map((h,k)=>\`<div class="rki"><b>\${k+1}</b><span class="w">\${wl(h.wallet)}</span><span class="u \${s.side=='A'?'ca':'cb'}">\${us(h.usd)}</span></div>\`).join(''):'<div class="rkn">ninguém segura este lado</div>')};
+  const tabsHtml=m.sides.map((s,idx)=>{const nm=escF(s.side=='A'?x.a:s.side=='B'?x.b:s.name),tot=s.top.reduce((a,h)=>a+h.usd,0);
+   return \`<button type="button" class="rksb \${idx===si?'on':''} \${escF(s.side)}" data-s="\${idx}"><i></i><span class="rksn">\${nm}</span><b>\${us(tot)}</b></button>\`}).join('');
+  const curSide=m.sides[si]||m.sides[0];
+  const rowsHtml=curSide&&curSide.top.length?curSide.top.slice(0,10).map((h,k)=>\`<div class="rki"><b>\${k+1}</b><a class="w wl" href="https://polymarket.com/profile/\${escF(h.wallet)}" target="_blank" rel="noopener">\${escF(wsh(h.wallet))} ↗</a><span class="u \${curSide.side=='A'?'ca':'cb'}">\${us(h.usd)}</span></div>\`).join(''):'<div class="rkn">ninguém segura este lado</div>';
   const box=document.createElement('div');
-  box.innerHTML=\`<div class="ph" style="margin-top:8px">Maiores carteiras · top 30</div><div class="sm">\${x.wc} no jogo · posição atual em cada mercado</div><div class="rkf">\${labs.map((l,k)=>\`<button data-k="\${k}" class="\${k==i?'on':''}">\${escF(l)}</button>\`).join('')}</div>\`+m.sides.map(side).join('');
+  box.innerHTML=\`<div class="ph" style="margin-top:8px">Maiores carteiras · top 10</div><div class="sm">\${x.wc} no jogo · clique no time para alternar sem scroll</div><div class="rkf">\${labs.map((l,k)=>\`<button data-k="\${k}" class="\${k==i?'on':''}">\${escF(l)}</button>\`).join('')}</div><div class="rkside-tabs">\${tabsHtml}</div><div class="rklist">\${rowsHtml}</div>\`;
   box.querySelectorAll('.rkf button').forEach(b=>b.onclick=()=>{mk[x.id]=+b.dataset.k;draw()});
+  box.querySelectorAll('.rksb').forEach(b=>b.onclick=()=>{sdSel[sKey]=+b.dataset.s;draw()});
   fxr.append(...box.childNodes)};
  fxShow=function(){old.apply(this,arguments);draw()};fxShow();})()}catch(e){console.error(e)}
 /* Insiders: elite com coroa, sugestoes >=65% com motivos, >=80% no topo com destaque, tudo ao vivo */
@@ -225,7 +235,7 @@ drawIns=function(){const sv=new Set(ELITE0.map(w=>w.a));ist.add=ist.add.filter(w
  slist.querySelectorAll('[data-skip]').forEach(b=>b.onclick=()=>{ist.skip.push(b.dataset.skip);isave();drawIns()});
  elist.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{parent.postMessage({type:'7x-elite',op:'rm',a:b.dataset.rm},'*');ist.add=ist.add.filter(w=>w.a!=b.dataset.rm);{const i=ELITE0.findIndex(w=>w.a==b.dataset.rm);if(i>=0)ELITE0.splice(i,1)}isave();drawIns()});ist.add.forEach(w=>delete w.fresh)};
 const rn=slist.parentElement.querySelector('.rnote');if(rn)rn.textContent='Parecida = mesmo tamanho de aposta, winrate perto, mesmos campeonatos e mercados que uma elite (últimos 30 dias). O bot recalcula a cada ~2 min.';
-drawIns();setInterval(()=>{drawIns()},30000);
+drawIns();
 })()}catch(e){console.error(e)}
 /* Fixers: anel do indice com brilho e pulso ao vivo */
 try{(function(){const o=fxShow;fxShow=function(){o.apply(this,arguments);const x=FX.find(f=>f.id==fxSel),r=fxc.querySelector('.ring');if(r&&x){r.classList.toggle('lv',x.st=='live');const s=+(r.querySelector('b')?.textContent||0);r.style.setProperty('--rc',s>=50?'#ff2d55':s>=20?'#ffb347':'#8b90a0')}};fxShow()})()}catch(e){console.error(e)}
@@ -234,11 +244,42 @@ try{(function(){const hx=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleTi
 const ago=t=>{const m=Math.round((Date.now()-Date.parse(t))/6e4);return m<1?'agora':m<60?'há '+m+' min':'há '+Math.floor(m/60)+' h'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let box=document.getElementById('bhist');if(!box){box=document.createElement('div');box.id='bhist';stamp.after(box)}
+const shortLine=l=>{
+ let s=String(l||'').trim();
+ if(!s||/^Contexto do evento:/i.test(s))return '';
+ s=s.replace(/Amostra abaixo de três mapas para pelo menos um dos times\\.?/gi,'').replace(/O histórico recebe menos peso à medida que avançam os rounds\\.?/gi,'').replace(/Sem telemetria recente de jogadores suficiente para uma entrada ao vivo\\.?/gi,'Sem placar/jogadores ao vivo na CitoAPI.').replace(/\\s+/g,' ').trim();
+ return s.length>115?s.slice(0,112)+'…':s;
+};
 let cur=null;function draw(){if(typeof selK=='undefined'||!selK)return;const k=selK,H=(MIND.hist||[]).filter(r=>pk2(r.t1,r.t2)==k);
- box.innerHTML=H.length?'<div class="bhh"><span class="ldot"></span>O que o bot falou · '+H.length+' análises</div>'+H.map(r=>'<div class="bh"><span class="t">'+hx(r.at)+'<small>'+ago(r.at)+'</small></span><div><b style="color:'+((typeof COL!='undefined'&&COL[r.category])||'#fff')+'">'+esc((typeof NAME!='undefined'&&NAME[r.category])||r.category)+' · '+esc(MODE[r.mode]||r.mode)+'</b>'+(r.lines||[]).slice(0,4).map(l=>'<p>'+esc(l)+'</p>').join('')+'</div></div>').join(''):'<div class="bhh">Sem falas registradas nas últimas 12 h.</div>';
+ // Agrupa leituras repetidas consecutivas (mesma categoria + modo) e limpa textão
+ const grp=[];
+ for(const r of H){
+  const lines=[...new Set((r.lines||[]).map(shortLine).filter(Boolean))].slice(0,2);
+  const sig=r.category+'|'+r.mode+'|'+(lines[0]||'');
+  const prev=grp[grp.length-1];
+  if(prev&&prev.sig===sig){prev.cnt++;}
+  else{grp.push({r,lines,sig,cnt:1});}
+ }
+ // Deduplica e encurta também a lista de evidências principal (sem repetir frases)
+ try{
+  const evBox=document.getElementById('ev')||document.querySelector('#v-brain .ev');
+  if(evBox){
+   const seenEv=new Set();
+   evBox.querySelectorAll('.evr, .item, li, div').forEach(el=>{
+    if(el.children.length>3)return;
+    const t=(el.textContent||'').trim();
+    if(/^Contexto do evento:/i.test(t)){el.style.display='none';return}
+    if(t.length>25){if(seenEv.has(t))el.style.display='none';else seenEv.add(t)}
+   });
+  }
+ }catch(_){}
+ box.innerHTML=grp.length?'<div class="bhh"><span class="ldot"></span>Linha do tempo resumida · '+grp.length+' mudança(s) <small style="color:var(--mut);font-weight:500">('+H.length+' leituras)</small></div>'+grp.slice(0,10).map(g=>{
+  const r=g.r,col=(typeof COL!='undefined'&&COL[r.category])||'#fff',nm=(typeof NAME!='undefined'&&NAME[r.category])||r.category,md=MODE[r.mode]||r.mode;
+  return '<div class="bh"><span class="t">'+hx(r.at)+'<small>'+ago(r.at)+'</small></span><div><b style="color:'+col+'">'+esc(nm)+' · '+esc(md)+(g.cnt>1?' <span style="background:rgba(255,255,255,.08);color:#cbd5e1;padding:1px 6px;border-radius:999px;font-size:10px;margin-left:4px">×'+g.cnt+'</span>':'')+'</b>'+g.lines.map(l=>'<p style="margin:2px 0;color:#cbd5e1;font-size:12px">'+esc(l)+'</p>').join('')+'</div></div>';
+ }).join(''):'<div class="bhh">Sem leituras registradas ainda.</div>';
  const d0=DEC.find(r=>pk2(r.t1,r.t2)==k);const ds=d0?decsFor(d0.t1,d0.t2):[];pick.querySelectorAll('button').forEach((b,i)=>{if(ds[i]&&ds[i].at&&!b.querySelector('.bt')){const s=document.createElement('span');s.className='bt';s.textContent=hx(ds[i].at);b.prepend(s)}})}
 if(typeof buildST=='function'){const b1=buildST;buildST=function(a,b,ds){const r=b1(a,b,ds);const T=(ds||[]).map(d=>Date.parse(d.at||'')).filter(Boolean);if(r&&r.steps&&T.length){const t=hx(Math.max(...T)).slice(0,5);r.steps.forEach(st=>{if(st.st!='wait')st.val=(st.val||'')+' · '+t})}return r}}
-const o=showMatch;showMatch=function(a,b){cur=[a,b];const r=o.apply(this,arguments);draw();return r};setInterval(draw,20000);
+const o=showMatch;showMatch=function(a,b){cur=[a,b];const r=o.apply(this,arguments);draw();return r};addEventListener('7x-hydrated',()=>{try{if(document.getElementById('v-brain')?.classList.contains('on'))draw()}catch(_){}});
 })()}catch(e){console.error(e)}
 (function(){
 /* Janela pequena: a tela inteira encolhe proporcionalmente (mesmo layout, tudo visível). */
@@ -250,18 +291,68 @@ try{if(typeof buildST==='function'){const o0=buildST;buildST=function(a,b,ds){co
 /* Cérebro: filtro Ao vivo / Pré-jogo / Fix com dados reais do bot (modo da decisão + quadro do Fix). */
 try{if(typeof NAME!=='undefined'){NAME.fora_da_fase='Fora da fase';const fn=document.getElementById('fun');if(fn&&typeof GL!=='undefined'&&GL.length)fn.innerHTML=GL.map(([c,n])=>\`<div class="fr"><div>\${NAME[c]||c}<div class="bar"><i style="width:\${Math.max(3,Math.sqrt(n/GMAX)*100)}%;background:\${COL[c]||'#8b90a0'};box-shadow:0 0 8px \${COL[c]||'#8b90a0'}"></i></div></div><b>\${n.toLocaleString('pt-BR')}</b></div>\`).join('')}}catch(e){}
 try{const fd=document.getElementById('feed');if(fd&&typeof GAMES!=='undefined'){
- const FK=new Set((typeof FX!=='undefined'?FX:[]).filter(x=>x.st!=='finished').map(x=>pk2(x.a,x.b)));
- const modeOf=(g,m)=>decsFor(g.a,g.b).filter(r=>r.mode==m);
- const T={all:{l:'Todas',f:()=>true},live:{l:'Ao vivo',m:'live',f:g=>g.s=='live'},pre:{l:'Pré-jogo',m:'pre_match',f:g=>g.s!='live'&&g.s!='ended'},fix:{l:'Fix',m:'fix',f:g=>FK.has(pk2(g.a,g.b))||modeOf(g,'fix').length>0}};
- const ALL=GAMES;let cur='all';
- const tabs=document.createElement('div');tabs.className='bftabs';fd.parentNode.insertBefore(tabs,fd);
- const draw=()=>{tabs.innerHTML=Object.entries(T).map(([k,t])=>\`<button data-k="\${k}" class="\${k==cur?'on':''}">\${t.l}<b>\${(k=='all'?GAMES:ALL).filter(t.f).length}</b></button>\`).join('');
-  tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{cur=b.dataset.k;draw()});
-  const t=T[cur];let html;
-  if(cur=='all'){const lv=GAMES.filter(g=>g.s=='live'),up=GAMES.filter(g=>g.s!='live');html=\`<div class="fg lv">● AO VIVO</div>\${lv.map(row).join('')}<div class="fg">PRÓXIMAS</div>\${up.map(row).join('')}\`}
-  else{const L=(cur=='fix'?ALL:GAMES).filter(t.f);html=L.length?L.map(row).join(''):\`<div class="bfempty">Nenhuma partida \${t.l.toLowerCase()} no bot agora</div>\`}
-  fd.innerHTML=html;fd.querySelectorAll('.fd').forEach(f=>{f.classList.toggle('sel',f.dataset.k==selK);f.onclick=()=>{const w=t.m?decsFor(f.dataset.a,f.dataset.b).find(r=>r.mode==t.m):undefined;showMatch(f.dataset.a,f.dataset.b,w)}})};
- draw();}}catch(e){}
+ const dkB=ms=>new Date(ms-3*3600e3).toISOString().slice(0,10);
+ const fmtDH=ms=>{if(!isFinite(ms))return '';const d=new Date(ms-3*3600e3);return d.toISOString().slice(8,10)+'/'+d.toISOString().slice(5,7)+' '+d.toISOString().slice(11,16)};
+ const fmtD=k=>k?k.slice(8,10)+'/'+k.slice(5,7):'';
+ const lastTs=g=>{const ds=decsFor(g.a,g.b).map(r=>Date.parse(r.at||'')).filter(isFinite);return ds.length?Math.max(...ds):NaN};
+ const DKEYS=[['hoje','Hoje'],['ontem','Ontem'],['todas','Todas']];
+ let curDay='hoje',pickDay='all';
+ const dbar=document.createElement('div');dbar.className='bftabs bfdays';dbar.style.marginBottom='6px';
+ const dayBox=document.createElement('div');dayBox.className='bfdaypick';dayBox.style.cssText='display:none;margin-bottom:8px';
+ fd.parentNode.insertBefore(dbar,fd);fd.parentNode.insertBefore(dayBox,fd);
+ const rowWithDate=g=>{
+  const ts=lastTs(g);
+  const dtStr=isFinite(ts)?fmtDH(ts):(g.h?fmtD(dkB(Date.now()))+' '+g.h:'');
+  let h=row(g);
+  if(dtStr){
+   h=h.replace(new RegExp('<div class="ft">[\\s\\S]*?<\\/div>'),()=>g.s==='live'?\`<div class="ft" style="line-height:1.15"><b style="color:#ff2d55">● LIVE</b><br><small style="font-size:9.5px;color:var(--mut)">\${dtStr}</small></div>\`:\`<div class="ft" style="line-height:1.15;font-size:10px">\${dtStr.replace(' ','<br>')}</div>\`);
+  }
+  return h;
+ };
+ const draw=()=>{
+  const now=Date.now(),td=dkB(now),yd=dkB(now-864e5);
+  const gk=new Set(GAMES.map(g=>pk2(g.a,g.b)));
+  const ended=[],ek=new Set();
+  (typeof DEC!=='undefined'?DEC:[]).forEach(r=>{const k=pk2(r.t1,r.t2);if(!gk.has(k)&&!ek.has(k)){ek.add(k);ended.push({s:'ended',h:'',a:r.t1,b:r.t2,ev:(r.details&&r.details.event)||''})}});
+  const allItems=[...GAMES,...ended].map(g=>{
+   const ts=lastTs(g);
+   const dk=isFinite(ts)?dkB(ts):(g.s==='live'?td:'');
+   return {...g,_ts:isFinite(ts)?ts:(g.s==='live'?now:0),_dk:dk};
+  });
+  dbar.innerHTML=DKEYS.map(([k,l])=>\`<button data-d="\${k}" class="\${k==curDay?'on':''}">\${l}</button>\`).join('');
+  dbar.querySelectorAll('button').forEach(b=>b.onclick=()=>{curDay=b.dataset.d;if(curDay!=='todas')pickDay='all';draw()});
+
+  let html='',cntTxt='';
+  if(curDay==='hoje'){
+   dayBox.style.display='none';
+   const lv=allItems.filter(g=>g.s==='live').sort((a,b)=>b._ts-a._ts);
+   const en=allItems.filter(g=>g.s==='ended'&&g._dk===td).sort((a,b)=>b._ts-a._ts);
+   cntTxt=lv.length+' ao vivo · '+en.length+' encerradas hoje';
+   html=(lv.length?\`<div class="fg lv">● AO VIVO</div>\${lv.map(rowWithDate).join('')}\`:'')+(en.length?\`<div class="fg">ENCERRADAS HOJE</div>\${en.map(rowWithDate).join('')}\`:'')||'<div class="bfempty">Nenhuma partida ao vivo ou encerrada hoje ainda</div>';
+  }else if(curDay==='ontem'){
+   dayBox.style.display='none';
+   const enY=allItems.filter(g=>g.s!=='live'&&g._dk===yd).sort((a,b)=>b._ts-a._ts);
+   cntTxt=enY.length+' encerradas ontem ('+fmtD(yd)+')';
+   html=enY.length?\`<div class="fg">ENCERRADAS ONTEM · \${fmtD(yd)}</div>\${enY.map(rowWithDate).join('')}\`:'<div class="bfempty">Nenhuma análise encerrada ontem</div>';
+  }else{
+   const days=[...new Set(allItems.map(g=>g._dk).filter(Boolean))].sort().reverse();
+   dayBox.style.display='block';
+   dayBox.innerHTML=\`<select id="bf-day-sel" style="width:100%;background:#111520;color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:6px 10px;font:600 12px Inter;cursor:pointer"><option value="all" \${pickDay==='all'?'selected':''}>Todos os dias (\${allItems.filter(g=>g.s==='live'||g._ts>0).length})</option>\${days.map(k=>\`<option value="\${k}" \${pickDay===k?'selected':''}>\${fmtD(k)}\${k===td?' (Hoje)':k===yd?' (Ontem)':''}</option>\`).join('')}</select>\`;
+   const sel=document.getElementById('bf-day-sel');
+   if(sel)sel.onchange=()=>{pickDay=sel.value;draw()};
+   const vis=allItems.filter(g=>(g.s==='live'||g._ts>0)&&(pickDay==='all'||g._dk===pickDay));
+   const lv=vis.filter(g=>g.s==='live').sort((a,b)=>b._ts-a._ts);
+   const en=vis.filter(g=>g.s!=='live').sort((a,b)=>b._ts-a._ts);
+   cntTxt=vis.length+' análises'+(pickDay==='all'?' · todos os dias':' · '+fmtD(pickDay));
+   html=(lv.length?\`<div class="fg lv">● AO VIVO</div>\${lv.map(rowWithDate).join('')}\`:'')+(en.length?\`<div class="fg">HISTÓRICO POR DATA</div>\${en.map(rowWithDate).join('')}\`:'')||'<div class="bfempty">Nenhuma análise neste filtro</div>';
+  }
+  if(typeof hcount!=='undefined'&&hcount)hcount.textContent=cntTxt;
+  const fSc=fd.scrollTop;
+  fd.innerHTML=html;fd.querySelectorAll('.fd').forEach(f=>{f.classList.toggle('sel',f.dataset.k==selK);f.onclick=()=>{showMatch(f.dataset.a,f.dataset.b)}});
+  fd.scrollTop=fSc;
+ };
+ window.__7xDrawBrain=draw;
+ draw();addEventListener('7x-hydrated',()=>{try{if(document.getElementById('v-brain')?.classList.contains('on'))draw()}catch(_){}});}}catch(e){}
 const bar=document.querySelector('.lvbar'),tl=document.getElementById('lvtours');
 if(bar&&tl){bar.appendChild(tl);
  const b=document.createElement('button');b.className='lvfb';b.type='button';
@@ -280,7 +371,7 @@ if(bell){const N=window.__7xNotes||[];const dot=bell.querySelector('.dot,i,span'
   p.innerHTML=N.length?N.map(n=>'<div class="n"><b>'+esc(n.t)+'</b>'+(n.b?'<p>'+esc(n.b)+'</p>':'')+'<small>'+(n.at?new Date(n.at).toLocaleString('pt-BR'):'')+'</small></div>').join(''):'<div class="e">Sem avisos por enquanto.</div>';
   document.body.appendChild(p)});
  document.addEventListener('click',e=>{const p=document.getElementById('ntp');if(p&&!p.contains(e.target))p.remove()});}
-const rf=[...document.querySelectorAll('.top .ib')][0];if(rf&&rf!==bell)rf.addEventListener('click',()=>parent.postMessage({type:'7x-refresh'},'*'));
+const rf=[...document.querySelectorAll('.top .ib')][0];if(rf&&rf!==bell){rf.style.cursor='pointer';rf.title='Atualizar todos os dados agora';rf.addEventListener('click',e=>{e.stopPropagation();rf.classList.add('spin');window.__7xLastLvSig=window.__7xLastFixSig=window.__7xLastResSig=window.__7xLastMindSig=window.__7xLastInsSig='';parent.postMessage({type:'7x-refresh'},'*');setTimeout(()=>rf.classList.remove('spin'),900)})}
 if(bell){const p=document.createElement('div');p.className='ib pin';p.title='Fixar no topo (fica por cima de qualquer janela)';
  p.innerHTML='<svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></svg>';
  bell.parentNode.insertBefore(p,bell);
@@ -434,7 +525,7 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
     .map(m => ({ ...m, t: new Date(m.at).getTime() }));
 
   /* --- 1. ABA RESULTADOS: filtros Todas / Abertas / Win / Loss / Sold --- */
-  let resFilter = 'all';
+  let resFilter = 'closed';
   try {
     const tblPanel = document.querySelector('#v-res #bets')?.closest('.panel');
     if (tblPanel && !document.getElementById('res-fbar') && typeof OPEN !== 'undefined' && typeof RES !== 'undefined') {
@@ -448,14 +539,14 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
           ...RES.slice().reverse().map(r => ({ ...r, kind: r.k === 'venda' ? 'sold' : (r.p > 0 ? 'win' : 'loss') }))
         ];
         const cnt = {
-          all: allRows.length,
+          closed: allRows.filter(r => r.kind !== 'open').length,
           open: allRows.filter(r => r.kind === 'open').length,
           win: allRows.filter(r => r.kind === 'win').length,
           loss: allRows.filter(r => r.kind === 'loss').length,
           sold: allRows.filter(r => r.kind === 'sold').length,
         };
         const defs = [
-          ['all', \`Todas (\${cnt.all})\`],
+          ['closed', \`Fechadas (\${cnt.closed})\`],
           ['open', \`Abertas (\${cnt.open})\`],
           ['win', \`Win (\${cnt.win})\`],
           ['loss', \`Loss (\${cnt.loss})\`],
@@ -463,7 +554,7 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
         ];
         bar.innerHTML = defs.map(([k, lb]) => \`<button data-rf="\${k}" class="\${resFilter === k ? 'on' : ''}">\${lb}</button>\`).join('');
         bar.querySelectorAll('button').forEach(b => b.onclick = () => { resFilter = b.dataset.rf; paintResTable(); });
-        const list = resFilter === 'all' ? allRows : allRows.filter(r => r.kind === resFilter);
+        const list = resFilter === 'closed' ? allRows.filter(r => r.kind !== 'open') : allRows.filter(r => r.kind === resFilter);
         const tbody = document.getElementById('bets');
         if (!tbody) return;
         tbody.innerHTML = list.length ? list.map(r => {
@@ -576,10 +667,10 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
       }
     }
 
-    let walletsHtml = '<div class="note">Carregando Top 30 carteiras por mercado…</div>';
+    let walletsHtml = '<div class="note">Carregando Top 10 carteiras por mercado…</div>';
     if (activeFinData.loaded) {
       if (!mkts.length) {
-        const flat = Array.isArray(det.topWallets) ? det.topWallets.slice(0, 30) : (fxMatch && Array.isArray(fxMatch.top) ? fxMatch.top.slice(0, 30) : []);
+        const flat = Array.isArray(det.topWallets) ? det.topWallets.slice(0, 10) : (fxMatch && Array.isArray(fxMatch.top) ? fxMatch.top.slice(0, 10) : []);
         if (flat.length) {
           walletsHtml = flat.map((w, idx) => \`<div class="fd-wrow"><span style="color:var(--mut);width:22px">\${idx + 1}.</span><a href="https://polymarket.com/profile/\${esc(w.wallet)}" target="_blank">\${esc(w.alias || shortW(w.wallet))}</a><b style="color:#3fd8ff">\${usdFmt(w.usd)}</b></div>\`).join('');
         } else {
@@ -591,7 +682,7 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
         const curM = mkts[activeFinMkt];
         walletsHtml = \`<div class="fd-mkts">\${mkts.map((x, k) => \`<button data-fm="\${k}" class="\${k === activeFinMkt ? 'on' : ''}">\${esc(x.label)}</button>\`).join('')}</div>\` +
           \`<div class="fd-sides">\${curM.sides.map((sd, si) => \`<div><div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;color:\${si === 0 ? '#ff9f43' : '#3fd8ff'}"><span>\${esc(sd.name)}</span><span>\${usdFmt(sd.usd)}</span></div>\` +
-          (sd.top.length ? sd.top.map((w, idx) => \`<div class="fd-wrow"><span style="color:var(--mut);width:20px">\${idx + 1}.</span><a href="https://polymarket.com/profile/\${esc(w.wallet)}" target="_blank">\${esc(w.alias || shortW(w.wallet))}</a><b style="color:\${si === 0 ? '#ff9f43' : '#3fd8ff'}">\${usdFmt(w.usd)}</b></div>\`).join('') : '<div class="note">Sem carteiras</div>') +
+          (sd.top.length ? sd.top.slice(0, 10).map((w, idx) => \`<div class="fd-wrow"><span style="color:var(--mut);width:20px">\${idx + 1}.</span><a href="https://polymarket.com/profile/\${esc(w.wallet)}" target="_blank">\${esc(w.alias || shortW(w.wallet))}</a><b style="color:\${si === 0 ? '#ff9f43' : '#3fd8ff'}">\${usdFmt(w.usd)}</b></div>\`).join('') : '<div class="note">Sem carteiras</div>') +
           \`</div>\`).join('')}</div>\`;
       }
     }
@@ -628,7 +719,7 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
       </div>
       <div class="panel" style="padding:14px 16px;margin-bottom:14px"><div class="ph" style="padding:0 0 8px">Mapas da partida</div>\${mapsHtml}</div>
       <div class="fd-grid">
-        <div class="panel" style="padding:14px 16px"><div class="ph" style="padding:0 0 6px">Maiores carteiras por mercado · Top 30</div>\${walletsHtml}</div>
+        <div class="panel" style="padding:14px 16px"><div class="ph" style="padding:0 0 6px">Maiores carteiras por mercado · Top 10</div>\${walletsHtml}</div>
         <div class="panel" style="padding:14px 16px"><div class="ph" style="padding:0 0 6px">Análise do Cérebro · Antes & Depois</div>\${brainHtml}</div>
       </div>
     \`;
@@ -785,7 +876,7 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
     .tm-sorts button.on{background:#ff2d55;border-color:#ff2d55;color:#fff}
     .tm-wrap{overflow-x:auto;border-radius:14px;border:1px solid rgba(255,255,255,.09);background:#0c0f17}
     .tm-tbl{width:100%;border-collapse:collapse;font-size:13px}
-    .tm-tbl th{padding:11px 10px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08);border-right:1px solid rgba(255,255,255,.05);background:rgba(255,255,255,.025);font-weight:700;color:#e2e8f0}
+    .tm-tbl th[data-col]{cursor:pointer;user-select:none;transition:.15s}.tm-tbl th[data-col]:hover{background:rgba(255,45,85,.12);color:#fff}.tm-tbl th[data-col].on{background:rgba(255,45,85,.2);color:#fff;box-shadow:inset 0 -2px 0 #ff2d55}.tm-tbl th{padding:11px 10px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08);border-right:1px solid rgba(255,255,255,.05);background:rgba(255,255,255,.025);font-weight:700;color:#e2e8f0}
     .tm-tbl th:first-child{text-align:left;padding-left:16px;min-width:210px}
     .tm-tbl th small{display:block;font-size:11px;font-weight:500;color:var(--mut);margin-top:2px}
     .tm-tbl tr.subh th{padding:6px 10px;font-size:11px;color:var(--mut);font-weight:600;letter-spacing:.6px;background:rgba(255,255,255,.015)}
@@ -867,7 +958,7 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
   let rows = seedTeamsFromApp();
   let loaded = true;
   let q = '';
-  let sortBy = 'vrs';
+  let sortBy = 'vrs', sortDir = -1;
   let selTeam = null;
   let simStake = 20;
 
@@ -955,12 +1046,12 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
             <thead>
               <tr>
                 <th rowspan="2">Team · VRS</th>
-                <th>Super Favorito<small>1.00 – 1.20</small></th>
-                <th>Favorito<small>1.21 – 1.69</small></th>
-                <th>Coinflip<small>1.70 – 1.99</small></th>
-                <th>Underdog<small>2.00 – 2.99</small></th>
-                <th>Super Underdog<small>3.00+</small></th>
-                <th>Perf vs. Odd<small>Cede mapa (+1.5)</small></th>
+                <th data-col="sf" title="Ordenar por Super Favorito">Super Favorito<small>1.00 – 1.20</small></th>
+                <th data-col="fav" title="Ordenar por Favorito">Favorito<small>1.21 – 1.69</small></th>
+                <th data-col="cf" title="Ordenar por Coinflip">Coinflip<small>1.70 – 1.99</small></th>
+                <th data-col="ud" title="Ordenar por Underdog">Underdog<small>2.00 – 2.99</small></th>
+                <th data-col="sud" title="Ordenar por Super Underdog">Super Underdog<small>3.00+</small></th>
+                <th data-col="perf" title="Ordenar por Perf vs. Odd">Perf vs. Odd<small>Cede mapa (+1.5)</small></th>
               </tr>
               <tr class="subh">
                 <th>W - L</th><th>W - L</th><th>W - L</th><th>W - L</th><th>W - L</th><th>Saldo / +1.5</th>
@@ -976,10 +1067,17 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
 
     document.getElementById('tm-q').oninput = e => { q = e.target.value.trim().toLowerCase(); paintTeams(); };
     document.getElementById('tm-reload').onclick = () => { loaded = false; paintTeams(); parent.postMessage({ type: '7x-teams-req' }, '*'); };
+    const syncTh = () => document.querySelectorAll('#v-teams th[data-col]').forEach(th => th.classList.toggle('on', th.dataset.col === sortBy));
     document.querySelectorAll('#tm-sorts button').forEach(b => b.onclick = () => {
-      sortBy = b.dataset.s;
+      sortBy = b.dataset.s; sortDir = -1;
       document.querySelectorAll('#tm-sorts button').forEach(x => x.classList.toggle('on', x === b));
-      paintTeams();
+      syncTh(); paintTeams();
+    });
+    document.querySelectorAll('#v-teams th[data-col]').forEach(th => th.onclick = () => {
+      const c = th.dataset.col;
+      if (sortBy === c) sortDir = -sortDir; else { sortBy = c; sortDir = -1; }
+      document.querySelectorAll('#tm-sorts button').forEach(x => x.classList.toggle('on', x.dataset.s === sortBy));
+      syncTh(); paintTeams();
     });
   }
 
@@ -1127,7 +1225,17 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
     if (sortBy === 'vrs') list.sort((a, b) => vrsOf(a) - vrsOf(b) || Number(b.total_games || 0) - Number(a.total_games || 0));
     else if (sortBy === 'az') list.sort((a, b) => String(a.team_name || '').localeCompare(String(b.team_name || ''), 'pt-BR'));
     else if (sortBy === 'games') list.sort((a, b) => Number(b.total_games || 0) - Number(a.total_games || 0));
-    else if (sortBy === 'perf') list.sort((a, b) => Number(b.perf_vs_odd || 0) - Number(a.perf_vs_odd || 0));
+    else if (sortBy === 'perf') list.sort((a, b) => sortDir * (Number(a.perf_vs_odd || 0) - Number(b.perf_vs_odd || 0)));
+    else if (['sf', 'fav', 'cf', 'ud', 'sud'].includes(sortBy)) {
+      const wk = sortBy + '_w', lk = sortBy + '_l';
+      list.sort((a, b) => {
+        const aw = Number(a[wk] || 0), al = Number(a[lk] || 0), an = aw + al;
+        const bw = Number(b[wk] || 0), bl = Number(b[lk] || 0), bn = bw + bl;
+        if ((an > 0) !== (bn > 0)) return bn > 0 ? 1 : -1;
+        const ar = an ? aw / an : -1, br = bn ? bw / bn : -1;
+        return sortDir * ((ar - br) || ((aw - al) - (bw - bl)) || (an - bn));
+      });
+    }
     else if (sortBy === 'choker') list.sort((a, b) => Number(b.fav_drop_pct || 0) - Number(a.fav_drop_pct || 0) || Number(a.perf_vs_odd || 0) - Number(b.perf_vs_odd || 0));
 
     if (!list.length) {
@@ -1168,7 +1276,534 @@ setInterval(()=>{const lv=document.getElementById('v-live');if(lv&&lv.classList.
       paintTeams();
     }
   });
-})()}catch(e){console.error('v39',e)}</script>`;
+})()}catch(e){console.error('v39',e)}</script>
+<script>try{(function(){
+/* === v2.0.56: Aba DeepWeb + Cards vermelhos DeepWeb Suspeito no Ao Vivo === */
+  const st = document.createElement('style');
+  st.textContent = \`
+    .dw-nav-bd{background:#ff1e4d;color:#fff;font:800 9.5px JetBrains Mono,monospace;padding:2px 6px;border-radius:999px;margin-left:auto;box-shadow:0 0 10px rgba(255,30,77,.6)}
+    .dw-card-live{background:linear-gradient(135deg,rgba(255,20,60,.22),rgba(40,6,14,.92))!important;border:1px solid rgba(255,35,75,.78)!important;box-shadow:0 0 18px rgba(255,30,70,.22)!important;position:relative;cursor:pointer;transition:.15s}
+    .dw-card-live:hover{border-color:#ff4d70!important;box-shadow:0 0 24px rgba(255,30,70,.4)!important;transform:translateY(-1px)}
+    .dw-ribbon{display:inline-flex;align-items:center;gap:6px;background:rgba(255,25,65,.28);border:1px solid #ff2d55;color:#ffd2dc;font:800 10px JetBrains Mono,monospace;padding:2px 8px;border-radius:999px;letter-spacing:.5px}
+    .dw-ag-row{background:linear-gradient(90deg,rgba(255,25,65,.18),rgba(20,8,12,.75))!important;border:1px solid rgba(255,35,75,.65)!important;border-radius:10px;margin-top:6px;cursor:pointer}
+    .dw-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+    .dw-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+    @media(max-width:960px){.dw-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .dw-kpi{background:#0d1018;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px}
+    .dw-kpi small{display:block;color:var(--mut);font-size:11px;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px}
+    .dw-kpi b{font:800 20px JetBrains Mono,monospace;color:#fff}
+    .dw-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    .dw-pills button{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:var(--mut);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;transition:.15s}
+    .dw-pills button:hover{color:#fff;border-color:rgba(255,255,255,.25)}
+    .dw-pills button.on{background:#ff1e4d;border-color:#ff1e4d;color:#fff;box-shadow:0 0 12px rgba(255,30,77,.35)}
+    .dw-grid{display:grid;grid-template-columns:360px 1fr;gap:14px;align-items:start}
+    @media(max-width:1020px){.dw-grid{grid-template-columns:1fr}}
+    .dw-list{display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto;padding-right:4px}
+    .dw-item{background:#0d1018;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:11px 12px;cursor:pointer;transition:.15s}
+    .dw-item.susp{background:linear-gradient(135deg,rgba(255,25,65,.18),#11090d);border-color:rgba(255,45,85,.6)}
+    .dw-item.sel{border-color:#ff2d55;box-shadow:0 0 0 1px #ff2d55}
+    .dw-score{display:inline-flex;align-items:center;justify-content:center;min-width:40px;padding:2px 8px;border-radius:999px;font:800 12px JetBrains Mono,monospace}
+    .dw-score.hi{background:rgba(255,30,77,.25);color:#ff5c7c;border:1px solid rgba(255,45,85,.7)}
+    .dw-score.md{background:rgba(255,159,67,.2);color:#ffb366;border:1px solid rgba(255,159,67,.5)}
+    .dw-score.lo{background:rgba(255,255,255,.07);color:#94a3b8;border:1px solid rgba(255,255,255,.12)}
+    .dw-panel{background:#0c0f17;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:16px}
+    .dw-wcard{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);margin-bottom:6px}
+    .dw-wcard a{color:#7dd3fc;font:700 12.5px JetBrains Mono,monospace;text-decoration:none}
+    .dw-wcard a:hover{text-decoration:underline;color:#38bdf8}
+    .dw-tag{display:inline-block;padding:2px 7px;border-radius:999px;font:700 10.5px JetBrains Mono,monospace;margin-right:4px}
+    .dw-tag.red{background:rgba(255,45,85,.2);color:#ff6b8a;border:1px solid rgba(255,45,85,.45)}
+    .dw-tag.grn{background:rgba(46,229,157,.18);color:#2ee59d;border:1px solid rgba(46,229,157,.4)}
+    .dw-tag.cyn{background:rgba(56,189,248,.18);color:#38bdf8;border:1px solid rgba(56,189,248,.4)}
+    .dw-tag.amb{background:rgba(255,159,67,.18);color:#ffb366;border:1px solid rgba(255,159,67,.4)}
+    .dw-tag.mut{background:rgba(148,163,184,.12);color:#94a3b8;border:1px solid rgba(148,163,184,.25)}
+    .dw-chart{width:100%;height:230px;display:block;border-radius:12px;background:radial-gradient(circle at 50% 0%,rgba(255,30,77,.09),#090c14 70%);border:1px solid rgba(255,255,255,.08)}
+    .dw-tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
+    .dw-tbl th{text-align:left;padding:8px 10px;color:var(--mut);font-size:11px;text-transform:uppercase;border-bottom:1px solid rgba(255,255,255,.08)}
+    .dw-tbl td{padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:middle}
+  \`;
+  document.head.appendChild(st);
+
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const usd = n => 'US$ ' + Math.round(Number(n) || 0).toLocaleString('pt-BR');
+  const pnlFmt = n => (Number(n) >= 0 ? '+' : '−') + 'US$ ' + Math.abs(Number(n) || 0).toFixed(2).replace('.', ',');
+  const hmBr = iso => { try { return new Date(Date.parse(iso) - 3*3600e3).toISOString().slice(11, 19); } catch (_) { return '—'; } };
+  const dtBr = iso => { try { const d = new Date(Date.parse(iso) - 3*3600e3); return d.toISOString().slice(8,10)+'/'+d.toISOString().slice(5,7)+' '+d.toISOString().slice(11,16); } catch (_) { return '—'; } };
+  const dayBr = ms => new Date(ms - 3*3600e3).toISOString().slice(0, 10);
+
+  let dwData = { matches: [], bets: [], updated_at: null };
+  let dwTab = 'live'; // 'live' | 'bets'
+  let dwListFilter = 'all'; // 'all' | 'susp' | 'called'
+  let dwMktFilter = 'all'; // 'all' | 'series' | 'map1' | 'map2' | 'handicap'
+  let dwBetStatus = 'closed'; // 'closed' | 'open' | 'win' | 'loss'
+  let dwBetPeriod = '30d'; // 'hoje' | 'ontem' | '7d' | '30d'
+  let dwSelSlug = '';
+
+  // 1. Injeta botão "DeepWeb" na sidebar logo abaixo de Times (ou antes de Ajustes)
+  const navTeams = document.querySelector('.nav[data-v="teams"]') || document.querySelector('.nav[data-v="ins"]');
+  if (navTeams && !document.querySelector('.nav[data-v="deepweb"]')) {
+    const btn = document.createElement('div');
+    btn.className = 'nav';
+    btn.dataset.v = 'deepweb';
+    btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18M3 12h18"/></svg><span>DeepWeb</span><b class="dw-nav-bd" id="dw-bd" style="display:none">0</b>';
+    navTeams.after(btn);
+    btn.onclick = () => { if (typeof go === 'function') go('deepweb'); };
+  }
+
+  // 2. Injeta container #v-deepweb
+  const host = document.getElementById('v-teams')?.parentNode || document.getElementById('v-live')?.parentNode;
+  if (host && !document.getElementById('v-deepweb')) {
+    const sec = document.createElement('section');
+    sec.id = 'v-deepweb';
+    sec.className = 'view';
+    sec.innerHTML = '<div style="padding:20px 24px 48px;max-width:1420px;margin:0 auto" id="dw-root"></div>';
+    host.appendChild(sec);
+  }
+
+  // 3. Injeta cards vermelhos "DEEPWEB SUSPEITO" na aba Ao Vivo e Próximas
+  function injectLiveDeepweb() {
+    const matches = Array.isArray(dwData.matches) ? dwData.matches : [];
+    const suspCount = matches.filter(m => Number(m.score) >= 55).length;
+    const bd = document.getElementById('dw-bd');
+    if (bd) { bd.textContent = String(suspCount || matches.length); bd.style.display = (suspCount || matches.length) ? '' : 'none'; }
+
+    const lvlive = document.getElementById('lvlive');
+    const lvup = document.getElementById('lvup');
+    document.querySelectorAll('.dw-injected').forEach(el => el.remove());
+    if (!matches.length) return;
+
+    const liveDw = matches.filter(m => m.status === 'live');
+    const upDw = matches.filter(m => m.status !== 'live');
+
+    if (lvlive && liveDw.length) {
+      if (lvlive.style.display === 'none') lvlive.style.display = '';
+      const h1 = document.getElementById('lvh1');
+      if (h1 && h1.style.display === 'none') h1.style.display = '';
+      liveDw.forEach(m => {
+        const isSusp = Number(m.score) >= 55;
+        const card = document.createElement('div');
+        card.className = 'panel lc dw-injected' + (isSusp ? ' dw-card-live' : '');
+        card.innerHTML = \`
+          <div class="tp">
+            \${isSusp ? \`<span class="dw-ribbon">☠ DEEPWEB SUSPEITO · \${Math.round(m.score)}%</span>\` : '<span class="chip" style="padding:2px 8px;background:rgba(255,45,85,.15);color:#ff7d95">DEEPWEB · SEM CITO</span>'}
+            <span>\${esc(m.tournament || 'Polymarket CS2')}</span>
+          </div>
+          <div class="mt">
+            <div class="tm"><span class="lvini" style="width:24px;height:24px">\${esc((m.team_a||'?').slice(0,2).toUpperCase())}</span><span>\${esc(m.team_a)}</span></div>
+            <div class="sr" style="font-size:13px;color:#ff5c7c">\${m.odd_a ? Number(m.odd_a).toFixed(2) : '—'}<span style="color:var(--mut)"> × </span>\${m.odd_b ? Number(m.odd_b).toFixed(2) : '—'}<small>POLYMARKET</small></div>
+            <div class="tm"><span class="lvini" style="width:24px;height:24px">\${esc((m.team_b||'?').slice(0,2).toUpperCase())}</span><span>\${esc(m.team_b)}</span></div>
+          </div>
+          <div class="mp" style="justify-content:space-between;font-size:11.5px">
+            <span>Vol: <b style="color:#fff">\${usd(m.total_usd)}</b> · \${m.wallet_count||0} carteiras</span>
+            <span style="color:\${isSusp?'#ff6b8a':'var(--mut)'}">\${m.lead_side ? 'Pressão: ' + esc(m.lead_side === 'A' ? m.team_a : m.team_b) : 'Monitorando'}</span>
+          </div>\`;
+        card.onclick = () => { dwSelSlug = m.event_slug; dwTab = 'live'; if (typeof go === 'function') go('deepweb'); paintDeepweb(); };
+        lvlive.prepend(card);
+      });
+    }
+
+    if (lvup && upDw.length) {
+      const box = document.createElement('div');
+      box.className = 'day dw-injected';
+      box.innerHTML = \`<h4 style="color:#ff5c7c">☠ DeepWeb · Jogos só na Polymarket<small>\${upDw.length} jogo(s) fora da CitoAPI</small></h4>\` + upDw.map(m => {
+        const isSusp = Number(m.score) >= 55;
+        return \`<div class="ag \${isSusp?'dw-ag-row':''}" data-dw="\${esc(m.event_slug)}">
+          <div class="h">\${m.game_start ? dtBr(m.game_start).slice(6) : '—'}<small style="color:#ff5c7c">\${isSusp ? 'DEEPWEB ' + Math.round(m.score) + '%' : 'sem Cito'}</small></div>
+          <div class="t r"><span>\${esc(m.team_a)}</span></div><span class="vs">\${m.odd_a?Number(m.odd_a).toFixed(2):'—'}×\${m.odd_b?Number(m.odd_b).toFixed(2):'—'}</span><div class="t"><span>\${esc(m.team_b)}</span></div>
+          <div class="tr"><b>\${isSusp ? '☠ DEEPWEB SUSPEITO ' + Math.round(m.score) + '%' : 'Polymarket'}</b> \${usd(m.total_usd)}</div>
+        </div>\`;
+      }).join('');
+      box.querySelectorAll('[data-dw]').forEach(el => {
+        el.onclick = () => { dwSelSlug = el.dataset.dw; dwTab = 'live'; if (typeof go === 'function') go('deepweb'); paintDeepweb(); };
+      });
+      lvup.prepend(box);
+    }
+  }
+
+  function renderChart(bets) {
+    const closed = bets.filter(b => b.state !== 'open' && b.profit != null).slice().sort((a, b) => Date.parse(a.settled_at || a.opened_at) - Date.parse(b.settled_at || b.opened_at));
+    const W = 900, H = 220, pl = 64, pr = 20, pt = 20, pb = 30;
+    let cum = 0;
+    const pts = [{ x: 0, y: 0, lbl: 'Início', pnl: 0 }];
+    closed.forEach((b, i) => { cum += Number(b.profit || 0); pts.push({ x: i + 1, y: cum, lbl: (b.pick || b.fixture || '') + ' (' + pnlFmt(b.profit) + ')', pnl: cum }); });
+    const ys = pts.map(p => p.y), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), pad = Math.max(5, (hi - lo) * 0.18);
+    const y0 = lo - pad, y1 = hi + pad;
+    const X = i => pl + (pts.length > 1 ? (i / (pts.length - 1)) * (W - pl - pr) : (W - pl - pr) / 2);
+    const Y = v => pt + ((y1 - v) / (y1 - y0 || 1)) * (H - pt - pb);
+    const col = cum >= 0 ? '#2ee59d' : '#ff2d55';
+    const pathD = pts.map((p, i) => (i === 0 ? 'M' : 'L') + X(i).toFixed(1) + ',' + Y(p.y).toFixed(1)).join(' ');
+    const areaD = pathD + \` L\${X(pts.length - 1).toFixed(1)},\${Y(0).toFixed(1)} L\${X(0).toFixed(1)},\${Y(0).toFixed(1)} Z\`;
+    const grid = [y0, (y0 + y1) / 2, 0, y1].map(v => \`<line x1="\${pl}" x2="\${W - pr}" y1="\${Y(v).toFixed(1)}" y2="\${Y(v).toFixed(1)}" stroke="\${v === 0 ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.06)'}" stroke-dasharray="\${v === 0 ? '' : '4 4'}"/><text x="\${pl - 8}" y="\${(Y(v) + 4).toFixed(1)}" text-anchor="end" fill="#94a3b8" style="font:600 10px JetBrains Mono">\${(v >= 0 ? '+' : '-') + '$' + Math.abs(v).toFixed(0)}</text>\`).join('');
+    const dots = pts.slice(1).map((p, i) => \`<circle cx="\${X(i + 1).toFixed(1)}" cy="\${Y(p.y).toFixed(1)}" r="3.8" fill="\${col}" stroke="#090c14" stroke-width="1.5"><title>\${esc(p.lbl)}</title></circle>\`).join('');
+    return \`<svg class="dw-chart" viewBox="0 0 \${W} \${H}" preserveAspectRatio="none">
+      <defs><linearGradient id="dwg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="\${col}" stop-opacity=".32"/><stop offset="100%" stop-color="\${col}" stop-opacity="0"/></linearGradient></defs>
+      \${grid}
+      <path d="\${areaD}" fill="url(#dwg)"/>
+      <path d="\${pathD}" fill="none" stroke="\${col}" stroke-width="2.6" stroke-linejoin="round"/>
+      \${dots}
+    </svg>\`;
+  }
+
+  function paintDeepweb() {
+    const root = document.getElementById('dw-root');
+    if (!root) return;
+    const matches = Array.isArray(dwData.matches) ? dwData.matches : [];
+    const bets = Array.isArray(dwData.bets) ? dwData.bets : [];
+    const openBets = bets.filter(b => b.state === 'open');
+    const closedBets = bets.filter(b => b.state !== 'open');
+    const wins = closedBets.filter(b => b.state === 'win').length;
+    const totalPnl = closedBets.reduce((s, b) => s + Number(b.profit || 0), 0);
+    const roi = closedBets.length ? (totalPnl / (closedBets.length * 20) * 100) : 0;
+
+    let body = '';
+    if (dwTab === 'live') {
+      const filt = matches.filter(m => {
+        if (dwListFilter === 'susp') return Number(m.score) >= 55;
+        if (dwListFilter === 'called') return !!m.bot_called;
+        return true;
+      });
+      if (!dwSelSlug || !filt.some(m => m.event_slug === dwSelSlug)) dwSelSlug = filt[0]?.event_slug || '';
+      const sel = filt.find(m => m.event_slug === dwSelSlug) || null;
+
+      let detailHtml = '<div class="dw-panel" style="color:var(--mut);text-align:center;padding:40px">Nenhum jogo DeepWeb monitorado neste momento. Clique em Atualizar para buscar na Polymarket.</div>';
+      if (sel) {
+        const mkts = Array.isArray(sel.markets) ? sel.markets : [];
+        const mktFilterMatch = mk => {
+          const lb = String(mk.label || '').toLowerCase();
+          if (dwMktFilter === 'all') return true;
+          if (dwMktFilter === 'series') return mk.kind === 'series' || /série|moneyline|vencedor/i.test(lb) && !/mapa/i.test(lb);
+          if (dwMktFilter === 'map1') return /mapa 1|map 1/i.test(lb);
+          if (dwMktFilter === 'map2') return /mapa 2|map 2/i.test(lb);
+          if (dwMktFilter === 'handicap') return /handicap|spread|\\+1\\.5|-1\\.5/i.test(lb);
+          return true;
+        };
+        const visMkts = mkts.filter(mktFilterMatch);
+        const wallets = (Array.isArray(sel.wallets) ? sel.wallets : []).filter(w => dwMktFilter === 'all' || mktFilterMatch({ label: w.market, kind: w.kind }));
+        const reasons = Array.isArray(sel.reasons) ? sel.reasons : [];
+        const botBet = bets.find(b => b.event_slug === sel.event_slug);
+
+        detailHtml = \`<div class="dw-panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+            <div>
+              <span class="dw-ribbon">☠ DEEPWEB SUSPEITO · \${Math.round(sel.score)}%</span>
+              <h3 style="margin:8px 0 2px;font-size:20px">\${esc(sel.team_a)} × \${esc(sel.team_b)}</h3>
+              <small style="color:var(--mut)">\${esc(sel.tournament || 'Polymarket CS2')} · \${sel.status === 'live' ? '● AO VIVO' : 'Pré-jogo'} · Volume \${usd(sel.total_usd)}</small>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              \${sel.event_slug ? \`<a class="dw-tag cyn" style="padding:6px 12px;text-decoration:none" href="https://polymarket.com/event/\${esc(sel.event_slug)}" target="_blank">Abrir na Polymarket ↗</a>\` : ''}
+            </div>
+          </div>
+
+          \${botBet ? \`<div style="padding:10px 12px;border-radius:10px;background:rgba(46,229,157,.1);border:1px solid rgba(46,229,157,.4);margin-bottom:12px;font-size:12.5px">
+            <b style="color:#2ee59d">🎯 BOT DEEPWEB PALPITOU:</b> <b>\${esc(botBet.pick)}</b> (\${esc(botBet.market)}) @ <code>\${Number(botBet.odds||0).toFixed(2)}</code> · Entrou às <b>\${hmBr(botBet.opened_at)} BRT</b> · Status: <b>\${esc(botBet.state).toUpperCase()}</b> \${botBet.profit!=null?'(' + pnlFmt(botBet.profit) + ')':''}
+          </div>\` : ''}
+
+          <div style="margin-bottom:14px">
+            <div style="font:700 12px Inter;color:var(--mut);margin-bottom:6px;text-transform:uppercase">Por que o bot suspeitou deste fix</div>
+            \${reasons.length ? reasons.map(r => \`<div style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.03);border-left:3px solid \${Number(r.points)>=0?'#ff2d55':'#38bdf8'};margin-bottom:6px;font-size:12.5px">
+              <b style="color:\${Number(r.points)>=0?'#ff6b8a':'#38bdf8'}">\${Number(r.points)>=0?'+':''}\${r.points} pts</b> · \${esc(r.text)}
+            </div>\`).join('') : '<div style="color:var(--mut);font-size:12px">Sem sinais fortes de manipulação até o momento.</div>'}
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+            <div style="font:700 12px Inter;color:var(--mut);text-transform:uppercase">Dinheiro por mercado & Carteiras filtradas</div>
+            <div class="dw-pills">
+              \${[['all','Todos'],['series','Série ML'],['map1','Mapa 1'],['map2','Mapa 2'],['handicap','Handicap']].map(([k,l]) => \`<button data-dwm="\${k}" class="\${dwMktFilter===k?'on':''}">\${l}</button>\`).join('')}
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-bottom:14px">
+            \${visMkts.map(mk => {
+              const tot = Number(mk.usd_a || 0) + Number(mk.usd_b || 0);
+              const pA = tot > 0 ? Math.round(Number(mk.usd_a || 0) / tot * 100) : 50;
+              return \`<div style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px">
+                <div style="font:700 12px Inter;margin-bottom:4px">\${esc(mk.label)}</div>
+                <div style="display:flex;justify-content:space-between;font:600 11.5px JetBrains Mono;margin-bottom:5px">
+                  <span style="color:#38bdf8">\${esc(sel.team_a)}: \${usd(mk.usd_a)}</span>
+                  <span style="color:#ff9f43">\${esc(sel.team_b)}: \${usd(mk.usd_b)}</span>
+                </div>
+                <div style="height:5px;border-radius:999px;background:#ff9f43;overflow:hidden"><div style="height:100%;width:\${pA}%;background:#38bdf8"></div></div>
+              </div>\`;
+            }).join('') || '<div style="color:var(--mut);font-size:12px">Sem movimentação neste filtro de mercado.</div>'}
+          </div>
+
+          <div style="font:700 12px Inter;color:var(--mut);margin-bottom:6px;text-transform:uppercase">Movimentação de Carteiras (\${wallets.length}) · clique para abrir perfil</div>
+          \${wallets.length ? wallets.map(w => \`<div class="dw-wcard">
+            <div>
+              <a href="https://polymarket.com/profile/\${esc(w.wallet)}" target="_blank">\${esc(w.username || (w.wallet.slice(0,6)+'…'+w.wallet.slice(-4)))} ↗</a>
+              <span style="color:var(--mut);font-size:11.5px;margin-left:6px">\${hmBr(w.at)} BRT · \${esc(w.market || 'ML')}</span>
+              <div style="margin-top:4px">
+                \${w.is_new_7d ? '<span class="dw-tag red">NOVA ≤7d</span>' : ''}
+                \${w.is_elite ? '<span class="dw-tag amb">👑 ELITE</span>' : ''}
+                \${w.cs_focus ? '<span class="dw-tag cyn">CS2 FOCUS</span>' : ''}
+                \${w.bad_whale ? '<span class="dw-tag mut">BALEIA RUIM (FILTRADA)</span>' : ''}
+                \${w.winrate != null ? \`<span class="dw-tag \${w.winrate>=55?'grn':'mut'}">WR \${Math.round(w.winrate)}%</span>\` : ''}
+                \${w.pnl != null ? \`<span class="dw-tag \${w.pnl>=0?'grn':'red'}">PnL \${usd(w.pnl)}</span>\` : ''}
+              </div>
+            </div>
+            <div style="text-align:right">
+              <div style="font:800 14px JetBrains Mono;color:#fff">\${usd(w.usd)}</div>
+              <small style="color:\${w.side==='A'?'#38bdf8':'#ff9f43'}">→ \${esc(w.side==='A'?sel.team_a:sel.team_b)} @ \${w.price?Math.round(w.price*100)+'¢':'—'}</small>
+            </div>
+          </div>\`).join('') : '<div style="color:var(--mut);font-size:12px">Nenhuma carteira relevante capturada neste mercado ainda.</div>'}
+        </div>\`;
+      }
+
+      body = \`<div class="dw-grid">
+        <div>
+          <div class="dw-pills" style="margin-bottom:10px">
+            \${[['all','Todos ('+matches.length+')'],['susp','Suspeitos ('+matches.filter(m=>Number(m.score)>=55).length+')'],['called','Com palpite ('+matches.filter(m=>m.bot_called).length+')']].map(([k,l]) => \`<button data-dwf="\${k}" class="\${dwListFilter===k?'on':''}">\${l}</button>\`).join('')}
+          </div>
+          <div class="dw-list">
+            \${filt.map(m => {
+              const sc = Math.round(Number(m.score) || 0);
+              const cls = sc >= 65 ? 'hi' : sc >= 40 ? 'md' : 'lo';
+              return \`<div class="dw-item \${sc>=55?'susp':''} \${m.event_slug===dwSelSlug?'sel':''}" data-dws="\${esc(m.event_slug)}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
+                  <small style="color:\${m.status==='live'?'#ff5c7c':'var(--mut)'};font-weight:700">\${m.status==='live'?'● AO VIVO':'PRÉ-JOGO'} · \${esc((m.tournament||'CS2').slice(0,24))}</small>
+                  <span class="dw-score \${cls}">\${sc}%</span>
+                </div>
+                <div style="font:700 13.5px Inter;margin-bottom:4px">\${esc(m.team_a)} × \${esc(m.team_b)}</div>
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut)">
+                  <span>\${usd(m.total_usd)} · \${m.wallet_count||0} cart.</span>
+                  <span>\${m.bot_called ? '<b style="color:#2ee59d">● PALPITOU</b>' : (m.lead_side ? '→ '+esc(m.lead_side==='A'?m.team_a:m.team_b) : '')}</span>
+                </div>
+              </div>\`;
+            }).join('') || '<div class="dw-panel" style="color:var(--mut);font-size:12.5px">Nenhum jogo neste filtro.</div>'}
+          </div>
+        </div>
+        <div>\${detailHtml}</div>
+      </div>\`;
+    } else {
+      const now = Date.now(), td = dayBr(now), yd = dayBr(now - 864e5);
+      const periodBets = bets.filter(b => {
+        const ts = Date.parse(b.settled_at || b.opened_at);
+        if (!isFinite(ts)) return true;
+        if (dwBetPeriod === 'hoje') return dayBr(ts) === td;
+        if (dwBetPeriod === 'ontem') return dayBr(ts) === yd;
+        if (dwBetPeriod === '7d') return ts >= now - 7 * 864e5;
+        return ts >= now - 30 * 864e5;
+      });
+      const shownBets = periodBets.filter(b => {
+        if (dwBetStatus === 'closed') return b.state !== 'open';
+        if (dwBetStatus === 'open') return b.state === 'open';
+        return b.state === dwBetStatus;
+      });
+      body = \`<div class="dw-panel">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+          <div class="dw-pills">
+            \${[['hoje','Hoje'],['ontem','Ontem'],['7d','7 dias'],['30d','30 dias']].map(([k,l]) => \`<button data-dwp="\${k}" class="\${dwBetPeriod===k?'on':''}">\${l}</button>\`).join('')}
+          </div>
+          <div class="dw-pills">
+            \${[['closed','Fechadas ('+periodBets.filter(b=>b.state!=='open').length+')'],['open','Abertas ('+periodBets.filter(b=>b.state==='open').length+')'],['win','Win ('+periodBets.filter(b=>b.state==='win').length+')'],['loss','Loss ('+periodBets.filter(b=>b.state==='loss').length+')']].map(([k,l]) => \`<button data-dwbs="\${k}" class="\${dwBetStatus===k?'on':''}">\${l}</button>\`).join('')}
+          </div>
+        </div>
+        \${renderChart(periodBets)}
+        <table class="dw-tbl">
+          <thead><tr><th>Partida / Pick</th><th>Mercado</th><th>Odd</th><th>Índice</th><th>Entrada (BRT)</th><th>Resultado</th></tr></thead>
+          <tbody>
+            \${shownBets.map(b => \`<tr>
+              <td><b>\${esc(b.pick)}</b><div style="color:var(--mut);font-size:11px">\${esc(b.fixture)}</div></td>
+              <td style="color:var(--mut)">\${esc(b.market)}</td>
+              <td><code>\${Number(b.odds||0).toFixed(2)}</code></td>
+              <td><span class="dw-score hi">\${Math.round(Number(b.score)||0)}%</span></td>
+              <td style="color:var(--mut)">\${dtBr(b.opened_at)}</td>
+              <td>\${b.state==='open'?'<span class="chip live">aberta</span>':\`<b style="color:\${Number(b.profit)>=0?'#2ee59d':'#ff2d55'}">\${pnlFmt(b.profit)}</b> <small style="color:var(--mut)">\${esc(b.state)}</small>\`}</td>
+            </tr>\`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px">Nenhum palpite DeepWeb neste filtro ainda.</td></tr>'}
+          </tbody>
+        </table>
+      </div>\`;
+    }
+
+    root.innerHTML = \`
+      <div class="dw-head">
+        <div>
+          <h2 style="margin:0;font-size:24px;display:flex;align-items:center;gap:10px">☠ Radar DeepWeb <span class="dw-ribbon">POLYMARKET ONLY · FORA DA CITO</span></h2>
+          <small style="color:var(--mut)">Monitoramento de carteiras e anomalias em jogos menores de CS2 que não existem na CitoAPI · Isolado do Bankroll real</small>
+        </div>
+        <div class="dw-pills">
+          <button data-dwt="live" class="\${dwTab==='live'?'on':''}">Radar & Carteiras (\${matches.length})</button>
+          <button data-dwt="bets" class="\${dwTab==='bets'?'on':''}">Resultados & Gráfico (\${bets.length})</button>
+          <button id="dw-reload" style="border-color:rgba(255,255,255,.2);color:#fff">↻ Atualizar</button>
+        </div>
+      </div>
+      <div class="dw-kpis">
+        <div class="dw-kpi"><small>Lucro DeepWeb</small><b style="color:\${totalPnl>=0?'#2ee59d':'#ff2d55'}">\${pnlFmt(totalPnl)}</b></div>
+        <div class="dw-kpi"><small>ROI</small><b style="color:\${roi>=0?'#2ee59d':'#ff2d55'}">\${roi.toFixed(1).replace('.',',')}%</b></div>
+        <div class="dw-kpi"><small>Winrate</small><b>\${closedBets.length ? Math.round(wins/closedBets.length*100)+'%' : '—'} <small style="display:inline;color:var(--mut)">(\${wins}/\${closedBets.length})</small></b></div>
+        <div class="dw-kpi"><small>Palpites Abertos</small><b>\${openBets.length}</b></div>
+        <div class="dw-kpi"><small>Jogos Suspeitos</small><b style="color:#ff5c7c">\${matches.filter(m=>Number(m.score)>=55).length}</b></div>
+      </div>
+      \${body}\`;
+
+    root.querySelectorAll('[data-dwt]').forEach(b => b.onclick = () => { dwTab = b.dataset.dwt; paintDeepweb(); });
+    root.querySelectorAll('[data-dwf]').forEach(b => b.onclick = () => { dwListFilter = b.dataset.dwf; paintDeepweb(); });
+    root.querySelectorAll('[data-dwm]').forEach(b => b.onclick = () => { dwMktFilter = b.dataset.dwm; paintDeepweb(); });
+    root.querySelectorAll('[data-dws]').forEach(b => b.onclick = () => { dwSelSlug = b.dataset.dws; paintDeepweb(); });
+    root.querySelectorAll('[data-dwp]').forEach(b => b.onclick = () => { dwBetPeriod = b.dataset.dwp; paintDeepweb(); });
+    root.querySelectorAll('[data-dwbs]').forEach(b => b.onclick = () => { dwBetStatus = b.dataset.dwbs; paintDeepweb(); });
+    const rl = document.getElementById('dw-reload');
+    if (rl) rl.onclick = () => parent.postMessage({ type: '7x-deepweb-req' }, '*');
+  }
+
+  addEventListener('message', e => {
+    if (e.data && e.data.type === '7x-deepweb-data' && e.data.data) {
+      dwData = e.data.data;
+      injectLiveDeepweb();
+      paintDeepweb();
+    }
+  });
+  addEventListener('7x-hydrated', () => { try { injectLiveDeepweb(); } catch (_) {} });
+  paintDeepweb();
+})()}catch(e){console.error('deepweb',e)}</script><script>try{(function(){
+/* === v2.0.57: Gráfico contínuo estilo Telegram + Top 10 lado a lado + Anti-click fantasma === */
+  const st57 = document.createElement('style');
+  st57.textContent = \`
+    @keyframes spin7x{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+    .top .ib{cursor:pointer!important;pointer-events:auto!important;user-select:none}
+    .top .ib.spin svg{animation:spin7x .75s linear infinite}
+    .rkgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;align-items:start}
+    @media(max-width:520px){.rkgrid{grid-template-columns:1fr}}
+    .rkcol{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:6px 8px;min-width:0}
+    .rkcol .rki{padding:4px 5px;font-size:11.5px;gap:5px}
+    .rkcol .rki .w{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .rkcol .rkh{margin:0 0 6px;padding:0 2px;font-size:11.5px}
+    .rkside-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0 8px}
+    .rksb{display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#cbd5e1;font:600 11.5px Inter;cursor:pointer;min-width:0;transition:.15s}
+    .rksb:hover{border-color:rgba(255,255,255,.28);color:#fff}
+    .rksb i{width:7px;height:7px;border-radius:50%;flex:none;background:#ff7a45}
+    .rksb.B i{background:#3fd8ff}
+    .rksb .rksn{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .rksb b{font:700 11px 'JetBrains Mono',monospace;color:#fff;flex:none}
+    .rksb.on{background:rgba(255,45,85,.18);border-color:#ff2d55;color:#fff;box-shadow:0 0 12px rgba(255,45,85,.22)}
+    .rksb.B.on{background:rgba(63,216,255,.16);border-color:#3fd8ff;box-shadow:0 0 12px rgba(63,216,255,.2)}
+    .rklist .rki{display:flex;align-items:center;gap:8px;padding:6px 8px}
+    .rklist .rki a.wl{flex:1;min-width:0;color:#7dd3fc;text-decoration:none;font:600 12px 'JetBrains Mono',monospace;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .rklist .rki a.wl:hover{text-decoration:underline;color:#38bdf8}
+    .rklist .rki .u{flex:none;font:700 12px 'JetBrains Mono',monospace}
+    #rtip{pointer-events:none!important;z-index:80!important;transform:translate(-50%,-115%);min-width:210px;box-shadow:0 10px 28px rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.14)}
+  \`;
+  document.head.appendChild(st57);
+
+  let downTimer = null;
+  document.addEventListener('pointerdown', () => {
+    window.__7xDown = true;
+    if (downTimer) clearTimeout(downTimer);
+    downTimer = setTimeout(() => { window.__7xDown = false; }, 1200);
+  }, true);
+  const releaseDown = () => {
+    if (downTimer) clearTimeout(downTimer);
+    downTimer = setTimeout(() => { window.__7xDown = false; }, 180);
+  };
+  document.addEventListener('pointerup', releaseDown, true);
+  document.addEventListener('pointercancel', releaseDown, true);
+  document.addEventListener('click', e => {
+    const a = e.target && e.target.closest ? e.target.closest('a[href^="https://"]') : null;
+    if (a && (() => { try { const h = new URL(a.href).hostname.replace(/^www\\./, ''); return ['polymarket.com','polygonscan.com','twitch.tv','youtube.com','youtu.be','kick.com'].includes(h); } catch (_) { return false; } })()) {
+      e.preventDefault();
+      e.stopPropagation();
+      parent.postMessage({ type: '7x-open', href: a.href }, '*');
+    }
+  }, true);
+
+  if (typeof go === 'function') {
+    const _go57 = go;
+    go = function(v) {
+      const res = _go57.apply(this, arguments);
+      setTimeout(() => {
+        try {
+          if (v === 'fix' && typeof fxList === 'function') { fxList(); if (typeof fxShow === 'function') fxShow(); }
+          if (v === 'res') { if (typeof window.__7xPaintRes === 'function') window.__7xPaintRes(); if (typeof drawRes === 'function') drawRes(); }
+          if (v === 'brain' && typeof window.__7xDrawBrain === 'function') window.__7xDrawBrain();
+          if (v === 'ops' && typeof drawIns === 'function') drawIns();
+        } catch (_) {}
+      }, 0);
+      return res;
+    };
+  }
+
+  if (typeof drawRes === 'function' && typeof rsvg !== 'undefined') {
+    const fmtDt = ms => {
+      try {
+        const d = new Date(ms);
+        return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      } catch (_) { return ''; }
+    };
+    drawRes = function() {
+      const [A, B] = rangeOf(RNG);
+      const rs = RES.filter(r => r.T >= A && r.T < B).slice().sort((a, b) => a.T - b.T);
+      const svg = rsvg, W = svg.clientWidth || 800, H = svg.clientHeight || 300, pl = 62, pr = 22, pt = 20, pb = 32;
+      let c = 0;
+      const pts = [{ i: 0, T: rs.length ? rs[0].T : A, c: 0 }];
+      for (const r of rs) { c += r.p; pts.push({ i: pts.length, T: r.T, c, r }); }
+      const n = Math.max(1, pts.length - 1);
+      const lo = Math.min(0, ...pts.map(p => p.c)), hi = Math.max(0, ...pts.map(p => p.c));
+      const pad = Math.max(4, (hi - lo) * 0.18), y0 = lo - pad, y1 = hi + pad;
+      const X = i => pl + (i / n) * (W - pl - pr);
+      const Y = v => pt + (y1 - v) / (y1 - y0 || 1) * (H - pt - pb);
+      const tot = c, wins = rs.filter(r => r.p > 0).length, pos = tot >= 0, col = pos ? '#2ee59d' : '#ff2d55';
+
+      rpnl.textContent = rs.length ? money(tot) : 'US$ 0,00';
+      rpnl.className = 'big ' + (rs.length ? (pos ? 'pos' : 'neg') : '');
+      rst.innerHTML = \`<span>ROI <b class="\${pos?'pos':'neg'}">\${rs.length ? (tot / (rs.length * STK) * 100).toFixed(1).replace('.', ',') + '%' : '—'}</b></span><span><b>\${rs.length}</b> fechados</span><span><b>\${wins}/\${rs.length}</b> no lucro</span><span><b>\${OPEN.length}</b> em jogo</span>\`;
+
+      let g = '<defs><linearGradient id="ra" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity=".30"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient><filter id="rg"><feGaussianBlur stdDeviation="3.5"/></filter></defs>';
+      for (let k = 0; k <= 4; k++) {
+        const v = y0 + (y1 - y0) * k / 4, y = Y(v);
+        g += \`<line x1="\${pl}" x2="\${W - pr}" y1="\${y}" y2="\${y}" stroke="rgba(255,255,255,.06)"/><text x="\${pl - 8}" y="\${y + 4}" fill="#6b7080" font-size="10.5" text-anchor="end" font-family="'JetBrains Mono'">\${money(v).replace('US$ ', '')}</text>\`;
+      }
+      g += \`<line x1="\${pl}" x2="\${W - pr}" y1="\${Y(0)}" y2="\${Y(0)}" stroke="rgba(255,255,255,.22)" stroke-dasharray="4 5"/>\`;
+
+      if (rs.length) {
+        const ticks = Math.min(6, pts.length);
+        for (let k = 0; k < ticks; k++) {
+          const idx = Math.round(k * (pts.length - 1) / Math.max(1, ticks - 1));
+          const p = pts[idx];
+          const dt = new Date(p.T);
+          const lb = (RNG === 'hoje' || RNG === 'ontem')
+            ? dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+            : dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+          g += \`<text x="\${X(p.i)}" y="\${H - 8}" fill="#6b7080" font-size="10.5" text-anchor="middle" font-family="'JetBrains Mono'">\${lb}</text>\`;
+        }
+      }
+
+      if (pts.length >= 2) {
+        const dLine = pts.map((p, idx) => \`\${idx === 0 ? 'M' : 'L'}\${X(p.i).toFixed(1)},\${Y(p.c).toFixed(1)}\`).join(' ');
+        const dArea = \`\${dLine} L\${X(pts[pts.length - 1].i).toFixed(1)},\${Y(y0).toFixed(1)} L\${X(0).toFixed(1)},\${Y(y0).toFixed(1)} Z\`;
+        g += \`<path d="\${dArea}" fill="url(#ra)"/><path d="\${dLine}" fill="none" stroke="\${col}" stroke-width="5" opacity=".28" filter="url(#rg)"/><path class="rline" d="\${dLine}" fill="none" stroke="\${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>\`;
+      }
+
+      pts.forEach((p, idx) => {
+        if (!p.r) return;
+        const win = p.r.p >= 0;
+        const cc = win ? '#2ee59d' : '#ff2d55';
+        const cx = X(p.i).toFixed(1), cy = Y(p.c).toFixed(1);
+        g += \`<circle cx="\${cx}" cy="\${cy}" r="9" fill="\${cc}" opacity=".20"/><circle cx="\${cx}" cy="\${cy}" r="4.8" fill="\${cc}" stroke="#0b0b10" stroke-width="2"/><circle class="rpt" data-i="\${idx}" cx="\${cx}" cy="\${cy}" r="14" fill="transparent" style="cursor:pointer"/>\`;
+      });
+
+      if (!rs.length) g += \`<text x="\${W / 2}" y="\${H / 2}" fill="#6b7080" font-size="13" text-anchor="middle">nenhum palpite fechado neste período</text>\`;
+      svg.setAttribute('viewBox', \`0 0 \${W} \${H}\`);
+      svg.innerHTML = g;
+
+      svg.querySelectorAll('.rpt').forEach(el => {
+        const p = pts[+el.dataset.i];
+        const win = p.r.p >= 0;
+        el.onmouseenter = () => {
+          rtip.innerHTML = \`<div style="font-weight:800;color:\${win?'#2ee59d':'#ff2d55'};margin-bottom:2px">\${win?'● VITÓRIA':'● DERROTA'} · \${p.r.s}</div><div style="color:#fff;font-weight:600">\${p.r.a} × \${p.r.b}</div><div style="color:var(--mut);font-size:11px;margin:2px 0">\${p.r.mk} \${p.r.o ? '@ ' + Number(p.r.o).toFixed(2) : ''} · \${fmtDt(p.T)}</div><div><span class="\${win?'pos':'neg'}" style="font-weight:700">\${money(p.r.p)}</span> · acumulado <b>\${money(p.c)}</b></div>\`;
+          const px = Math.min(88, Math.max(12, (+el.getAttribute('cx') / W) * 100));
+          const py = Math.max(16, (+el.getAttribute('cy') / H) * 100);
+          rtip.style.left = px + '%';
+          rtip.style.top = py + '%';
+          rtip.style.opacity = 1;
+        };
+        el.onmouseleave = () => { rtip.style.opacity = 0; };
+        el.onclick = () => { if (typeof showMatch === 'function') showMatch(p.r.a, p.r.b); };
+      });
+
+      rnote.textContent = (+RNG >= 7 && A < BOT0 ? 'O bot atual começou a operar em ' + hm(BOT0) + ' — não há palpites mais antigos. ' : '') + 'Papel com US$ 20 por palpite · Passe o mouse nos pontos para ver time, resultado e data.';
+    };
+    try { drawRes(); } catch (_) {}
+  }
+})()}catch(e){console.error('v57',e)}</script>`;
 
 export function buildDocument(d: Approved) {
   let doc = template.replace('s.scrollTop=0;', '')

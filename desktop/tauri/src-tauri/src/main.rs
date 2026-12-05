@@ -109,6 +109,11 @@ async fn team_odd_profiles(state: State<'_, Backend>) -> Result<serde_json::Valu
 }
 
 #[tauri::command]
+async fn deepweb_board(state: State<'_, Backend>) -> Result<serde_json::Value, String> {
+    state.deepweb_board().await
+}
+
+#[tauri::command]
 fn start_events(app: AppHandle, channel: tauri::ipc::Channel<LiveEvent>) -> Result<(), String> {
     let state = app.state::<LiveTask>();
     let worker = app.clone();
@@ -225,7 +230,7 @@ fn main() {
     let app = tauri::Builder::default()
         .manage(Backend::new())
         .manage(LiveTask::default())
-        .invoke_handler(tauri::generate_handler![pin_window, saved_account, sign_in, resume, snapshot, cached_snapshot, match_room, watch_match, room_streams, add_elite, remove_elite, sign_out, live_board, integrity_detail, team_odd_profiles, start_events, stop_events, check_update, apply_update]);
+        .invoke_handler(tauri::generate_handler![pin_window, saved_account, sign_in, resume, snapshot, cached_snapshot, match_room, watch_match, room_streams, add_elite, remove_elite, sign_out, live_board, integrity_detail, team_odd_profiles, deepweb_board, start_events, stop_events, check_update, apply_update]);
     let app = if signed_channel { app.plugin(tauri_plugin_updater::Builder::new().build()) } else { app };
     let app = app.plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))

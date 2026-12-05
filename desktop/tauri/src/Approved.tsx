@@ -27,6 +27,10 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
   const loaded = useRef(false);
   const latestModel = useRef<ApprovedModel | null>(null);
   const pinned = useRef(false);
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  const lastHydrateAt = useRef(0);
+  const hydrateTimer = useRef<number | null>(null);
 
   const post = (msg: unknown) => frame.current?.contentWindow?.postMessage(msg, '*');
   const tellPin = () => post({ type: '7x-pinned', on: pinned.current });
@@ -101,9 +105,37 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
       return;
     }
     if (loaded.current) {
-      post({ type: '7x-hydrate', model });
+      // Liveboard (7x-room) vai SEMPRE em tempo real (0ms de delay), sem passar pelo throttle de 2.5s das outras abas
+      if (model.ROOM && Array.isArray(model.ROOM.R)) {
+        post({ type: '7x-room', R: model.ROOM.R, C: (model.LIVE && model.LIVE.C) || [] });
+      }
+      const now = Date.now();
+      const wait = Math.max(0, 2500 - (now - lastHydrateAt.current));
+      if (hydrateTimer.current) window.clearTimeout(hydrateTimer.current);
+      if (wait === 0) {
+        lastHydrateAt.current = now;
+        post({ type: '7x-hydrate', model });
+      } else {
+        hydrateTimer.current = window.setTimeout(() => {
+          lastHydrateAt.current = Date.now();
+          if (latestModel.current) post({ type: '7x-hydrate', model: latestModel.current });
+        }, wait);
+      }
     }
   }, [model]);
+
+  const pushDeepweb = () => {
+    if (!desktop) return;
+    void invoke<Row>('deepweb_board').then(data => {
+      post({ type: '7x-deepweb-data', data: data ?? {} });
+    }).catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!desktop) return;
+    const t = setInterval(() => { if (!document.hidden && loaded.current) pushDeepweb(); }, 30000);
+    return () => clearInterval(t);
+  }, []);
 
   function onLoaded() {
     if (!initialDoc) return;
@@ -111,6 +143,7 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
     tellPin();
     tellConn();
     if (latestModel.current) post({ type: '7x-hydrate', model: latestModel.current });
+    pushDeepweb();
   }
 
   useEffect(() => { if (loaded.current) tellConn(); }, [connected]);
@@ -122,12 +155,14 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
       if (m?.type === '7x-open' && m.href) void openExternal(m.href).catch(err => console.error('openExternal', err));
       if (m?.type === '7x-tab' && typeof m.tab === 'string') {
         setActiveTab(m.tab);
+        if (m.tab === 'deepweb' && desktop) pushDeepweb();
         if (m.tab === 'teams' && desktop) {
           void invoke<Row[]>('team_odd_profiles').then(rows => {
             post({ type: '7x-teams-data', rows: Array.isArray(rows) ? rows : [] });
           }).catch(() => { post({ type: '7x-teams-data', rows: [] }); });
         }
       }
+      if (m?.type === '7x-deepweb-req' && desktop) pushDeepweb();
       if (m?.type === '7x-teams-req' && desktop) {
         void invoke<Row[]>('team_odd_profiles').then(rows => {
           post({ type: '7x-teams-data', rows: Array.isArray(rows) ? rows : [] });
@@ -146,7 +181,8 @@ export function Approved({ data, error, account, connected, reload, signOut, upd
         }
       }
       if (m?.type === '7x-refresh') {
-        reload();
+        lastHydrateAt.current = 0;
+        reloadRef.current(); pushDeepweb();
         if (desktop) void invoke<Row[]>('team_odd_profiles').then(rows => {
           post({ type: '7x-teams-data', rows: Array.isArray(rows) ? rows : [] });
         }).catch(() => {});

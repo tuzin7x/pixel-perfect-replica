@@ -257,6 +257,11 @@ impl Backend {
         self.send(Method::GET, "rest/v1/rpc/sevenx_team_odd_profiles", Some(&token), None).await
     }
 
+    pub async fn deepweb_board(&self) -> Result<Value, String> {
+        let (_, token) = self.active().await?;
+        self.send(Method::GET, "rest/v1/rpc/sevenx_deepweb_board", Some(&token), None).await
+    }
+
     pub async fn events(&self, channel: &tauri::ipc::Channel<LiveEvent>) -> Result<(), String> {
         let (_, token) = self.active().await?;
         let mut stream = self.client.get(format!("{ORIGIN}events")).bearer_auth(token)
